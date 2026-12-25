@@ -1,0 +1,32 @@
+// sync.fix's move: an audio clip's sound moves by a few ms and nothing else changes. No file is
+// written, nothing is stretched, no other clip is touched (clip.move would overwrite a neighbour
+// and stop silently at the song start, which is where most recorded clips begin).
+import { neighbours } from '../model/clip-core.ts';
+import { clipEnd } from '../model/lookup.ts';
+import { MIN_CLIP_BEATS, secondsPerBeat, secondsToBeats } from '../model/time.ts';
+import type { AudioClip, Track } from '../model/types.ts';
+
+/**
+ * Moves the clip's sound by `ms` (+ = later). The clip moves with it; where the song start or the
+ * neighbouring clip of its track is in the way, the clip's own edge stays there instead and every
+ * take starts that much further into its file, so the sound still moves by `ms`. The clip loses
+ * at most `ms` at that edge. Returns false (and changes nothing) when no part of it would be left.
+ */
+export function shiftClipSound(track: Track, clip: AudioClip, ms: number, tempo: number): boolean {
+  const delta = secondsToBeats(ms / 1000, tempo);
+  const { prev, next } = neighbours(track, clip);
+  const low = prev ? clipEnd(prev) : 0;
+  const high = next ? next.start : Infinity;
+  const start = Math.max(clip.start + delta, low);
+  const end = Math.min(clipEnd(clip) + delta, high);
+  if (end - start < MIN_CLIP_BEATS) return false;
+  // Seconds the new start lies past where the moved clip would have started.
+  const into = (start - (clip.start + delta)) * secondsPerBeat(tempo);
+  for (const take of clip.takes) take.offset += into;
+  clip.start = start;
+  clip.length = end - start;
+  const total = clip.length * secondsPerBeat(tempo);
+  clip.fadeIn = Math.min(clip.fadeIn, total);
+  clip.fadeOut = Math.min(clip.fadeOut, total - clip.fadeIn);
+  return true;
+}
