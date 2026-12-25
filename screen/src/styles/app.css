@@ -1,0 +1,643 @@
+/* The Tape layout (layout B, Brutal styles). The class names are the ones of the approved
+   mock-up it was ported from. */
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body, #root { height: 100%; }
+body { font-family: var(--font-ui); font-feature-settings: 'tnum'; overflow: auto; }
+/* Nothing on the surface is text to select: a selection turns the next press into a native text
+   drag and the control under it stops answering. Fields and the agent's words stay selectable. */
+body { user-select: none; }
+input, textarea, .agent .msgs { user-select: text; }
+button, input, select { font: inherit; color: inherit; }
+button { background: none; border: 0; cursor: pointer; text-align: inherit; }
+button:disabled { cursor: default; }
+.disp { font-family: var(--font-display); font-weight: 900; }
+.lbl { font: 800 10px var(--font-ui); letter-spacing: .1em; text-transform: uppercase; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  white-space: nowrap; }
+:focus-visible { outline: 3px dashed var(--ink); outline-offset: 3px; }
+
+.app { position: relative; display: flex; flex-direction: column; height: 100vh; min-width: 1280px;
+  min-height: 720px; background: var(--bg); color: var(--text); overflow: hidden; }
+
+/* Blocks */
+.box { background: var(--panel); border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--sh); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 50px;
+  padding: 0 16px; border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--sh);
+  background: var(--panel); color: var(--text); font: 800 15px var(--font-ui);
+  text-transform: uppercase; white-space: nowrap; flex: none; text-align: center; }
+.btn.fill { color: var(--on); }
+.btn.ib { width: 50px; padding: 0; font-size: 18px; }
+.btn:active, .btn.pressed { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--sh); }
+.read { display: flex; flex-direction: column; justify-content: center; height: 56px;
+  padding: 0 12px; flex: none; background: var(--panel); border: 3px solid var(--ink);
+  box-shadow: 4px 4px 0 var(--sh); }
+.read b { font-size: 26px; line-height: 1.05; }
+.logo { display: flex; align-items: center; justify-content: center; height: 54px; padding: 0 16px;
+  flex: none; background: var(--accent); color: var(--on); border: 3px solid var(--ink);
+  box-shadow: 4px 4px 0 var(--sh); font-size: 21px; letter-spacing: .01em; }
+.push { margin-left: auto; }
+
+/* Top bar */
+.topbar { flex: none; height: var(--topbar-h); display: flex; align-items: center; gap: 14px;
+  padding: 0 16px; border-bottom: 3px solid var(--ink); }
+.topbar .t-home { height: 64px; width: 60px; }
+.topbar .t-play { height: 64px; font-size: 20px; padding: 0 22px; background: var(--c-green); }
+.topbar .t-rec { height: 86px; width: 176px; flex-direction: column; gap: 2px;
+  background: var(--rec); }
+.topbar .t-rec .disp { font-size: 32px; line-height: 1; }
+/* Under ● REC: what F9 will record and from where (a take's own words while it runs). A long track
+   name gives way at its end; the "+1" of another armed track never does. */
+.topbar .t-rec .rline { display: flex; justify-content: center; max-width: 100%; }
+.topbar .t-rec .rtext { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.topbar .t-rec .rmore { flex: none; margin-left: .4em; }
+.topbar .t-rec.rolling .disp::first-letter { animation: kb-blink 1s steps(1) infinite; }
+.topbar .t-pos { height: 86px; width: 236px; }
+.topbar .t-pos b { font-size: 46px; }
+.topbar .t-tempo { height: 86px; width: 112px; cursor: ns-resize; touch-action: none;
+  user-select: none; }
+.topbar .t-tempo b { font-size: 40px; }
+.topbar .t-tempo input { width: 100%; font: 900 40px var(--font-display); line-height: 1.05;
+  background: none; border: 0; outline: none; color: var(--text); }
+.topbar .t-sigwrap { position: relative; flex: none; }
+.topbar .t-sig { height: 86px; width: 84px; cursor: pointer; }
+.topbar .t-sig b { font-size: 34px; }
+.topbar .t-sig b.len4 { font-size: 24px; }
+.topbar .t-sig b.len5 { font-size: 19px; }
+.topbar .sigpop { position: absolute; top: calc(100% + 8px); left: 0; z-index: 35; min-width: 0;
+  gap: 8px; padding: 10px 12px; }
+.topbar .sigpop label { display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; }
+.topbar .sigpop input, .topbar .sigpop select { width: 64px; font: 900 20px var(--font-display);
+  color: var(--text); background: var(--bg); border: 3px solid var(--ink); padding: 2px 4px; }
+.topbar .sigpop .hint { opacity: .8; white-space: nowrap; }
+.topbar .t-click { height: 86px; display: flex; flex-direction: column; gap: 4px; flex: none; }
+.topbar .t-click .btn { height: 26px; padding: 0 10px; font-size: 12px; min-width: 92px; }
+.topbar .t-click .btn.on { background: var(--accent); color: var(--on); }
+.topbar .t-meters { height: 86px; width: 300px; flex: 0 1 300px; min-width: 170px; gap: 6px; }
+.topbar .t-agent { height: 64px; flex-direction: column; gap: 0; background: var(--panel);
+  color: var(--text); }
+.topbar .t-agent.open { background: var(--accent); color: var(--on); }
+/* One width for its three words, NOT SAVED on two lines: the top bar does not move with every save,
+   and in a small window nothing runs over the edge. */
+.topbar .t-saved { width: 92px; padding: 0 4px; white-space: normal; line-height: 1.1;
+  background: var(--ok); color: var(--on); }
+.topbar .t-saved.saving { background: var(--accent); }
+.topbar .t-saved.failed { background: var(--rec); }
+
+@keyframes kb-blink { 50% { opacity: .25; } }
+
+/* Narrow windows (down to 1280): the brand gives way first, then the readouts tighten. */
+/* Below the design's 1600 px the time signature takes the logo's room. */
+@media (max-width: 1599px) {
+  .topbar .logo { display: none; }
+}
+@media (max-width: 1560px) {
+  .topbar { gap: 12px; }
+  .topbar .t-meters { width: 240px; }
+}
+@media (max-width: 1440px) {
+  .topbar { gap: 9px; }
+  .topbar .t-pos { width: 204px; }
+  .topbar .t-pos b { font-size: 42px; }
+  .topbar .t-meters { min-width: 140px; }
+  .topbar .t-sig { width: 76px; }
+  .topbar .t-sig b { font-size: 30px; }
+  .topbar .t-sig b.len4 { font-size: 21px; }
+  .topbar .t-sig b.len5 { font-size: 17px; }
+  .topbar .t-play { padding: 0 16px; }
+  .topbar .t-rec { width: 166px; }
+}
+
+/* Work area: song above, mixer (or drum grid) below. */
+.work { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column;
+  gap: 14px; padding: 14px 12px; }
+/* 464 not 470: the arrangement's 6 px of borders are its flex base size already. */
+.arr { position: relative; flex: 464 1 0; min-height: 180px; display: grid;
+  grid-template-columns: var(--head-w) minmax(0, 1fr);
+  grid-template-rows: var(--ruler-h) minmax(0, 1fr) var(--hs-h); background: var(--lane);
+  border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--sh); overflow: hidden; }
+.lower { flex: 336 1 0; min-height: 220px; max-height: 336px; display: flex; min-width: 0; }
+.lower > * { flex: 1; min-width: 0; }
+
+/* Arrangement */
+.corner { grid-area: 1 / 1; background: var(--bg); border-right: 3px solid var(--ink);
+  display: flex; align-items: center; padding: 0 10px 0 12px; position: relative; z-index: 8; }
+.songname { display: flex; align-items: center; gap: 6px; max-width: 100%; font-size: 16px;
+  line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 3px 4px;
+}
+.songname:hover { background: var(--panel); }
+.ruler { grid-area: 1 / 2; position: relative; background: var(--panel);
+  border-bottom: 3px solid var(--ink); overflow: hidden; cursor: pointer; user-select: none; }
+.tick { position: absolute; top: 0; width: 2px; height: calc(var(--ruler-h) - 3px);
+  background: var(--ink); }
+.mtick { position: absolute; top: calc(var(--ruler-h) - 11px); width: 1px; height: 8px;
+  background: var(--ink); opacity: .5; }
+.bnum { position: absolute; top: 5px; font-size: 13px; line-height: 1.2; }
+.bnum.inloop { color: var(--on); }
+.loopr { position: absolute; top: 0; height: calc(var(--ruler-h) - 3px); background: var(--accent);
+  border-left: 3px solid var(--ink); border-right: 3px solid var(--ink); }
+.loopr.off { background: transparent; border-style: dashed; }
+.marker { position: absolute; bottom: 1px; display: flex; align-items: center; gap: 3px;
+  padding: 0 4px; height: 13px; background: var(--panel); border-left: 2px solid var(--ink);
+  font: 800 9px var(--font-ui); letter-spacing: .08em; text-transform: uppercase;
+  white-space: nowrap; z-index: 2; }
+.playhead { position: absolute; top: 3px; z-index: 6; padding: 2px 5px; font-size: 12px;
+  line-height: 1.2; background: var(--play); color: var(--on); border: 3px solid var(--ink);
+  pointer-events: none; will-change: transform; }
+.tracks { grid-area: 2 / 1 / 3 / 3; position: relative; overflow-x: hidden; overflow-y: auto;
+  scrollbar-width: thin; scrollbar-color: var(--ink) transparent; }
+.tracks-inner { position: relative; display: grid;
+  grid-template-columns: var(--head-w) minmax(0, 1fr); min-height: 100%; }
+.headcol { position: relative; background: var(--bg); border-right: 3px solid var(--ink);
+  z-index: 4; }
+.lanes { position: relative; overflow: hidden; touch-action: none; user-select: none; }
+.lanes[data-cursor='text'] { cursor: text; }
+.lanes[data-cursor='grab'] { cursor: grab; }
+.lanes[data-cursor='grabbing'] { cursor: grabbing; }
+.lanes[data-cursor='resize'] { cursor: ew-resize; }
+.gridcv { position: absolute; left: 0; top: 0; pointer-events: none; }
+.loopl { position: absolute; top: 0; bottom: 0; background: var(--loopfill); pointer-events: none; }
+.selrect { position: absolute; background: var(--selfill); border-left: 2px solid var(--ink);
+  border-right: 2px solid var(--ink); pointer-events: none; z-index: 1; }
+.lane { position: relative; height: var(--lane-h); }
+
+/* The strip under the song: FOLLOW and FIT under the track headers, a scroll bar under the lanes
+   (arrows, a track, a thumb as long as the shown part is of the song). 18 px in all: with the mixer
+   open, five whole tracks still fit in a 1011 px window, which a 32 px strip did not allow. */
+.hstrip { grid-area: 3 / 1 / 4 / 3; display: grid; grid-template-columns: var(--head-w) minmax(0, 1fr);
+  min-width: 0; background: var(--bg); border-top: 2px solid var(--ink); position: relative;
+  z-index: 8; }
+.hs-left { display: flex; align-items: center; gap: 6px; padding: 0 10px 0 12px;
+  border-right: 3px solid var(--ink); }
+.hs-bar { display: flex; align-items: center; gap: 4px; padding: 0 6px; min-width: 0; }
+.hstrip .sq { height: 14px; min-width: 0; padding: 0 6px; border-width: 2px;
+  font: 900 10px/10px var(--font-ui); letter-spacing: .06em; }
+.hstrip .sq:disabled { opacity: .5; }
+.hstrip .hs-arrow { min-width: 26px; padding: 0 2px; }
+.hs-track { position: relative; flex: 1; min-width: 0; height: 14px; background: var(--panel);
+  border: 2px solid var(--ink); touch-action: none; }
+.hs-thumb { position: absolute; top: 0; bottom: 0; background: var(--accent);
+  border: solid var(--ink); border-width: 0 3px; cursor: grab; touch-action: none; }
+.hs-thumb:active { cursor: grabbing; }
+.hs-thumb:focus-visible { outline-offset: -3px; }
+.lanesep { position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
+  background: var(--gridbar); }
+.lane.drop { background: var(--selfill); }
+.playline { position: absolute; top: calc(var(--ruler-h) - 3px); bottom: var(--hs-h);
+  left: calc(var(--head-w) - 1px); width: 3px; background: var(--play);
+  box-shadow: 0 0 0 1px var(--ink); z-index: 7; pointer-events: none; will-change: transform; }
+.cursorline { position: absolute; width: 2px; height: calc(var(--lane-h) - 2px);
+  background: var(--ink); z-index: 6; pointer-events: none;
+  animation: kb-blink 1.1s steps(1) infinite; }
+.clip { position: absolute; top: 8px; height: calc(var(--lane-h) - 16px);
+  border: 3px solid var(--ink); overflow: hidden; z-index: 2; }
+.clip .cbar { position: relative; height: 18px; background: var(--clipbar);
+  color: var(--clipbartext); font: 800 11px var(--font-ui); padding: 0 6px; display: flex;
+  align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-transform: uppercase; }
+/* The name gives way to the take switch, never the other way round. */
+.clip .cname { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* A label that keeps its take number when cut (TakeLabel): the front gives way first, then the
+   word TAKE, never the number. */
+.tl { display: flex; min-width: 0; overflow: hidden; }
+/* On each part: a part starts a line of its own, where an inherited nowrap drops its space. */
+.tl, .tl * { white-space: pre; }
+.tl-front, .tl-word { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tl-take { display: flex; flex: none; max-width: 100%; min-width: 0; }
+.tl-num { flex: none; }
+.clip.sel { z-index: 3; box-shadow: 6px 6px 0 var(--sh); transform: translate(-2px, -2px); }
+.clip.sel .cbar { background: var(--sel); color: var(--on); }
+.clip.ghost { opacity: .55; z-index: 7; pointer-events: none; }
+.repeatgrip { position: absolute; top: 0; right: 0; width: 14px; height: 18px;
+  display: flex; align-items: center; justify-content: center; cursor: ew-resize;
+  background: var(--clipbar); color: var(--clipbartext); font: 800 11px var(--font-ui); }
+.clip canvas { position: absolute; top: 18px; display: block; pointer-events: none; }
+.takebadge { margin-left: auto; flex: none; height: 14px; padding: 0 4px;
+  font: 800 9px var(--font-ui); letter-spacing: .06em; background: var(--accent); color: var(--on);
+  border: 2px solid var(--clipbartext); line-height: 10px; }
+.clip.sel .takebadge { border-color: var(--on); background: var(--panel); color: var(--text); }
+.reorderline { position: absolute; left: 0; right: 0; height: 5px; margin-top: -3px;
+  background: var(--play); border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink);
+  z-index: 9; pointer-events: none; }
+
+/* Track headers */
+.hcell { height: var(--lane-h); padding: 7px 8px 7px 8px; }
+.hcell.dragging { opacity: .45; }
+.hd { position: relative; height: 100%; overflow: hidden; padding: 8px 34px 8px 22px; display: flex;
+  flex-direction: column; gap: 6px; cursor: grab; }
+.headcol.reordering, .headcol.reordering * { cursor: grabbing; }
+.hd.selected { box-shadow: 4px 4px 0 var(--play); }
+.hd .stripe { position: absolute; left: 0; top: 0; bottom: 0; width: 10px;
+  border-right: 3px solid var(--ink); }
+.hname { font-size: 19px; line-height: 1; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; cursor: grab; touch-action: none; user-select: none; min-width: 0; }
+.hname:active { cursor: grabbing; }
+.hname-edit { font: 900 19px var(--font-display); width: 150px; border: 2px solid var(--ink);
+  background: var(--bg); padding: 0 3px; line-height: 1; }
+.hrow { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.sq { display: inline-flex; align-items: center; justify-content: center; min-width: 26px;
+  height: 26px; padding: 0 4px; border: 3px solid var(--ink); background: var(--panel);
+  font: 900 11px var(--font-ui); color: var(--text); flex: none; }
+.sq.on-rec { background: var(--rec); color: var(--on); }
+.sq.on-mon { background: var(--accent); color: var(--on); }
+.sq.on-mute { background: var(--ink); color: var(--bg); }
+.sq.on-solo { background: var(--solo); color: var(--onsolo); }
+.hdb { margin-left: auto; font: 800 11px var(--font-ui); white-space: nowrap; cursor: ns-resize;
+  touch-action: none; user-select: none; padding: 2px 0; }
+.hsel { position: relative; font: 800 11px var(--font-ui); border: 3px solid var(--ink);
+  padding: 3px 6px; background: var(--panel); white-space: nowrap; align-self: flex-start;
+  flex: none; cursor: pointer; }
+.hsel select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer;
+  font: 800 11px var(--font-ui); }
+.hsel:focus-within { outline: 3px dashed var(--ink); outline-offset: 3px; }
+.vmeter { position: absolute; right: 8px; top: 8px; bottom: 8px; width: 14px; display: flex;
+  flex-direction: column-reverse; gap: 2px; }
+.vmeter i { flex: 1; border: 2px solid var(--m-line); background: var(--m-off); }
+/* Beside a track's name frames round every cell would leave no room for its colour: one holds all. */
+.hd .vmeter { padding: 2px; background: var(--m-line); }
+.hd .vmeter i { border: 0; background: linear-gradient(var(--m-off), var(--m-off)), var(--panel); }
+.hmeter { display: flex; gap: 2px; height: 14px; }
+.hmeter i { flex: 1; border: 2px solid var(--m-line); background: var(--m-off); }
+.vmeter i.lo, .hmeter i.lo { background: var(--m-lo); }
+.vmeter i.mid, .hmeter i.mid { background: var(--m-mid); }
+.vmeter i.hi, .hmeter i.hi { background: var(--m-hi); }
+/* IN n's CLIP light. Dark it takes no room (the names stay whole at 1280); lit, its
+   negative margins keep the row as tall as the name alone, so the meter rows never move. */
+.inrow { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.inname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cliplight { flex: none; width: 36px; height: 14px; margin: -2px 0; padding: 0 0 0 .08em;
+  border: 2px solid var(--ink); background: var(--rec); color: var(--on);
+  font: 800 9px/10px var(--font-ui); letter-spacing: .08em; text-align: center; cursor: pointer; }
+.addtrack { display: flex; gap: 4px; margin-left: auto; flex: none; }
+.addtrack .sq { height: 20px; min-width: 0; padding: 0 5px; border-width: 2px; font-size: 10px; }
+
+/* Panels */
+.ptitle { display: flex; align-items: center; gap: 12px; padding: 10px 14px 0; }
+.ptitle .disp { font-size: 17px; }
+.ptitle .lbl.hint { margin-left: auto; opacity: .8; }
+.card { display: flex; flex-direction: column; }
+.chead { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px;
+  background: var(--clipbar); color: var(--clipbartext); font: 800 11px var(--font-ui);
+  letter-spacing: .06em; text-transform: uppercase; }
+.chead .onoff { margin-left: auto; font-style: normal; padding: 0 6px; background: var(--m-off);
+  color: var(--clipbartext); font: 800 11px var(--font-ui); }
+.chead .onoff.on { background: var(--ok); color: var(--on); }
+.cbody { flex: 1; display: flex; flex-wrap: wrap; align-content: center; justify-content: center;
+  gap: 2px 8px; padding: 6px; }
+.knob { display: flex; flex-direction: column; align-items: center; width: 58px; touch-action: none;
+  user-select: none; cursor: grab; }
+.knob:active { cursor: grabbing; }
+.knob b { font-size: 14px; margin-top: 1px; white-space: nowrap; }
+.knob .lbl { font-size: 9px; white-space: nowrap; }
+.knob svg { display: block; overflow: visible; }
+
+/* Mixer */
+.mixer { --strip-gap: 18px; --mixer-pad: 14px; --mixer-pad-y: 12px; position: relative;
+  display: flex; justify-content: space-between; gap: var(--strip-gap);
+  padding: var(--mixer-pad-y) var(--mixer-pad); overflow: hidden; }
+/* While every strip fits, the two groups are no boxes: the strips stand evenly across the mixer. */
+.mixer .strips, .mixer .buses { display: contents; }
+/* More strips than fit (Mixer.tsx counts): the track strips scroll in their own area, which ends
+   at a line; REVERB and MASTER stand beside it. A strip is never drawn under a bus. */
+.mixer.crowded { padding: 0; gap: 0; }
+.mixer.crowded .strips { display: flex; flex: 1 1 0; min-width: 0; gap: var(--strip-gap);
+  padding: var(--mixer-pad-y) var(--mixer-pad); overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: thin; scrollbar-color: var(--ink) transparent;
+  scroll-snap-type: x mandatory; scroll-padding-inline: var(--mixer-pad); }
+/* Whole strips only: Mixer.tsx sets the gap that spreads those that fit, the scroll rests on one. */
+.mixer.crowded .strips .strip { scroll-snap-align: start; }
+.mixer.crowded .buses { display: flex; flex: none; gap: var(--strip-gap);
+  padding: var(--mixer-pad-y) var(--mixer-pad); border-left: 3px solid var(--ink);
+  padding-bottom: calc(var(--mixer-pad-y) + var(--strips-bar, 0px)); }
+.strip { width: 196px; flex: none; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.sname { height: 32px; flex: none; display: flex; align-items: center; padding: 0 8px;
+  font-size: 15px; color: var(--on); border: 3px solid var(--ink); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+/* REVERB's name stands on the panel's own colour, not on a track colour. */
+.strip.bus.reverb .sname { color: var(--text); }
+.ins { display: flex; flex-direction: column; gap: 3px; height: 66px; flex: none; overflow-y: auto;
+  scrollbar-width: thin; scrollbar-color: var(--ink) transparent; }
+.ins button { flex: none; height: 20px; display: flex; align-items: center;
+  font: 800 10px var(--font-ui); padding: 0 6px; border: 2px solid var(--ink);
+  background: var(--panel); text-transform: uppercase; white-space: nowrap; }
+.ins button.off { text-decoration: line-through; opacity: .7; }
+.ins button.empty { border-style: dashed; opacity: .6; }
+.ins button.empty:hover, .ins button.empty:focus-visible { opacity: 1; }
+.smid { flex: 0 1 150px; min-height: 60px; display: flex; align-items: center; gap: 8px; }
+.knobs { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.fader { position: relative; flex: none; width: 112px; height: 100%; max-height: 150px;
+  touch-action: none; user-select: none; }
+.fader .scale span { position: absolute; left: 0; transform: translateY(-50%);
+  font: 800 9px var(--font-ui); }
+.fader .slot { position: absolute; left: 50px; top: 0; bottom: 0; width: 10px;
+  border: 3px solid var(--ink); background: var(--bg); }
+.fader .thumb { position: absolute; left: 33px; width: 44px; height: 20px; background: var(--panel);
+  border: 3px solid var(--ink); box-shadow: 3px 3px 0 var(--sh); cursor: ns-resize; }
+.fader .thumb::after { content: ''; position: absolute; left: 4px; right: 4px; top: 6px;
+  height: 3px; background: var(--ink); }
+.fader .vmeter { left: 92px; right: auto; top: 0; bottom: 0; width: 16px; }
+.sdb { font-size: 17px; }
+.strip .hrow { flex: none; min-height: 26px; }
+
+/* Effect editor, menus */
+.pop { position: fixed; z-index: 30; }
+.fxed { width: 360px; display: flex; flex-direction: column; }
+.fxed .chead { height: 30px; }
+.fxed .cbody { padding: 12px 8px; gap: 8px 6px; }
+.fxed .facts { display: flex; gap: 8px; padding: 0 10px 10px; }
+.mini { font: 800 11px var(--font-ui); padding: 4px 8px; border: 3px solid var(--ink);
+  background: var(--bg); text-transform: uppercase; white-space: nowrap; }
+.mini:disabled { opacity: .45; }
+.mini.danger { background: var(--rec); color: var(--on); }
+.menu { min-width: 220px; display: flex; flex-direction: column; padding: 6px 0; }
+.menu .item { display: flex; align-items: center; gap: 8px; padding: 7px 12px;
+  font: 700 13px var(--font-ui); white-space: nowrap; text-transform: uppercase; width: 100%; }
+.menu .item i { width: 14px; height: 14px; border: 3px solid var(--ink); flex: none; }
+.menu .item:hover, .menu .item:focus-visible, .menu .item.hot { background: var(--accent);
+  color: var(--on); }
+.menu .sect { padding: 8px 12px 4px; opacity: .8; }
+/* The lanes' right-click menu: big rows, the key of each action at its right edge. */
+.menu.ctx { min-width: 250px; }
+.menu.ctx .item { padding: 10px 14px; font-size: 15px; font-weight: 800; }
+.menu.ctx .item.group { border-top: 3px solid var(--ink); }
+.menu.ctx .keys { margin-left: auto; padding-left: 28px; font: 800 10px var(--font-ui);
+  letter-spacing: .08em; opacity: .75; }
+.menu .item:disabled { opacity: .4; }
+/* The export row while one renders: it says so and takes no click. */
+.menu .item.busy, .menu .item.busy:hover { cursor: default; background: none; color: inherit; }
+/* The track menu's colours: one square per track colour, the track's own one ticked. */
+.menu .swatches { display: flex; gap: 8px; padding: 10px 14px; border-top: 3px solid var(--ink); }
+.menu .sw { width: 30px; height: 30px; flex: none; padding: 0; border: 3px solid var(--ink);
+  color: var(--on); font: 900 15px/1 var(--font-ui); }
+.menu .sw:hover, .menu .sw:focus-visible { box-shadow: 3px 3px 0 var(--sh); }
+.menu .item:disabled:hover { background: none; color: inherit; }
+.menu form { display: flex; gap: 6px; padding: 6px 12px; }
+.menu input { flex: 1; min-width: 0; font: 700 13px var(--font-ui); border: 3px solid var(--ink);
+  background: var(--bg); padding: 4px 6px; }
+/* Lines wrap between words (and after a path's slashes, PathText); only a word longer than the
+   whole line is broken ("break-all" cut "song" and a path mid-word). */
+.menu .note { padding: 6px 12px; font: 600 12px/1.35 var(--font-ui); max-width: 340px;
+  overflow-wrap: anywhere; }
+.menu .list { max-height: 320px; overflow-y: auto; }
+/* OPEN SONG: songs that share a name say which folder each one is. */
+.menu .item .where { margin-left: auto; padding-left: 16px; }
+
+/* Drum grid (replaces the mixer) */
+.drums { display: flex; flex-direction: column; min-height: 0; }
+.drums .ptitle .mini.on { background: var(--accent); color: var(--on); }
+.dscroll { flex: 1; min-height: 0; margin: 10px 14px 12px; overflow: auto;
+  border: 3px solid var(--ink); scrollbar-width: thin; scrollbar-color: var(--ink) transparent; }
+.dgrid { position: relative; display: grid; min-width: 100%; }
+.drow { display: contents; }
+.dlabel { position: sticky; left: 0; z-index: 2; display: flex; align-items: center; padding: 0 8px;
+  background: var(--bg); border-right: 3px solid var(--ink);
+  border-bottom: 1px solid var(--gridbar); font: 800 10px var(--font-ui); letter-spacing: .08em;
+  white-space: nowrap; }
+.dcell { position: relative; border-right: 1px solid var(--grid);
+  border-bottom: 1px solid var(--gridbar); background: var(--panel); touch-action: none; }
+.dcell.beat { border-right-color: var(--gridbar); }
+.dcell.bar { border-right: 3px solid var(--ink); }
+.dcell.odd { background: var(--lane); }
+.dcell.focus { outline: 3px dashed var(--ink); outline-offset: -4px; }
+.dhit { position: absolute; left: 2px; right: 2px; bottom: 2px; background: var(--c-green);
+  border: 2px solid var(--ink); pointer-events: none; }
+
+/* Agent */
+.agent { display: flex; flex-direction: column; overflow: hidden; }
+.agent.popup { position: fixed; z-index: 20; box-shadow: 10px 10px 0 var(--sh); }
+.agent.full { position: fixed; inset: 12px 16px 16px 12px; }
+.ahead { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 12px;
+  background: var(--accent); color: var(--on); border-bottom: 3px solid var(--ink); flex: none;
+  user-select: none; }
+.ahead .disp { font-size: 20px; }
+.agent.popup .ahead { cursor: move; touch-action: none; }
+.ahead .grip { opacity: .75; margin-left: 6px; margin-right: auto; }
+.ahead .mini { background: var(--panel); color: var(--text); }
+.ahead .state { margin-left: auto; font: 800 11px var(--font-ui); }
+.msgs { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px;
+  padding: 14px 12px; overflow-y: auto; scrollbar-width: thin;
+  scrollbar-color: var(--ink) transparent; }
+.msgs .empty { font: 600 14px/1.4 var(--font-ui); opacity: .75; }
+.me, .ai { font: 600 14px/1.35 var(--font-ui); padding: 9px 11px; border: 3px solid var(--ink);
+  overflow-wrap: anywhere; }
+.me { align-self: flex-end; background: var(--accent); color: var(--on); max-width: 88%;
+  font-weight: 700; }
+.ai { align-self: flex-start; background: var(--panel); box-shadow: 4px 4px 0 var(--sh);
+  max-width: 94%; }
+.ai p + p { margin-top: 6px; }
+/* A reply written in lines keeps them: runs of spaces still fold, breaks stay. */
+.ai p { white-space: pre-line; }
+.ai .tool { display: block; margin: 4px 0; opacity: .7; }
+.ai .did { margin-top: 6px; font: 800 10px var(--font-ui); letter-spacing: .08em;
+  text-transform: uppercase; opacity: .75; }
+.ai .did::before { content: '✓ '; }
+.ai .acts .did { margin: 0; align-self: center; min-width: 0; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.ai.err { border-color: var(--rec); }
+.ai .err { color: var(--rec); font-weight: 800; }
+.ai .working { display: inline-block; opacity: .7; }
+.acts { display: flex; gap: 8px; margin-top: 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 12px 12px; flex: none; }
+.chips button { font: 800 11px var(--font-ui); padding: 6px 8px; border: 3px solid var(--ink);
+  background: var(--panel); box-shadow: 3px 3px 0 var(--sh); text-transform: uppercase; }
+.chips button:disabled { opacity: .5; }
+.ain { display: flex; align-items: center; gap: 8px; margin: 0 12px 12px; height: 52px;
+  padding: 0 0 0 12px; flex: none; border: 3px solid var(--ink); background: var(--bg);
+  font: 700 14px var(--font-ui); }
+.ain input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: none;
+  font: 700 14px var(--font-ui); }
+.ain input::placeholder { color: var(--text); opacity: 1; text-transform: uppercase; }
+.ain .lbl { margin-right: 2px; white-space: nowrap; }
+.ain .send { height: 100%; display: flex; align-items: center; padding: 0 14px;
+  background: var(--ink); color: var(--bg); font: 900 13px var(--font-ui);
+  text-transform: uppercase; }
+.ain:focus-within { outline: 3px dashed var(--ink); outline-offset: 3px; }
+
+/* Status bar */
+.status { flex: none; height: var(--status-h); display: flex; align-items: center; gap: 22px;
+  padding: 0 16px; border-top: 3px solid var(--ink); font: 800 11px var(--font-ui);
+  letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; overflow: hidden; }
+/* On a fill: the red alone is too faint on Cream for words of this size. */
+.status .warn { padding: 3px 8px; background: var(--rec); color: var(--on); }
+/* SOLO ON · CLEAR: while any track is soloed, in the solo blue, on screen whatever else is
+   hidden or scrolled away. Under 1440 px it drops the track's name. */
+.status .solopill { flex: none; height: 22px; padding: 0 8px; border: 2px solid var(--ink);
+  background: var(--solo); color: var(--onsolo); font: 800 10px var(--font-ui);
+  letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+.status .solopill .sp-name { display: inline-block; max-width: 150px; overflow: hidden;
+  text-overflow: ellipsis; vertical-align: bottom; }
+.status .solopill b { font-weight: 900; text-decoration: underline; }
+@media (max-width: 1439px) { .status .solopill .sp-who { display: none; } }
+.status .styles { display: flex; gap: 4px; align-items: center; }
+.status .styles button { font: 800 10px var(--font-ui); letter-spacing: .06em; padding: 1px 6px;
+  border: 2px solid var(--ink); }
+.status .styles button[aria-pressed='true'] { background: var(--accent); color: var(--on); }
+.status .hints { margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
+/* The mixer's own switch sits right under it and never moves, whether the mixer shows or not. */
+.status .mixbtn { flex: none; height: 22px; padding: 0 8px; border: 2px solid var(--ink);
+  background: var(--panel); color: var(--text); font: 800 10px var(--font-ui);
+  letter-spacing: .06em; }
+.status .mixbtn.hidden { background: var(--accent); color: var(--on); }
+/* ↶ ↷ beside the key hints: each says the step it would undo or redo. Under 1440 px only
+   the arrows show; the tooltip and the name still say the step. */
+.status .hist { display: flex; gap: 4px; margin-left: auto; flex: none; }
+.status .hist + .hints { margin-left: 0; }
+.status .histbtn { display: inline-flex; align-items: center; gap: 5px; height: 22px;
+  max-width: 190px; padding: 0 7px; border: 2px solid var(--ink); background: var(--panel);
+  color: var(--text); font: 800 10px var(--font-ui); letter-spacing: .06em;
+  text-transform: uppercase; }
+.status .histbtn .hl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.status .histbtn:disabled { opacity: .45; }
+@media (max-width: 1439px) { .status .histbtn .hl { display: none; } }
+
+/* Banners and toasts */
+.banners { position: absolute; top: 22px; left: 16px; right: 16px; z-index: 40;
+  display: flex; flex-direction: column; gap: 10px; align-items: center; pointer-events: none; }
+/* The agent opens 540px from the right edge: over its bar a banner hid the close button. */
+.banners.beside-agent { right: 560px; }
+.banner { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--rec);
+  color: var(--on); border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--sh); font-size: 18px;
+  text-transform: uppercase; pointer-events: auto; max-width: min(1080px, 100%); }
+.banner .lbl { font-size: 11px; }
+.banner .lbl.filenote { text-transform: none; font-size: 13px; line-height: 1.35; }
+.banner .banner-ok { flex: none; padding: 4px 12px; background: var(--panel); color: var(--text);
+  border: 2px solid var(--ink); font: 800 13px var(--font-ui); cursor: pointer; }
+.banner .banner-ok:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.toasts { position: fixed; bottom: 46px; left: 50%; transform: translateX(-50%); z-index: 50;
+  display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.toast { padding: 8px 14px; font: 700 14px var(--font-ui); border-left: 12px solid var(--rec);
+  max-width: 720px; overflow-wrap: anywhere; }
+.toast.done { border-left-color: var(--ok); }
+.toast .mini { margin-left: 12px; }
+/* What an undo or redo did: a toast's shape, not its alarm red. */
+.notice { padding: 8px 14px; font: 700 14px var(--font-ui); border-left: 12px solid var(--ok);
+  max-width: 720px; }
+.connecting { position: absolute; inset: 0; display: flex; align-items: center;
+  justify-content: center; }
+.solo { position: relative; height: 100vh; background: var(--bg); color: var(--text); }
+.connecting .box { padding: 24px 32px; font-size: 22px; }
+
+/* Short windows (down to 720 px). Below about 950 px the strips' two knobs no longer fit beside
+   the fader: knobs and rows tighten and the mixer keeps the height its strips need. */
+@media (max-height: 960px) {
+  .mixer { --mixer-pad-y: 8px; }
+  .strip { gap: 4px; }
+  .sname { height: 26px; font-size: 13px; }
+  .ins { height: 58px; gap: 2px; }
+  .ins button { height: 18px; }
+  .smid { flex: 1 0 122px; min-height: 122px; max-height: 150px; }
+  .strip .knob { width: 52px; }
+  .strip .knob svg { width: 34px; height: 34px; }
+  .strip .knob b { font-size: 12px; margin-top: 0; }
+  .strip .knob .lbl { font-size: 8px; }
+  .knobs { gap: 2px; }
+  .lower { min-height: 266px; }
+}
+/* Below 820 px the top bar gives the song some of its height. */
+@media (max-height: 820px) {
+  :root { --topbar-h: 96px; }
+  .topbar .btn { height: 46px; }
+  .topbar .t-home, .topbar .t-play, .topbar .t-agent { height: 54px; }
+  .topbar .t-rec, .topbar .t-pos, .topbar .t-tempo, .topbar .t-sig, .topbar .t-click,
+  .topbar .t-meters { height: 70px; }
+  .topbar .t-rec .disp { font-size: 26px; }
+  .topbar .t-pos b { font-size: 38px; }
+  .topbar .t-tempo b, .topbar .t-tempo input, .topbar .t-sig b { font-size: 34px; }
+  .topbar .t-click { gap: 3px; }
+  .topbar .t-click .btn { height: 21px; font-size: 11px; }
+  .topbar .t-meters { gap: 2px; }
+}
+
+/* ---- Recording view: the count-in readout, the tracks in the running take and
+   their take blocks. Kept in this one block, record red tokens only, so both styles carry it. */
+/* The count-in: the position readout shows the count, big, on the record red. */
+.topbar .t-pos.counting { background: var(--rec); color: var(--on); }
+.topbar .t-pos.counting b { font-size: 64px; line-height: .95; }
+/* A track in the running take: a red frame and a blinking COUNT-IN while it counts in, the whole
+   header red with a solid REC once it records. */
+.hd.taking { border-color: var(--rec); box-shadow: 4px 4px 0 var(--rec); }
+/* Only the header's own text takes the dark ink: its controls keep their panels and colours. */
+.hd.taking.rec { background: var(--rec); }
+.hd.taking.rec .hname, .hd.taking.rec .hdb { color: var(--on); }
+.recbadge { flex: none; padding: 1px 4px; border: 2px solid var(--ink);
+  font: 900 10px var(--font-ui); letter-spacing: .02em; white-space: nowrap; }
+/* COUNT-IN blinks by trading its two colours, so the word stays readable (AA) on both beats. */
+.hd.count .recbadge { background: var(--rec); color: var(--on);
+  animation: kb-rec-swap 1s steps(1) infinite; }
+@keyframes kb-rec-swap { 50% { background: var(--on); color: var(--rec); } }
+.hd.rec .recbadge { background: var(--on); color: var(--rec); }
+.strip.taking .sname { background: var(--rec) !important; color: var(--on); }
+.strip.taking .sname::before { content: '●'; margin-right: 6px; }
+/* The take block: where the take starts (blinking, in the count-in), then growing with the play
+   line; above the clips, so a take over an older one shows too. */
+.takeblock { position: absolute; top: 8px; height: calc(var(--lane-h) - 16px); width: 0;
+  z-index: 5; border: 3px solid var(--rec);
+  background: color-mix(in srgb, var(--rec) 28%, transparent);
+  overflow: hidden; pointer-events: none; }
+.takeblock:not([data-phase]), .takeblock[data-phase='wait'] { visibility: hidden; }
+.takeblock[data-phase='count'] { animation: kb-blink 1s steps(1) infinite; }
+.takeblock .tbar { display: flex; height: 18px; padding: 0 6px; background: var(--rec);
+  color: var(--on); font: 800 11px/18px var(--font-ui); white-space: nowrap;
+  text-transform: uppercase; }
+.takeblock[data-phase='count'] .tbar { visibility: hidden; }
+@media (max-height: 820px) {
+  .topbar .t-pos.counting b { font-size: 52px; }
+}
+
+/* ---- What can be made from a recording (drums, bass, consolidate, sync). */
+/* The music rows' own line under DELETE TRACK. */
+.menu .msep { border-top: 3px solid var(--ink); }
+/* Why a music row of the track menu is greyed: its own line at full strength (a greyed row is too
+   faint to carry it), on the menu's own colour. */
+.menu .why { padding: 0 14px 8px 28px; margin-top: -4px; font: 600 12px/1.35 var(--font-ui);
+  color: var(--text); white-space: nowrap; }
+/* The window's question (askUser): a small card in the program's look, never a system dialog. */
+.askp { width: 380px; z-index: 45; }
+.askp .chead { height: auto; min-height: 30px; padding: 6px 10px; line-height: 1.3; }
+.askp .asktext { padding: 12px 12px 4px; font: 600 14px/1.4 var(--font-ui); color: var(--text); }
+.askp .facts { display: flex; gap: 8px; padding: 10px 12px 12px; }
+.askp .mini { padding: 6px 12px; font-size: 12px; }
+.askp .mini.yes { background: var(--accent); color: var(--on); }
+/* A track the core is hearing (drums, bass) or whose clips it joins: a plain word at the left
+   edge of its lane, over the waveform (not the clip's name), above the clips; no blink. */
+.jobbadge { position: absolute; left: 8px; bottom: 14px; z-index: 5; padding: 2px 7px;
+  border: 3px solid var(--ink); background: var(--accent); color: var(--on);
+  box-shadow: 3px 3px 0 var(--sh); font: 900 12px var(--font-ui); letter-spacing: .04em;
+  white-space: nowrap; pointer-events: none; }
+/* CHECK SYNC…: a small panel over the song, not modal. The verdict's tag
+   takes a colour fill only where its words sit on it (--on); every other word is --text. */
+.syncp { width: 470px; max-height: calc(100vh - 24px); z-index: 29; }
+.syncp .chead { height: 30px; flex: none; }
+.syncp .sy-intro { padding: 10px 12px 0; font: 600 13px/1.4 var(--font-ui); color: var(--text); }
+.syncp .sy-bar { display: flex; align-items: center; gap: 10px; padding: 10px 12px 4px; flex: none; }
+.syncp .sy-bar .lbl { display: flex; align-items: center; gap: 8px; color: var(--text); }
+.syncp select { max-width: 220px; font: 800 12px var(--font-ui); color: var(--text);
+  background: var(--bg); border: 3px solid var(--ink); padding: 4px 6px; }
+.syncp .sy-bar .yes { margin-left: auto; padding: 6px 12px; font-size: 12px;
+  background: var(--accent); color: var(--on); }
+.syncp .sy-ref { flex: none; padding: 0 12px 4px; font: 600 12px/1.35 var(--font-ui);
+  color: var(--text); }
+.syncp .sy-status { flex: none; min-height: 21px; padding: 2px 12px;
+  font: 700 12px/1.4 var(--font-ui); color: var(--text); }
+.syncp .sy-err { flex: none; display: flex; align-items: center; gap: 10px; margin: 0 12px 8px;
+  padding: 6px 8px; border-left: 8px solid var(--rec); font: 700 13px/1.35 var(--font-ui);
+  color: var(--text); }
+.syncp .sy-err .mini { margin-left: auto; color: var(--text); }
+.syncp .sy-empty { padding: 2px 12px 12px; font: 600 13px var(--font-ui); color: var(--text); }
+.syncp .sy-rows { flex: 1 1 auto; min-height: 0; overflow-y: auto; list-style: none; margin: 0;
+  padding: 0 12px 12px; }
+.syncp .sy-row { display: grid; grid-template-columns: minmax(0, 1fr) 58px 124px 96px;
+  align-items: center; column-gap: 8px; padding: 5px 0; color: var(--text); }
+.syncp .sy-row + .sy-row { border-top: 2px solid var(--grid); }
+.syncp .sy-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 800 13px var(--font-ui); }
+.syncp .sy-at { font: 700 12px var(--font-ui); font-variant-numeric: tabular-nums; }
+.syncp .sy-tag { justify-self: start; padding: 2px 7px; border: 3px solid var(--ink);
+  font: 900 12px var(--font-ui); letter-spacing: .04em; white-space: nowrap; }
+.syncp .v-late .sy-tag, .syncp .v-early .sy-tag { background: var(--accent); color: var(--on); }
+.syncp .v-in-sync .sy-tag { background: var(--ok); color: var(--on); }
+.syncp .v-unsure .sy-tag, .syncp .v-drifts .sy-tag { border-style: dashed; background: var(--panel);
+  color: var(--text); }
+.syncp .sy-act { justify-self: end; font: 700 12px var(--font-ui); white-space: nowrap; }
+.syncp .sy-act .mini { padding: 4px 12px; color: var(--text); }
+.syncp .sy-note { grid-column: 1 / -1; padding-top: 3px; font: 600 12px/1.35 var(--font-ui); }

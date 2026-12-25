@@ -1,0 +1,15 @@
+/* Style 1 "Cream": the approved look, warm and colourful. */
+.style-cream {
+  --bg: #FFF6E5; --panel: #FFFFFF; --ink: #111111; --text: #111111; --on: #111111; --sh: #111111;
+  --lane: #FFF6E5; --grid: rgba(17, 17, 17, .08); --gridbar: rgba(17, 17, 17, .26);
+  --clipbar: #111111; --clipbartext: #FFF6E5; --wave: #111111;
+  --accent: #FFD23F; --play: #FF5C8A; --rec: #FF3B30; --ok: #3DDC84; --sel: #FFD23F;
+  --knob: #FF8A3D;
+  --c-orange: #FF8A3D; --c-blue: #4D8DFF; --c-pink: #FF5C8A; --c-green: #3DDC84;
+  --c-yellow: #FFD23F;
+  --m-lo: #3DDC84; --m-mid: #FFD23F; --m-hi: #FF3B30; --m-off: rgba(17, 17, 17, .10);
+  --m-line: #111111;
+  --loopfill: rgba(255, 210, 63, .16);
+  --selfill: rgba(255, 210, 63, .34); --solo: #4D8DFF; --onsolo: #111111;
+  color-scheme: light;
+}

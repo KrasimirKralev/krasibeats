@@ -1,0 +1,34 @@
+/* Styles of the AUDIO panel and the device words in the status bar. */
+
+/* The device in use: a button with its name and how it is. A long name gives way, never the word
+   after it. */
+.status .devbtn { flex: none; height: 22px; padding: 0 8px; border: 2px solid var(--ink);
+  background: var(--panel); color: var(--text); font: 800 10px var(--font-ui);
+  letter-spacing: .06em; white-space: nowrap; }
+.status .devbtn .dv-name { display: inline-block; max-width: 190px; overflow: hidden;
+  text-overflow: ellipsis; vertical-align: bottom; }
+.status .devbtn.away { background: var(--rec); color: var(--on); }
+.status .devbtn[aria-expanded='true'] { background: var(--accent); color: var(--on); }
+
+/* AUDIO: the lists scroll between the head and USE THIS, which always show. */
+.audiop { width: 480px; display: flex; flex-direction: column; overflow: hidden; }
+.audiop form { display: flex; flex-direction: column; min-height: 0; }
+.ap-lists { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-bottom: 10px;
+  scrollbar-width: thin; scrollbar-color: var(--ink) transparent; }
+.audiop .xp-row { grid-template-columns: 14px auto minmax(120px, 1fr); }
+.audiop .xp-row b { white-space: normal; overflow-wrap: anywhere; }
+.audiop .xp-row span { text-align: right; }
+.ap-note { margin: 10px 14px 0; padding: 7px 10px; border-left: 8px solid var(--rec);
+  background: var(--bg); font: 700 12px/1.4 var(--font-ui); overflow-wrap: anywhere; }
+.ap-sizes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px;
+  padding: 2px 6px 0; }
+.ap-sizes label { display: grid; justify-items: center; padding: 5px 2px;
+  border: 3px solid var(--ink); background: var(--bg); cursor: pointer; }
+.ap-sizes b { font: 900 14px var(--font-ui); }
+.ap-sizes span { font: 600 11px var(--font-ui); }
+.ap-sizes input { position: absolute; opacity: 0; pointer-events: none; }
+.ap-sizes label:has(input:checked) { background: var(--accent); color: var(--on); }
+.ap-sizes label:has(input:focus-visible) { outline: 3px dashed var(--ink); outline-offset: 1px; }
+.ap-line { padding: 7px 6px 0; font: 600 12px/1.4 var(--font-ui); }
+.audiop .xp-go { flex: none; border-top: 3px solid var(--ink); }
+.audiop .mini[aria-disabled='true'] { opacity: .45; cursor: default; }

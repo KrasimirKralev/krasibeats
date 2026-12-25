@@ -1,0 +1,11 @@
+/* Shared tokens: type and geometry of the Brutal look. Colours live in cream.css and night.css. */
+:root {
+  --font-display: 'Inter Display', 'Inter', sans-serif;
+  --font-ui: 'Inter', sans-serif;
+  --head-w: 330px;
+  --ruler-h: 32px;
+  --hs-h: 18px;
+  --lane-h: 85px;
+  --topbar-h: 122px;
+  --status-h: 30px;
+}

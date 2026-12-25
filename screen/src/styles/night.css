@@ -1,0 +1,17 @@
+/* Style 2 "Night": the same blocks on warm charcoal, for late sessions. The
+   hard shadows are black (a light shadow read as a second, lopsided border), the lines are a
+   softer cream than the text, and the page is lifted off black so the blocks still stand out. */
+.style-night {
+  --bg: #1F1E1B; --panel: #2C2A26; --ink: #CFC7B7; --text: #F3EBDD; --on: #111111; --sh: #000000;
+  --lane: #181716; --grid: rgba(243, 235, 221, .07); --gridbar: rgba(243, 235, 221, .20);
+  --clipbar: #0C0C0B; --clipbartext: #F3EBDD; --wave: #111111;
+  --accent: #FFD23F; --play: #FF5C8A; --rec: #FF3B30; --ok: #3DDC84; --sel: #FFD23F;
+  --knob: #FF8A3D;
+  --c-orange: #FF8A3D; --c-blue: #4D8DFF; --c-pink: #FF5C8A; --c-green: #3DDC84;
+  --c-yellow: #FFD23F;
+  --m-lo: #3DDC84; --m-mid: #FFD23F; --m-hi: #FF3B30; --m-off: rgba(243, 235, 221, .08);
+  --m-line: #6F695E;
+  --loopfill: rgba(255, 210, 63, .10);
+  --selfill: rgba(255, 210, 63, .22); --solo: #4D8DFF; --onsolo: #111111;
+  color-scheme: dark;
+}

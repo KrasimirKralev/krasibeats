@@ -1,0 +1,112 @@
+/* Styles of the timeline additions: clip menu, markers, import drop, quantize. */
+
+/* The clip's part of the right-click menu. A number is a row like the others: its name, −, the
+   value (a click or Enter types one), +, its unit. */
+.menu .clippart { display: flex; flex-direction: column; }
+.menu .nf { display: flex; align-items: center; gap: 5px; height: 38px; padding: 0 14px;
+  font: 800 15px var(--font-ui); text-transform: uppercase; white-space: nowrap; }
+.menu .nf:hover, .menu .nf:focus-within { background: var(--accent); color: var(--on); }
+.menu .nf.off, .menu .nf.off:hover { background: none; color: inherit; opacity: .4; }
+.menu .nf-label { margin-right: auto; padding-right: 24px; }
+.menu .nf .sq, .menu .nf-box { color: var(--text); }
+.menu .nf-box { width: 62px; height: 26px; flex: none; padding: 0 2px; border: 3px solid var(--ink);
+  background: var(--bg); font: 800 13px/20px var(--font-ui); text-align: center; cursor: text; }
+.menu .nf.off .nf-box { cursor: default; }
+.menu input.nf-box { flex: none; }
+/* The row under the ring is lit, so the ring is that row's dark ink, in Night as well. */
+.menu .nf-box:focus-visible { outline-offset: 1px; outline-color: var(--on); }
+.menu .nf-unit { width: 18px; font-size: 11px; text-transform: none; }
+.menu .sw { text-align: center; }
+.menu .takes { display: flex; align-items: center; gap: 24px; padding: 4px 14px;
+  font: 800 15px var(--font-ui); }
+.menu .takelist { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px;
+  flex: 1; max-width: 246px; }
+.menu .takelist .sw { width: 28px; height: 28px; background: var(--panel); color: var(--text);
+  font-size: 13px; }
+.menu .takelist .sw[aria-checked='true'] { background: var(--accent); color: var(--on); }
+
+/* The name of a clip being typed, over its bar. */
+.cname-edit { position: absolute; top: 8px; height: 24px; z-index: 5; padding: 0 4px;
+  border: 3px solid var(--ink); background: var(--bg); color: var(--text);
+  font: 800 12px var(--font-ui); }
+/* The fade handles: just under the bar, whose corners trim the clip and hold the repeat grip. */
+.fadegrip { position: absolute; top: 18px; width: 12px; height: 12px; border: 3px solid var(--ink);
+  background: var(--bg); cursor: ew-resize; opacity: 0; touch-action: none; }
+.clip:hover .fadegrip, .clip.sel .fadegrip { opacity: 1; }
+.fadetag { position: absolute; top: 18px; height: 16px; padding: 0 4px; pointer-events: none;
+  border: 2px solid var(--ink); background: var(--bg); color: var(--text);
+  font: 800 10px/12px var(--font-ui); white-space: nowrap; }
+
+/* Markers are buttons on the ruler's lower half; the bar numbers stand clear above them. */
+.ruler .bnum { top: 2px; line-height: 1; }
+.ruler .marker { cursor: pointer; text-align: left; touch-action: none; }
+.ruler .marker > span { overflow: hidden; text-overflow: ellipsis; }
+.ruler .marker:hover, .ruler .marker:focus-visible { background: var(--accent); color: var(--on); }
+.ruler .marker:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; z-index: 5; }
+.ruler .marker.moved { z-index: 4; }
+.marker-edit { position: absolute; bottom: 0; height: 22px; z-index: 7; padding: 0 4px;
+  border: 3px solid var(--ink); background: var(--bg); color: var(--text);
+  font: 800 12px var(--font-ui); }
+.marker-edit:focus-visible { outline: none; box-shadow: inset 0 -3px 0 var(--accent); }
+
+/* Sound files held over the song, then being read: the lane, a line at the beat, a tag in words. */
+.dropin { position: absolute; left: 0; right: 0; height: var(--lane-h); z-index: 5;
+  pointer-events: none; }
+.dropin.over { background: var(--selfill); }
+.dropin.under { border-bottom: 5px solid var(--play); }
+.dropin.last { outline: 3px dashed var(--ink); outline-offset: -5px; }
+.dropin-line { position: absolute; top: 0; bottom: 0; width: 7px; margin-left: -4px;
+  background: var(--accent); border: solid var(--ink); border-width: 0 2px; }
+.dropin-tag { position: absolute; top: 27px; max-width: 70%; padding: 4px 10px;
+  border: 3px solid var(--ink); box-shadow: 3px 3px 0 var(--sh); background: var(--accent);
+  color: var(--on); font: 800 13px/17px var(--font-ui); white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
+/* The empty song's card stands where files come first: it makes room for their place. */
+.arr:has(.dropin) .emptysong { display: none; }
+
+/* What a row does, under it (`.why` is only for why a row is greyed): as wide as the menu, which
+   is as wide as two lines of it take. */
+.menu .what { width: 0; min-width: 100%; padding: 0 14px 8px 28px; margin-top: -4px;
+  font: 600 12px/1.35 var(--font-ui); color: var(--text); }
+.menu.ctx:has(.what) { min-width: 276px; }
+/* A word on a clip carries its name, which can be a whole file name without a space. */
+.notice { overflow-wrap: anywhere; }
+
+/* The tempo box: TAP in its corner, beside the word, with more room to press than its frame shows.
+   A tempo with a tenth has smaller digits, as the time signature does, on a line of the same
+   height: the word above them stays where it is. */
+.topbar .t-tempowrap { position: relative; flex: none; }
+.topbar .t-tempo b { line-height: 42px; }
+.topbar .t-tempo b.len4 { font-size: 34px; }
+.topbar .t-tempo b.len5 { font-size: 28px; }
+.topbar .t-tempo b.len6 { font-size: 23px; }
+.topbar .t-tap { position: absolute; top: 6px; right: 6px; height: 20px; min-width: 0;
+  padding: 0 5px; border-width: 2px; font-size: 10px; }
+.t-tap::after { content: ''; position: absolute; inset: -6px; }
+.t-tap:focus-visible { outline-width: 2px; outline-offset: 1px; }
+.t-tap[data-hit='odd'] { animation: kb-tap-odd .2s steps(1); }
+.t-tap[data-hit='even'] { animation: kb-tap-even .2s steps(1); }
+@keyframes kb-tap-odd { 0% { background: var(--accent); color: var(--on); } }
+@keyframes kb-tap-even { 0% { background: var(--accent); color: var(--on); } }
+@media (max-height: 820px) {
+  .topbar .t-tempo b { line-height: 36px; }
+  .topbar .t-tap { top: 5px; height: 18px; }
+}
+
+/* The bar of the drum grid: a long name of a clip, then the hint, give way to the buttons. */
+.drums .ptitle > * { flex: none; }
+.drums .ptitle > .disp, .drums .ptitle > .hint { flex: 0 1 auto; min-width: 0; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.drums .ptitle > .disp { flex-shrink: 4; }
+/* QUANTIZE hangs from that bar, low in the window: six rows and a line have to fit under it. The
+   line is about all six, so it stands apart from the last one. */
+.menu.ctx[aria-label='Quantize'] { min-width: 236px; }
+.menu.ctx[aria-label='Quantize'] .item { padding-block: 5px; }
+.menu.ctx[aria-label='Quantize'] :is(.what, .why) { margin-top: 5px; padding: 6px 14px 4px;
+  border-top: 3px solid var(--ink); }
+
+/* The play line in the drum grid: the song's, over the hits and under the names of the drums. Its
+   box ends with the columns: a line still at its place in a finer grid makes no room to scroll. */
+.dplays { position: absolute; top: 0; bottom: 0; z-index: 1; overflow: clip; pointer-events: none; }
+.dplay { position: absolute; top: 0; bottom: 0; left: -1px; width: 3px; background: var(--play);
+  box-shadow: 0 0 0 1px var(--ink); will-change: transform; }

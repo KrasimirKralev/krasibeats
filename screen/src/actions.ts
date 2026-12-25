@@ -1,0 +1,665 @@
+// What the keys and buttons do: each turns the current selection into one core command.
+import type { Clip, Song } from '../../core/src/model/types.ts';
+import {
+  afterNudge,
+  afterTaps,
+  importAudio,
+  markHere,
+  nudgeClips,
+  tapTempo,
+} from './actions-arrange.ts';
+import { toggleSongPanel } from './actions-song.ts';
+import { ApiError, call } from './api/client.ts';
+import {
+  pasteCommands,
+  loopArgs,
+  playSelectionArgs,
+  recordArgs,
+  spanTaken,
+  takenBy,
+  type ClipboardTrack,
+} from './api/contract.ts';
+import { afterBurst } from './api/key-burst.ts';
+import { live, shownBeat } from './api/live.ts';
+import { askTake, dropAsk } from './api/take.ts';
+import {
+  answerAsk,
+  askChoice,
+  askUser,
+  endJob,
+  notify,
+  persistGrid,
+  run,
+  server,
+  setMixerOpen,
+  setUi,
+  startJob,
+  toast,
+  toastDone,
+  ui,
+  type UiState,
+} from './api/store.ts';
+import type { PartResult, RangeCopyResult } from './api/types.ts';
+import {
+  beatToX,
+  fitRange,
+  pageBeats,
+  scrolledTo,
+  scrollOf,
+  songEnd,
+  stepBeats,
+  xToBeat,
+  zoomAt,
+  ZOOM_STEP,
+  type Scroll,
+  type View,
+} from './interaction/coords.ts';
+import { consolidateAsk, menuPlace, partToast } from './interaction/track-menu.ts';
+import { beatsPerBar } from './interaction/format.ts';
+import { inSongPanel, inSync, type Action } from './interaction/keyboard.ts';
+import { clipRefs, findClip, isRange, pruneSelection, spanOf } from './interaction/selection.ts';
+import { coarser, finer, gridStep, snapBeat } from './interaction/snap.ts';
+
+function song(): Song | null {
+  return server.get().song;
+}
+
+function rolling(): boolean {
+  const t = server.get().transport;
+  return t.playing || t.recording || t.countIn;
+}
+
+export function playStop(): void {
+  if (rolling()) {
+    void run('transport.stop');
+    return;
+  }
+  const u = ui.get();
+  void run(
+    'transport.play',
+    isRange(u.selection) ? playSelectionArgs(u.selection) : { from: u.cursor },
+  );
+}
+
+export function play(): void {
+  if (!rolling()) playStop();
+}
+
+export function record(): void {
+  if (rolling() && (server.get().transport.recording || server.get().transport.countIn)) {
+    void run('transport.stop');
+    return;
+  }
+  const loop = song()?.session.loop;
+  const cursor = ui.get().cursor;
+  const args = loop ? recordArgs(cursor, loop) : { from: cursor };
+  askTake(args.from, performance.now());
+  void run('transport.record', args).then((res) => {
+    if (!res) dropAsk();
+  });
+}
+
+export function goHome(): void {
+  const on = rolling();
+  // Rolling: the view follows again once the line is back at bar 1, not while it is still out
+  // of sight (it would chase the old position for a frame).
+  setUi((s) => ({ cursor: 0, view: { ...s.view, start: 0 }, follow: on ? s.follow : true }));
+  if (on) void run('transport.locate', { beat: 0 }).then(() => setUi({ follow: true }));
+}
+
+/**
+ * The view moved by hand (the scroll bar, the wheel, PageUp/PageDown). While the song plays or
+ * records that lets go of FOLLOW, or the play line would pull the view straight back; stopped,
+ * there is nothing to follow and FOLLOW stays as it is.
+ */
+export function moveView(next: View): void {
+  const u = ui.get();
+  if (next === u.view || (next.start === u.view.start && next.pxPerBeat === u.view.pxPerBeat))
+    return;
+  setUi({ view: next, follow: rolling() ? false : u.follow });
+}
+
+/** FOLLOW while the song rolls: let go of the play line, or take it again (the view comes to it). */
+export function toggleFollow(): void {
+  if (rolling()) setUi((s) => ({ follow: !s.follow }));
+}
+
+/** What the scroll bar works in, for the song as it is now; null before a song is open. */
+export function scrollNow(): { scroll: Scroll; perBar: number; view: View } | null {
+  const s = song();
+  if (!s) return null;
+  const u = ui.get();
+  const perBar = beatsPerBar(s.timeSig);
+  return { scroll: scrollOf(u.view, u.laneWidth, songEnd(s), perBar), perBar, view: u.view };
+}
+
+/** The left edge of the view at `start` beats, kept inside the song and its room. */
+export function scrollTo(start: number): void {
+  const n = scrollNow();
+  if (n) moveView(scrolledTo(n.view, start, n.scroll));
+}
+
+/** `dx` px of wheel or swipe, like a drag of the song itself. */
+export function scrollByPx(dx: number): void {
+  const n = scrollNow();
+  if (n) scrollTo(n.view.start + dx / n.view.pxPerBeat);
+}
+
+/** A page (PageUp, PageDown, a click on the bar's track) or a step (the arrows) to a side. */
+export function scrollPage(dir: -1 | 1): void {
+  const n = scrollNow();
+  if (n) scrollTo(n.view.start + dir * pageBeats(n.scroll, n.perBar));
+}
+
+export function scrollStep(dir: -1 | 1): void {
+  const n = scrollNow();
+  if (n) scrollTo(n.view.start + dir * stepBeats(n.scroll, n.perBar));
+}
+
+/** The far end of the song and its room (End on the scroll bar's thumb). */
+export function scrollToEnd(): void {
+  const n = scrollNow();
+  if (n) scrollTo(n.scroll.max);
+}
+
+function selectedClips(u = ui.get()): string[] {
+  const s = song();
+  if (!s) return [];
+  return clipRefs(s, u.selectedClips).map((r) => r.clip.id);
+}
+
+export function split(): void {
+  const u = ui.get();
+  if (isRange(u.selection)) {
+    const { trackIds, start, end } = u.selection;
+    void run('range.split', { trackIds, start, end });
+    return;
+  }
+  const clipIds = selectedClips();
+  if (clipIds.length > 0) void run('clip.split', { at: u.cursor, clipIds });
+  else if (u.selTrackId) void run('clip.split', { at: u.cursor, trackIds: [u.selTrackId] });
+  else void run('clip.split', { at: u.cursor });
+}
+
+/**
+ * For a command that chooses what it made: called when the command leaves, it gives the function
+ * that does so when the answer is there. That can take a while (a join writes audio, an import reads
+ * a file), and whatever the player has chosen since stays chosen: the next Delete is about that.
+ */
+export function chooseLater(): (made: Partial<UiState>) => void {
+  const was = ui.get();
+  const { songDir } = server.get();
+  return (made) => {
+    const now = ui.get();
+    const { song: s, songDir: dir } = server.get();
+    if (!s || dir !== songDir) return;
+    const same =
+      now.selection === was.selection &&
+      now.selTrackId === was.selTrackId &&
+      now.cursor === was.cursor &&
+      // Clips that the command itself took out of the song have left the choice too.
+      (now.selectedClips === was.selectedClips ||
+        now.selectedClips.join() === pruneSelection(s, was.selectedClips).join());
+    // An open clip menu is about the clips that are chosen now.
+    if (same && !now.ctxMenu) setUi(made);
+  };
+}
+
+export async function duplicate(): Promise<void> {
+  const u = ui.get();
+  const choose = chooseLater();
+  const clipIds = selectedClips();
+  if (clipIds.length > 0) {
+    const res = await run<{ created?: string[] }>('clip.duplicate', { clipIds });
+    if (res?.result?.created?.length) choose({ selectedClips: res.result.created });
+    return;
+  }
+  if (isRange(u.selection)) {
+    const { trackIds, start, end } = u.selection;
+    const res = await run('range.duplicate', { trackIds, start, end });
+    // The copy lands at the end: select it, so Ctrl+D again keeps stacking copies.
+    if (res) choose({ selection: { trackIds, start: end, end: end + (end - start) }, cursor: end });
+  }
+}
+
+export async function join(): Promise<void> {
+  const s = song();
+  if (!s) return;
+  const refs = clipRefs(s, ui.get().selectedClips).sort((a, b) => a.clip.start - b.clip.start);
+  if (refs.length < 2) return;
+  const choose = chooseLater();
+  const res = await run<{ clipId?: string }>('clip.join', { clipIds: refs.map((r) => r.clip.id) });
+  if (res?.result?.clipId) choose({ selectedClips: [res.result.clipId] });
+}
+
+/** The clip open in the drum grid stays: opening it chose it, and Delete in there is for a hit. */
+const leaving = (u: UiState) => selectedClips(u).filter((id) => id !== u.drumClipId);
+
+/** What is chosen goes, or was when `u` was the window's state. */
+export function remove(u = ui.get()): void {
+  const selected = selectedClips(u);
+  const clipIds = leaving(u);
+  const s = song();
+  const open = clipIds.length < selected.length && s && findClip(s, u.drumClipId ?? '');
+  if (open) notify(`${open.clip.name} stays: it is open in the drum grid · ESC closes it`);
+  if (clipIds.length > 0) {
+    void run('clip.delete', { clipIds });
+    if (ui.get().selectedClips === u.selectedClips) setUi({ selectedClips: [] });
+  } else if (selected.length === 0 && isRange(u.selection)) {
+    const { trackIds, start, end } = u.selection;
+    void run('range.delete', { trackIds, start, end });
+  }
+}
+
+/** Copied clips with starts from 0 and rows from the first copied track. */
+function clipboardFromClips(s: Song, clipIds: readonly string[]): ClipboardTrack[] {
+  const refs = clipRefs(s, clipIds);
+  const span = spanOf(refs);
+  if (!span) return [];
+  const firstRow = Math.min(...refs.map((r) => r.trackIndex));
+  const rows = new Map<number, Clip[]>();
+  for (const { clip, trackIndex } of refs) {
+    const copy = structuredClone(clip);
+    copy.start = clip.start - span.start;
+    const row = trackIndex - firstRow;
+    rows.set(row, [...(rows.get(row) ?? []), copy]);
+  }
+  return [...rows.entries()].sort((a, b) => a[0] - b[0]).map(([row, clips]) => ({ row, clips }));
+}
+
+export async function copy(clipIds = selectedClips()): Promise<boolean> {
+  const s = song();
+  const u = ui.get();
+  if (!s) return false;
+  if (clipIds.length > 0) {
+    setUi({ clipboard: clipboardFromClips(s, clipIds) });
+    return true;
+  }
+  if (isRange(u.selection)) {
+    const { trackIds, start, end } = u.selection;
+    const res = await run<RangeCopyResult>('range.copy', { trackIds, start, end });
+    if (!res) return false;
+    const order = s.tracks.map((t) => t.id);
+    const first = Math.min(...trackIds.map((id) => order.indexOf(id)));
+    const rows = res.result.clips.map((g) => ({
+      row: order.indexOf(g.trackId) - first,
+      clips: g.clips,
+    }));
+    setUi({ clipboard: rows.filter((r) => r.row >= 0) });
+    return true;
+  }
+  return false;
+}
+
+export async function cut(): Promise<void> {
+  // The core copies a stretch of time, and that can take a while: by then something else may be
+  // chosen, and that stays.
+  const u = ui.get();
+  const clipIds = leaving(u);
+  // A clip that stays is not copied either: the paste would make a second one of it.
+  const stays = clipIds.length === 0 && selectedClips(u).length > 0;
+  if (stays || (await copy(clipIds))) remove(u);
+}
+
+export async function paste(): Promise<void> {
+  const s = song();
+  const u = ui.get();
+  if (!s || !u.clipboard) return;
+  const trackId = u.selTrackId ?? s.tracks[0]?.id;
+  if (!trackId) return;
+  const cmds = pasteCommands(
+    u.clipboard,
+    s.tracks.map((t) => t.id),
+    trackId,
+    u.cursor,
+  );
+  for (const args of cmds) {
+    if (!(await run('clip.paste', args))) break;
+  }
+}
+
+/** Ctrl+A: every clip of the song. The window's own text is never what gets selected. */
+export function selectAll(): void {
+  const s = song();
+  if (!s) return;
+  setUi({ selectedClips: s.tracks.flatMap((t) => t.clips.map((c) => c.id)), selection: null });
+}
+
+/** Ctrl+Z, the ↶ button: one undo, and a notice naming the step it took back. */
+export async function undo(): Promise<void> {
+  const res = await run<{ label?: string }>('undo');
+  if (res) notify(`Undone: ${res.result?.label || 'the last step'} · CTRL+Y redoes it`);
+}
+
+/** Ctrl+Y (Ctrl+Shift+Z), the ↷ button: one redo, and a notice naming the step. */
+export async function redo(): Promise<void> {
+  const res = await run<{ label?: string }>('redo');
+  if (res) notify(`Redone: ${res.result?.label || 'the step'} · CTRL+Z undoes it`);
+}
+
+/** Zoom keeps the play line (or the cursor) where it is on screen. */
+function zoomAnchor(): number {
+  const u = ui.get();
+  const beat = shownBeat(live.transport, live.tempo, live.loop, performance.now(), u.cursor);
+  const x = beatToX(u.view, beat);
+  return x >= 0 && x <= u.laneWidth ? x : u.laneWidth / 2;
+}
+
+export function zoom(factor: number, anchorX = zoomAnchor()): void {
+  setUi((s) => ({ view: zoomAt(s.view, factor, anchorX) }));
+}
+
+export function zoomToSelection(): void {
+  const s = song();
+  const u = ui.get();
+  if (!s) return;
+  const span = isRange(u.selection) ? u.selection : spanOf(clipRefs(s, u.selectedClips));
+  if (span) setUi({ view: fitRange(span.start, span.end, u.laneWidth) });
+}
+
+export function zoomToSong(): void {
+  const s = song();
+  if (s) setUi((u) => ({ view: fitRange(0, songEnd(s), u.laneWidth, 0.01) }));
+}
+
+export function setGrid(next: (g: number) => number): void {
+  setUi((s) => ({ grid: next(s.grid) }));
+  persistGrid();
+}
+
+export function toggleSnap(): void {
+  setUi((s) => ({ snap: !s.snap }));
+  persistGrid();
+}
+
+export function loopSelection(): void {
+  const s = song();
+  const u = ui.get();
+  if (!s) return;
+  const span = isRange(u.selection) ? u.selection : spanOf(clipRefs(s, u.selectedClips));
+  void run('loop.set', loopArgs(span, s.session.loop, u.cursor, s.timeSig));
+}
+
+export function moveCursor(dir: -1 | 1): void {
+  const s = song();
+  if (!s) return;
+  setUi((u) => {
+    const step = gridStep(u.grid, s.timeSig);
+    const cursor = Math.max(0, snapBeat(u.cursor, step, true) + dir * step);
+    const x = beatToX(u.view, cursor);
+    const view =
+      x < 0 || x > u.laneWidth
+        ? { ...u.view, start: Math.max(0, xToBeat(u.view, x - u.laneWidth / 2)) }
+        : u.view;
+    return { cursor, selection: null, view };
+  });
+}
+
+export function moveTrackSelection(dir: -1 | 1): void {
+  const s = song();
+  if (!s || s.tracks.length === 0) return;
+  setUi((u) => {
+    const i = s.tracks.findIndex((t) => t.id === u.selTrackId);
+    const next = s.tracks[Math.min(s.tracks.length - 1, Math.max(0, i < 0 ? 0 : i + dir))];
+    return { selTrackId: next?.id ?? null };
+  });
+}
+
+/**
+ * A right-click on a track (its header, its name in the mixer) or the menu key on its name: the
+ * track is chosen first, like a file in a file manager, then its menu opens there. From the mixer
+ * (`reveal`) the song also brings the track into view: its lane may be scrolled away.
+ */
+export function openTrackMenu(
+  e: { preventDefault(): void; clientX: number; clientY: number; currentTarget: Element },
+  trackId: string,
+  reveal = false,
+): void {
+  e.preventDefault();
+  const at = menuPlace(e.clientX, e.clientY, e.currentTarget.getBoundingClientRect());
+  setUi({
+    selTrackId: trackId,
+    ctxMenu: null,
+    trackMenu: { ...at, trackId },
+    ...(reveal ? { revealTrack: trackId } : {}),
+  });
+}
+
+/** + AUDIO, + DRUMS: the same one command; the new track is then chosen and shown in the song. */
+export async function addTrack(kind: 'audio' | 'drums'): Promise<void> {
+  const choose = chooseLater();
+  const res = await run<{ trackId?: string }>('track.add', { kind });
+  const trackId = res?.result?.trackId;
+  if (trackId) choose({ selTrackId: trackId, revealTrack: trackId });
+}
+
+/** DELETE TRACK: one undo step in the core; the toast says how to get the track back. */
+export async function removeTrack(track: { id: string; name: string }): Promise<void> {
+  const done = await run('track.remove', { trackId: track.id });
+  if (done) toastDone(`${track.name} deleted · CTRL+Z brings it back`);
+}
+
+/**
+ * MAKE DRUMS FROM THIS, MAKE BASS FROM THIS: the core hears the track and writes the part in one
+ * undo step (`drums.fromTrack` / `bass.fromTrack`, docs/api.md). That takes seconds,
+ * so the track says LISTENING… meanwhile and the same part cannot be started twice; the rest of
+ * the window goes on. Then a toast says what was written, in the core's own sentence, and the
+ * track it landed on comes into view. A span that already holds clips is a question (REPLACE
+ * sends `replace: true`), any other refusal the core's sentence as a problem toast.
+ */
+export async function makePart(
+  kind: 'drums' | 'bass',
+  track: { id: string; name: string },
+  at: { x: number; y: number },
+  how: { replace?: true; newTrack?: true } = {},
+): Promise<void> {
+  const job = startJob(track.id, kind);
+  if (job === null) return;
+  let res: { result: PartResult };
+  try {
+    res = await call<PartResult>(`${kind}.fromTrack`, { sourceTrackId: track.id, ...how });
+  } catch (err) {
+    endJob(job);
+    if (!(err instanceof ApiError)) console.error(`${kind}.fromTrack`, err);
+    const message = err instanceof ApiError ? err.message : `The ${kind} could not be made.`;
+    const asked = how.replace || how.newTrack;
+    const span =
+      !asked && err instanceof ApiError && err.status === 400 ? spanTaken(message) : null;
+    if (!span) {
+      toast(message);
+      return;
+    }
+    const bars = span.first === span.last ? `bar ${span.first}` : `bars ${span.first}–${span.last}`;
+    // Whose clips they are: the question is asked on the guitar track, the clips are elsewhere.
+    const owner = takenBy(message) ?? partTarget(kind) ?? kind.toUpperCase();
+    const answer = await askChoice({
+      title: `MAKE ${kind.toUpperCase()} FROM ${track.name}`,
+      text:
+        `${owner} already has clips in ${bars}. ON A NEW TRACK leaves them as they are. ` +
+        'REPLACE cuts them out; CTRL+Z brings them back.',
+      other: 'ON A NEW TRACK',
+      yes: 'REPLACE',
+      no: 'CANCEL',
+      ...at,
+      trackId: track.id,
+    });
+    if (answer === 'other') await makePart(kind, track, at, { newTrack: true });
+    else if (answer) await makePart(kind, track, at, { replace: true });
+    return;
+  }
+  endJob(job);
+  toastDone(partToast(res.result.summary));
+  setUi({ revealTrack: res.result.trackId });
+}
+
+/** The track the core writes a part on when none is named (as the core picks it), by name. */
+function partTarget(kind: 'drums' | 'bass'): string | null {
+  const tracks = song()?.tracks ?? [];
+  const t =
+    kind === 'drums'
+      ? tracks.find((x) => x.kind === 'drums')
+      : tracks.find((x) => x.kind === 'audio' && x.name.trim().toUpperCase() === 'BASS');
+  return t?.name ?? null;
+}
+
+/**
+ * CONSOLIDATE CLIPS: every clip of the track joined into one with `clip.join` (one undo step; it
+ * renders new audio, so it can take a while: the track says JOINING…). When a clip has several
+ * takes the window first says that only the take that plays is kept, and asks; the track is read
+ * again after the answer, since the song may have moved on.
+ */
+export async function consolidate(trackId: string, at: { x: number; y: number }): Promise<void> {
+  const find = () => song()?.tracks.find((t) => t.id === trackId);
+  const before = find();
+  if (!before || ui.get().jobs.some((j) => j.trackId === trackId && j.action === 'consolidate'))
+    return;
+  const q = consolidateAsk(before.name, before.clips, song()?.tempo ?? 120);
+  if (q && !(await askUser({ ...q, ...at, trackId }))) return;
+  const track = find();
+  if (!track || track.clips.length < 2) return;
+  const job = startJob(trackId, 'consolidate');
+  if (job === null) return;
+  const clips = [...track.clips].sort((a, b) => a.start - b.start);
+  // A refusal (a recording missing on disk) is the core's sentence as it words it (`run`).
+  const res = await run<{ clipId: string; droppedTakes?: number }>('clip.join', {
+    clipIds: clips.map((c) => c.id),
+  });
+  endJob(job);
+  if (!res) return;
+  const dropped = res.result.droppedTakes ?? 0;
+  const left = dropped === 0 ? '' : ` · ${dropped} ${dropped === 1 ? 'take' : 'takes'} left out`;
+  toastDone(
+    `${clips.length} clips on ${track.name} consolidated into one${left} · CTRL+Z undoes it`,
+  );
+}
+
+/**
+ * Esc closes the newest thing on top, one per press. The sync panel is not modal: with the focus
+ * in an effect panel or the agent opened after it, Esc closes that, not the panel.
+ */
+export function escape(): void {
+  const u = ui.get();
+  const at = document.activeElement;
+  const inOther =
+    (u.fx && at?.closest('.fxed')) ||
+    (u.addFx && at?.closest('[aria-label="Add an effect"]')) ||
+    (u.agentOpen && at?.closest('.agent'));
+  if (u.ctxMenu) setUi({ ctxMenu: null });
+  else if (u.trackMenu) setUi({ trackMenu: null });
+  else if (u.ask) answerAsk(false);
+  else if (u.songPanel && (inSongPanel(at) || (!inOther && !inSync(at))))
+    setUi({ songPanel: null });
+  else if (u.syncPanel && u.agentOpen && at?.closest('.agent')) setUi({ agentOpen: false });
+  else if (u.syncPanel && !inOther) setUi({ syncPanel: null });
+  else if (u.fx) setUi({ fx: null });
+  else if (u.addFx) setUi({ addFx: null });
+  else if (u.songMenu) setUi({ songMenu: false });
+  else if (u.agentOpen) setUi({ agentOpen: false });
+  else if (u.drumClipId) setUi({ drumClipId: null });
+  else if (u.drag) setUi({ drag: null });
+  else setUi({ selection: null, selectedClips: [] });
+}
+
+export function toggleAgent(): void {
+  setUi((s) => ({ agentOpen: !s.agentOpen }));
+}
+
+/** M, or the MIXER button in the status bar: the mixer goes away and the song gets its room. */
+export function toggleMixer(): void {
+  setMixerOpen(!ui.get().mixerOpen);
+}
+
+/** SOLO ON · CLEAR: one `track.solo {on: false}` per soloed track, in song order. */
+export async function clearSolo(): Promise<void> {
+  const s = song();
+  if (!s) return;
+  for (const t of s.tracks) {
+    if (!s.session.tracks[t.id]?.solo) continue;
+    if (!(await run('track.solo', { trackId: t.id, on: false }))) return;
+  }
+}
+
+/** `at`: the moment of the key press, for the one action that is about time. */
+export function perform(action: Action, at = performance.now()): void {
+  if (afterBurst(action) || afterNudge(action) || afterTaps(action)) return;
+  switch (action) {
+    case 'playStop':
+      return playStop();
+    case 'record':
+      return record();
+    case 'split':
+      return split();
+    case 'duplicate':
+      return void duplicate();
+    case 'join':
+      return void join();
+    case 'delete':
+      return remove();
+    case 'copy':
+      return void copy();
+    case 'cut':
+      return void cut();
+    case 'paste':
+      return void paste();
+    case 'selectAll':
+      return selectAll();
+    case 'undo':
+      return void undo();
+    case 'redo':
+      return void redo();
+    case 'zoomIn':
+      return zoom(ZOOM_STEP);
+    case 'zoomOut':
+      return zoom(1 / ZOOM_STEP);
+    case 'zoomSelection':
+      return zoomToSelection();
+    case 'zoomSong':
+      return zoomToSong();
+    case 'gridFiner':
+      return setGrid(finer);
+    case 'gridCoarser':
+      return setGrid(coarser);
+    case 'snapToggle':
+      return toggleSnap();
+    case 'home':
+      return goHome();
+    case 'loop':
+      return loopSelection();
+    case 'escape':
+      return escape();
+    case 'agent':
+      return toggleAgent();
+    case 'mixer':
+      return toggleMixer();
+    case 'cursorLeft':
+      return moveCursor(-1);
+    case 'cursorRight':
+      return moveCursor(1);
+    case 'nudgeLeft':
+      return nudgeClips(-1, false);
+    case 'nudgeRight':
+      return nudgeClips(1, false);
+    case 'nudgeLeftFine':
+      return nudgeClips(-1, true);
+    case 'nudgeRightFine':
+      return nudgeClips(1, true);
+    case 'trackUp':
+      return moveTrackSelection(-1);
+    case 'trackDown':
+      return moveTrackSelection(1);
+    case 'pageLeft':
+      return scrollPage(-1);
+    case 'pageRight':
+      return scrollPage(1);
+    case 'marker':
+      return markHere();
+    case 'tapTempo':
+      return tapTempo(at);
+    case 'importAudio':
+      return importAudio();
+    case 'export':
+      return toggleSongPanel('export');
+    case 'keys':
+      return toggleSongPanel('keys');
+  }
+}

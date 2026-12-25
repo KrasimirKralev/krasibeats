@@ -1,0 +1,143 @@
+/* The song menu, its panels (EXPORT…), the empty song, the keys overview. */
+
+/* Fixed to the window (SongMenu.tsx measures its place): the arrangement cuts off what hangs out
+   of it. The corner it stands in is raised with it, or the scroll strip would lie over its foot. */
+.menu.songmenu { position: fixed; z-index: 35; max-height: calc(100vh - 160px); overflow-y: auto;
+  scrollbar-width: thin; scrollbar-color: var(--ink) transparent; }
+.corner:has(.songmenu) { z-index: 35; }
+.songmenu:focus { outline: none; }
+.songmenu .group { border-top: 3px solid var(--ink); margin-top: 5px; padding-top: 11px; }
+.songmenu .ver { margin-top: 5px; padding: 8px 12px 2px; border-top: 3px solid var(--ink);
+  font: 700 11px var(--font-ui); }
+.songmenu .keys { margin-left: auto; padding-left: 28px; font: 800 10px var(--font-ui);
+  letter-spacing: .08em; opacity: .75; }
+
+/* The song menu's panels: the look of CHECK SYNC…, where the menu was. */
+.songp { z-index: 29; max-height: calc(100vh - 24px); overflow-y: auto; color: var(--text); }
+.songp .chead { height: 30px; flex: none; }
+.songp .mini { color: var(--text); }
+.songp .mini.yes { background: var(--accent); color: var(--on); }
+
+/* EXPORT…: three groups of rows, the chosen one filled like the hot row of a menu. */
+.exportp { width: 470px; }
+.xp-group { border: 0; margin: 10px 8px 0; min-width: 0; }
+.xp-group legend { padding: 0 6px 4px; }
+.xp-row { display: grid; grid-template-columns: 14px 98px minmax(0, 1fr); align-items: center;
+  column-gap: 8px; padding: 5px 6px; cursor: pointer; }
+.xp-row b { font: 800 13px var(--font-ui); white-space: nowrap; }
+.xp-row span { font: 600 12px/1.35 var(--font-ui); }
+.xp-row input { appearance: none; width: 14px; height: 14px; border: 3px solid var(--ink);
+  background: var(--bg); outline: none; cursor: inherit; }
+.xp-row:hover { background: var(--bg); }
+.xp-row:has(input:checked) { background: var(--accent); color: var(--on); }
+.xp-row input:checked { border-color: var(--on); background: var(--on);
+  box-shadow: inset 0 0 0 2px var(--accent); }
+.xp-row:has(input:focus-visible) { outline: 3px dashed var(--ink); outline-offset: 1px; }
+/* What cannot be chosen now keeps its place and says why, at full strength. */
+.xp-row.off, .xp-row.off:has(input:checked) { cursor: default; background: none; color: inherit; }
+.xp-row.off b { opacity: .6; }
+.xp-row.off input { opacity: .45; }
+.xp-row.off input:checked { border-color: var(--ink); background: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--bg); }
+.xp-go { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.xp-go .mini { flex: none; padding: 7px 14px; font-size: 13px; }
+.xp-go span { font: 700 12px/1.35 var(--font-ui); }
+.xp-result { display: flex; align-items: center; gap: 12px; margin: 0 14px 12px; padding: 7px 10px;
+  border-left: 8px solid var(--ok); background: var(--bg); }
+.xp-result p { font: 600 12px/1.4 var(--font-ui); overflow-wrap: anywhere; }
+.xp-result p:first-child { font-weight: 800; font-size: 13px; }
+.xp-result .xp-saved { min-width: 0; }
+.xp-result .mini { margin-left: auto; flex: none; background: var(--panel); }
+
+/* EARLIER VERSIONS…: a row for each copy: when, how long, what is in it, GO BACK TO THIS. */
+.versionsp { width: 510px; display: flex; flex-direction: column; }
+.vs-intro, .vs-note { flex: none; padding: 10px 14px 8px; font: 600 13px/1.4 var(--font-ui); }
+.vs-note { padding-top: 0; font-weight: 700; }
+/* The list scrolls, not the panel: it stays under the song's name with twenty copies too. */
+.vs-rows { flex: 1 1 auto; min-height: 0; max-height: max(200px, calc(100vh - 290px));
+  overflow-y: auto; list-style: none; padding: 0 14px 10px; scrollbar-width: thin;
+  scrollbar-color: var(--ink) transparent; }
+.vs-rows li { display: grid; grid-template-columns: 128px 52px minmax(0, 1fr) 128px;
+  align-items: center; column-gap: 8px; min-height: 37px; padding: 5px 0;
+  font: 600 12px var(--font-ui); }
+.vs-rows li + li { border-top: 2px solid var(--grid); }
+.vs-when { font: 800 13px var(--font-ui); white-space: nowrap; }
+.vs-len { font-variant-numeric: tabular-nums; }
+.vs-rows .mini, .vs-here { justify-self: end; }
+.vs-here { padding: 2px 7px; border: 3px solid var(--ink); background: var(--ok);
+  color: var(--on); font: 900 11px var(--font-ui); letter-spacing: .04em; white-space: nowrap; }
+
+/* OPEN SONG: when each song was last changed, at the row's end. The press goes to the row. */
+.songshead { display: flex; justify-content: space-between; gap: 24px; }
+.songrow { position: relative; }
+.songrow .item { padding-right: 150px; }
+.songrow .when { position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+  font: 700 11px var(--font-ui); white-space: nowrap; pointer-events: none; }
+.songrow:hover .when, .songrow:has(.item:focus-visible) .when, .songrow:has(.item.hot) .when {
+  background: var(--accent); color: var(--on); }
+
+/* A song without a clip: a card in the middle of the lanes. The layer over the lanes takes no
+   press, so the song beside the card answers the mouse as ever. */
+.emptysong { position: absolute; left: var(--head-w); right: 0; top: calc(var(--ruler-h) - 3px);
+  bottom: var(--hs-h); z-index: 8; display: flex; align-items: center; justify-content: center;
+  pointer-events: none; }
+.es-card { pointer-events: auto; padding: 16px 20px 18px; max-width: calc(100% - 40px);
+  color: var(--text); text-align: center; }
+.es-card .disp { font-size: 21px; line-height: 1.45; }
+.es-card .sq { height: 26px; margin: 0 1px; vertical-align: 2px; }
+.es-rec { display: inline-block; padding: 0 9px; border: 3px solid var(--ink);
+  background: var(--rec); color: var(--on); font-size: 17px; line-height: 24px;
+  vertical-align: 2px; white-space: nowrap; }
+.es-acts { display: flex; justify-content: center; gap: 10px; margin-top: 12px; }
+.es-acts .mini { padding: 7px 12px; font-size: 12px; color: var(--text); }
+.es-acts .mini.yes { background: var(--accent); color: var(--on); }
+
+/* The agent pop-up: who answers, what goes along with the words, and nobody to answer. */
+.ahead .models { display: flex; gap: 4px; }
+.ahead .models button { font: 800 10px var(--font-ui); letter-spacing: .04em; padding: 5px 7px;
+  border: 3px solid var(--ink); background: var(--panel); color: var(--text); }
+/* Green, as an effect's ON in its coloured head: yellow, "chosen" elsewhere, is the head itself. */
+.ahead .models button[aria-pressed='true'] { background: var(--ok); color: var(--on); }
+.ahead .grip { white-space: nowrap; }
+.about { display: flex; align-items: center; gap: 8px; padding: 0 12px 10px; flex: none; }
+.about .token { display: flex; min-width: 0; height: 24px; align-items: center; padding: 0 8px;
+  border: 3px solid var(--ink); border-right: 0; margin-right: -8px; background: var(--accent);
+  color: var(--on); font: 800 11px var(--font-ui); white-space: pre; }
+.about .who { overflow: hidden; text-overflow: ellipsis; }
+.about button { flex: none; display: grid; place-items: center; width: 27px; height: 24px;
+  padding: 0; border: 3px solid var(--ink); background: var(--panel);
+  font: 900 11px/1 var(--font-ui); }
+.away { border: 3px solid var(--ink); border-left-width: 8px; padding: 9px 11px;
+  font: 600 14px/1.35 var(--font-ui); }
+.away b { font-weight: 900; }
+.away p { margin-top: 4px; }
+.away .mini { margin-top: 13px; padding: 6px 12px; font-size: 12px; background: var(--accent);
+  color: var(--on); }
+.ain input:disabled::placeholder { opacity: .5; }
+/* In the agent's own window a toast stands under the head, not on the text field. */
+.solo .toasts { top: 66px; bottom: auto; width: calc(100% - 56px); }
+.ain .send:disabled { opacity: .45; }
+
+/* KEYS…: every shortcut at one look, in three columns that never scroll at 1280 x 720. */
+.keysp { width: 1180px; max-width: calc(100vw - 24px); }
+.ks-cols { columns: 3; column-gap: 22px; padding: 4px 16px 14px; }
+.ks-cols section { break-inside: avoid; padding-top: 10px; }
+.ks-cols h2 { padding-bottom: 4px; }
+.ks-cols dl > div { display: grid; grid-template-columns: 152px minmax(0, 1fr); column-gap: 8px;
+  align-items: center; min-height: 24px; }
+/* A third key goes under the first two: never into the words beside them. */
+.ks-cols dt { display: flex; flex-wrap: wrap; gap: 4px; }
+.ks-cols kbd { padding: 1px 5px; border: 2px solid var(--ink); background: var(--bg);
+  font: 800 10px/1.4 var(--font-ui); white-space: nowrap; }
+.ks-cols dd { font: 600 12px/1.25 var(--font-ui); }
+
+/* The time signature in a low and narrow window: the rule for low windows (app.css) gave it back
+   the size of a wide one, and "4/4" stood on its border. */
+@media (max-width: 1440px) and (max-height: 820px) { .topbar .t-sig b { font-size: 28px; } }
+
+/* The foot under 1440 px: closer together, and the hints as small as the buttons beside them.
+   They get the room the rest leaves, and what the pointer can do was cut at its end. */
+@media (max-width: 1439px) {
+  .status { gap: 16px; }
+  .status .hints { font-size: 10px; letter-spacing: .02em; }
+}
