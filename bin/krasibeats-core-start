@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Starts the core: the songs, the commands, and the server the window and the command line talk to.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+. "$ROOT/bin/lib.sh"
+exec_node "$ROOT/core/src/main.ts" "$@"

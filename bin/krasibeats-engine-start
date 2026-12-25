@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Starts the sound engine with the device and block size chosen in the window. Your own engine
+# options go last and win; this one runs without a sound server:
+#   krasibeats-engine-start --driver virtual --socket "$PWD/engine.sock"
+# KB_ENGINE_BIN names another engine file.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+. "$ROOT/bin/lib.sh"
+
+ENGINE="$(engine_file)"
+if [ ! -x "$ENGINE" ]; then
+  echo "The sound engine is missing in $ROOT. In a checkout build it with scripts/build-engine.sh" >&2
+  exit 1
+fi
+
+mapfile -d '' OPTIONS < <(exec_node "$ROOT/bin/engine-options.ts" "$@")
+wait "$!" # its failure is ours, its words are already in the log
+
+# pw-jack gives the engine PipeWire's JACK library. Where there is none, that library is already the
+# system's own.
+if command -v pw-jack >/dev/null; then
+  exec pw-jack "$ENGINE" "${OPTIONS[@]}" "$@"
+fi
+exec "$ENGINE" "${OPTIONS[@]}" "$@"

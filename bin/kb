@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# The command line, and the tool server for agents: kb help
+set -euo pipefail
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+. "$ROOT/bin/lib.sh"
+if [ "${1:-}" = doctor ]; then
+  LACKS="$(window_lacks)"
+  if [ -n "$LACKS" ]; then
+    echo "FIX   $LACKS" # and then the doctor could not run either
+    exit 1
+  fi
+fi
+exec_node "$ROOT/bin/kb.ts" "$@"

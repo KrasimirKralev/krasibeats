@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# KrasiBeats: opens the window. With a word behind it, it is the command line: krasibeats help
+set -euo pipefail
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+if [ $# -gt 0 ]; then exec "$ROOT/bin/kb" "$@"; fi
+. "$ROOT/bin/lib.sh"
+need_electron
+LACKS="$(window_lacks)"
+if [ -n "$LACKS" ]; then
+  echo "$LACKS" >&2
+  exit 1
+fi
+unset ELECTRON_RUN_AS_NODE # a terminal inside another Electron program may have set it
+
+# Without the browser's sandbox the window still shows only the local core's page, with context
+# isolation and no way to another site; without --no-sandbox it would not start at all.
+WINDOW=("$ELECTRON")
+if [ "$(window_sandbox)" != on ]; then WINDOW+=(--no-sandbox); fi
+WINDOW+=(--ozone-platform-hint=auto "$ROOT/app/main.cjs")
+
+if [ "${KB_NO_UNITS:-}" = 1 ]; then exec "${WINDOW[@]}"; fi
+if ! systemctl --user show-environment >/dev/null 2>&1; then
+  echo "This computer has no systemd for users, which starts the sound. Start these two yourself:" >&2
+  printf '  %s\n' "$ROOT/bin/krasibeats-engine-start" "$ROOT/bin/krasibeats-core-start" >&2
+  exec "${WINDOW[@]}"
+fi
+
+if ! systemctl --user start krasibeats-engine.service krasibeats-core.service; then
+  echo 'The sound could not be started: "krasibeats doctor" says what to do.' >&2
+fi
+# A second window only brings the first one forward.
+if systemctl --user is-active --quiet krasibeats-screen.service; then exec "${WINDOW[@]}"; fi
+
+# In its own unit, so closing or killing the window never touches the sound.
+DESKTOP=()
+for name in DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_RUNTIME_DIR XDG_SESSION_TYPE \
+  XDG_CURRENT_DESKTOP DBUS_SESSION_BUS_ADDRESS; do
+  if [ -n "${!name:-}" ]; then DESKTOP+=("--setenv=$name=${!name}"); fi
+done
+exec systemd-run --user --unit=krasibeats-screen --collect --quiet "${DESKTOP[@]}" "${WINDOW[@]}"
