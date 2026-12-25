@@ -1,0 +1,404 @@
+{
+ "name": "GMRockKit",
+ "author": "Glen MacArthur / Sebastian Moors",
+ "license": "GPL-2+ (see COPYING and COPYRIGHT)",
+ "velocity": "layer chosen by velocity/127 within [min, max]; start/length in seconds",
+ "drums": [
+  {
+   "id": "kick",
+   "note": 36,
+   "source": "Kick",
+   "gainDb": 0.0,
+   "pan": 0.0,
+   "layers": [
+    {
+     "file": "Kick-Softest.wav",
+     "min": 0.0,
+     "max": 0.202899,
+     "start": 0.00093,
+     "length": 0.448889
+    },
+    {
+     "file": "Kick-Soft.wav",
+     "min": 0.202899,
+     "max": 0.369565,
+     "start": 0.001995,
+     "length": 0.456349
+    },
+    {
+     "file": "Kick-Med.wav",
+     "min": 0.369565,
+     "max": 0.731884,
+     "start": 0.000408,
+     "length": 0.444943
+    },
+    {
+     "file": "Kick-Hard.wav",
+     "min": 0.731884,
+     "max": 0.865942,
+     "start": 0.000658,
+     "length": 0.44678
+    },
+    {
+     "file": "Kick-Hardest.wav",
+     "min": 0.865942,
+     "max": 1.0,
+     "start": 0.000567,
+     "length": 0.446871
+    }
+   ]
+  },
+  {
+   "id": "snare",
+   "note": 38,
+   "source": "Snare",
+   "gainDb": 0.19,
+   "pan": -0.3,
+   "layers": [
+    {
+     "file": "Snare-Softest.wav",
+     "min": 0.0,
+     "max": 0.202899,
+     "start": 0.000454,
+     "length": 0.999274
+    },
+    {
+     "file": "Snare-Soft.wav",
+     "min": 0.202899,
+     "max": 0.376812,
+     "start": 6.8e-05,
+     "length": 0.998776
+    },
+    {
+     "file": "Snare-Med.wav",
+     "min": 0.376812,
+     "max": 0.568841,
+     "start": 6.8e-05,
+     "length": 1.003719
+    },
+    {
+     "file": "Snare-Hard.wav",
+     "min": 0.568841,
+     "max": 0.782609,
+     "start": 2.3e-05,
+     "length": 1.000408
+    },
+    {
+     "file": "Snare-Hardest.wav",
+     "min": 0.782609,
+     "max": 1.0,
+     "start": 0.0,
+     "length": 0.996735
+    }
+   ]
+  },
+  {
+   "id": "hatClosed",
+   "note": 42,
+   "source": "Hat Closed",
+   "gainDb": -3.28,
+   "pan": -0.52,
+   "layers": [
+    {
+     "file": "HatClosed-Softest.wav",
+     "min": 0.0,
+     "max": 0.173913,
+     "start": 0.003152,
+     "length": 0.247324
+    },
+    {
+     "file": "HatClosed-Soft.wav",
+     "min": 0.173913,
+     "max": 0.373188,
+     "start": 0.002154,
+     "length": 0.348481
+    },
+    {
+     "file": "HatClosed-Med.wav",
+     "min": 0.373188,
+     "max": 0.576087,
+     "start": 0.002381,
+     "length": 0.348073
+    },
+    {
+     "file": "HatClosed-Hard.wav",
+     "min": 0.576087,
+     "max": 0.786232,
+     "start": 0.002744,
+     "length": 0.346553
+    },
+    {
+     "file": "HatClosed-Hardest.wav",
+     "min": 0.786232,
+     "max": 1.0,
+     "start": 0.004014,
+     "length": 0.346168
+    }
+   ]
+  },
+  {
+   "id": "hatOpen",
+   "note": 46,
+   "source": "Hat Open",
+   "gainDb": -3.12,
+   "pan": -0.52,
+   "layers": [
+    {
+     "file": "HatOpen-Softest.wav",
+     "min": 0.0,
+     "max": 0.202899,
+     "start": 0.0,
+     "length": 0.799909
+    },
+    {
+     "file": "HatOpen-Soft.wav",
+     "min": 0.202899,
+     "max": 0.398551,
+     "start": 0.0,
+     "length": 0.999093
+    },
+    {
+     "file": "HatOpen-Med.wav",
+     "min": 0.398551,
+     "max": 0.605072,
+     "start": 0.0,
+     "length": 0.997937
+    },
+    {
+     "file": "HatOpen-Hard.wav",
+     "min": 0.605072,
+     "max": 0.797101,
+     "start": 0.0,
+     "length": 1.000499
+    },
+    {
+     "file": "HatOpen-Hardest.wav",
+     "min": 0.797101,
+     "max": 1.0,
+     "start": 0.0,
+     "length": 1.000635
+    }
+   ]
+  },
+  {
+   "id": "tomHigh",
+   "note": 48,
+   "source": "Tom 1",
+   "gainDb": 0.0,
+   "pan": -0.2,
+   "layers": [
+    {
+     "file": "Tom1-Softest.wav",
+     "min": 0.0,
+     "max": 0.202899,
+     "start": 0.000159,
+     "length": 2.00839
+    },
+    {
+     "file": "Tom1-Soft.wav",
+     "min": 0.202899,
+     "max": 0.394928,
+     "start": 0.000159,
+     "length": 1.995488
+    },
+    {
+     "file": "Tom1-Med.wav",
+     "min": 0.394928,
+     "max": 0.605072,
+     "start": 0.0,
+     "length": 1.993719
+    },
+    {
+     "file": "Tom1-Hard.wav",
+     "min": 0.605072,
+     "max": 0.786232,
+     "start": 0.0,
+     "length": 2.000181
+    },
+    {
+     "file": "Tom1-Hardest.wav",
+     "min": 0.786232,
+     "max": 1.0,
+     "start": 0.0,
+     "length": 2.001383
+    }
+   ]
+  },
+  {
+   "id": "tomMid",
+   "note": 45,
+   "source": "Tom 2",
+   "gainDb": 0.0,
+   "pan": 0.24,
+   "layers": [
+    {
+     "file": "Tom2-Softest.wav",
+     "min": 0.0,
+     "max": 0.177536,
+     "start": 0.000181,
+     "length": 1.98932
+    },
+    {
+     "file": "Tom2-Soft.wav",
+     "min": 0.177536,
+     "max": 0.373188,
+     "start": 0.000567,
+     "length": 1.991451
+    },
+    {
+     "file": "Tom2-Med.wav",
+     "min": 0.373188,
+     "max": 0.576087,
+     "start": 2.3e-05,
+     "length": 1.993946
+    },
+    {
+     "file": "Tom2-Hard.wav",
+     "min": 0.576087,
+     "max": 0.782609,
+     "start": 0.001701,
+     "length": 1.992404
+    },
+    {
+     "file": "Tom2-Hardest.wav",
+     "min": 0.782609,
+     "max": 1.0,
+     "start": 0.000272,
+     "length": 2.008912
+    }
+   ]
+  },
+  {
+   "id": "tomFloor",
+   "note": 43,
+   "source": "Floor Tom",
+   "gainDb": 0.4,
+   "pan": 0.56,
+   "layers": [
+    {
+     "file": "TomFloor-Softest.wav",
+     "min": 0.0,
+     "max": 0.199275,
+     "start": 9.1e-05,
+     "length": 1.748707
+    },
+    {
+     "file": "TomFloor-Soft.wav",
+     "min": 0.199275,
+     "max": 0.394928,
+     "start": 0.000839,
+     "length": 1.999524
+    },
+    {
+     "file": "TomFloor-Med.wav",
+     "min": 0.394928,
+     "max": 0.608696,
+     "start": 0.000816,
+     "length": 1.989909
+    },
+    {
+     "file": "TomFloor-Hard.wav",
+     "min": 0.608696,
+     "max": 0.786232,
+     "start": 0.0,
+     "length": 1.999365
+    },
+    {
+     "file": "TomFloor-Hardest.wav",
+     "min": 0.786232,
+     "max": 1.0,
+     "start": 0.000136,
+     "length": 1.99585
+    }
+   ]
+  },
+  {
+   "id": "crash",
+   "note": 49,
+   "source": "Crash",
+   "gainDb": -5.73,
+   "pan": -0.26,
+   "layers": [
+    {
+     "file": "Crash-Softest.wav",
+     "min": 0.0,
+     "max": 0.199275,
+     "start": 0.001678,
+     "length": 1.998005
+    },
+    {
+     "file": "Crash-Soft.wav",
+     "min": 0.199275,
+     "max": 0.384058,
+     "start": 0.0,
+     "length": 2.001927
+    },
+    {
+     "file": "Crash-Med.wav",
+     "min": 0.384058,
+     "max": 0.59058,
+     "start": 0.0,
+     "length": 1.99839
+    },
+    {
+     "file": "Crash-Hard.wav",
+     "min": 0.59058,
+     "max": 0.789855,
+     "start": 0.0,
+     "length": 2.249093
+    },
+    {
+     "file": "Crash-Hardest.wav",
+     "min": 0.789855,
+     "max": 1.0,
+     "start": 0.0,
+     "length": 2.249297
+    }
+   ]
+  },
+  {
+   "id": "ride",
+   "note": 51,
+   "source": "Ride",
+   "gainDb": -3.96,
+   "pan": 0.44,
+   "layers": [
+    {
+     "file": "Ride-Softest.wav",
+     "min": 0.0,
+     "max": 0.195652,
+     "start": 0.000227,
+     "length": 1.49932
+    },
+    {
+     "file": "Ride-Soft.wav",
+     "min": 0.195652,
+     "max": 0.376812,
+     "start": 9.1e-05,
+     "length": 1.499955
+    },
+    {
+     "file": "Ride-Med.wav",
+     "min": 0.376812,
+     "max": 0.572464,
+     "start": 0.000295,
+     "length": 1.499093
+    },
+    {
+     "file": "Ride-Hard.wav",
+     "min": 0.572464,
+     "max": 0.782609,
+     "start": 0.0,
+     "length": 1.499728
+    },
+    {
+     "file": "Ride-Hardest.wav",
+     "min": 0.782609,
+     "max": 1.0,
+     "start": 2.3e-05,
+     "length": 1.499274
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,45 @@
+KrasiBeats built-in drum kit
+============================
+
+Samples: GMRockKit ("A Sampled 5pc Pearl DX Series Drumkit"), by Glen MacArthur / Sebastian Moors,
+shipped with Hydrogen (https://github.com/hydrogen-music/hydrogen).
+
+Taken from the Debian/Ubuntu package hydrogen-data 1.2.6+dfsg-1 (source package: hydrogen),
+path /usr/share/hydrogen/data/drumkits/GMRockKit/. The package hydrogen-drumkits does not
+contain GMRockKit; the kit ships in hydrogen-data.
+
+Debian copyright for these files (debian/copyright, "Files: *"):
+
+  Copyright:
+    2002-2008, Alessandro Cominu (Comix) <comix@users.sourceforge.net>
+    2005-2006, Jonathan Dempsey <jonathandempsey@fastmail.fm>
+    2008-2023, The hydrogen development team <hydrogen-devel@lists.sourceforge.net>
+    2008,2013,2017, Sebastian Moors <mauser@smoors.de>
+    2013, Pawel Piatek
+    2015, Aurelien Leblond <blablack@gmail.com>
+  License: GPL-2+
+
+  This package is free software; you can redistribute it and/or modify it under the terms of
+  the GNU General Public License as published by the Free Software Foundation; either version 2
+  of the License, or (at your option) any later version. The full text is in COPYING.
+
+drumkit.xml (the kit's own description) lists the licence as "GPL".
+
+What KrasiBeats uses
+--------------------
+
+Nine of the kit's instruments, every velocity layer, WAV files unchanged (45 files):
+
+  kick (MIDI 36)       Kick-*.wav
+  snare (38)           Snare-*.wav
+  hatClosed (42)       HatClosed-*.wav
+  hatOpen (46)         HatOpen-*.wav
+  tomHigh (48)         Tom1-*.wav      (highest tom, ~118 Hz)
+  tomMid (45)          Tom2-*.wav      (~105 Hz)
+  tomFloor (43)        TomFloor-*.wav  (~71 Hz)
+  crash (49)           Crash-*.wav
+  ride (51)            Ride-*.wav
+
+kit.json is generated from drumkit.xml: per drum the instrument volume (as dB) and pan, and per
+layer its velocity range (velocity/127) plus where the sound starts in the file (the lead-in
+below -60 dBFS is skipped at play time; the files themselves are not edited).

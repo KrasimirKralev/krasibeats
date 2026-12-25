@@ -1,0 +1,77 @@
+From 00b9b4efb36a787d895e67ae6e1268964312e54c Mon Sep 17 00:00:00 2001
+From: Krasimir Kralev <263465593+KrasimirKralev@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 14:12:13 +0200
+Subject: [PATCH] Plugins: Fixed ReverbPlugin swallowing the reverb of short
+ sounds
+
+The reverb stops processing when its input and its last output are silent. What goes in comes out for
+the first time 25 to 37 ms later, so a sound shorter than that, or one that stopped just after it
+began, looked finished before its first echo: it got no reverb, and the echoes came out mixed into the
+next sound, however much later. The reverb now goes on until nothing has come in or out for 100 ms.
+---
+ .../plugins/effects/tracktion_Reverb.cpp        | 17 ++++++++++++-----
+ .../plugins/effects/tracktion_Reverb.h          |  2 +-
+ 2 files changed, 13 insertions(+), 6 deletions(-)
+
+diff --git a/modules/tracktion_engine/plugins/effects/tracktion_Reverb.cpp b/modules/tracktion_engine/plugins/effects/tracktion_Reverb.cpp
+index ca1848b..1d86749 100644
+--- a/modules/tracktion_engine/plugins/effects/tracktion_Reverb.cpp
++++ b/modules/tracktion_engine/plugins/effects/tracktion_Reverb.cpp
+@@ -74,7 +74,10 @@ const char* ReverbPlugin::xmlTypeName = "reverb";
+ 
+ void ReverbPlugin::initialise (const PluginInitialisationInfo& info)
+ {
+-    outputSilent = true;
++    // What goes in comes out for the first time 25 to 37 ms later, so for a while a silent output
++    // doesn't mean that nothing is left in the reverb
++    samplesUntilEmpty = juce::roundToInt (0.1 * info.sampleRate);
++    numSilentSamples = samplesUntilEmpty;
+ 
+     // Setting the sample rate jumps to the current levels, so these have to be ours by then or the
+     // first sound to be processed fades to them from the ones the reverb was created with
+@@ -139,21 +142,25 @@ void ReverbPlugin::applyToBuffer (const PluginRenderContext& fc)
+ 
+             float* const right = fc.destBuffer->getWritePointer (1, fc.bufferStartSample);
+ 
+-            if (outputSilent && isSilent (left, num) && isSilent (right, num))
++            const bool inputSilent = isSilent (left, num) && isSilent (right, num);
++
++            if (inputSilent && numSilentSamples >= samplesUntilEmpty)
+                 return;
+ 
+             reverb.processStereo (left, right, num);
+ 
+-            outputSilent = isSilent (left, num) && isSilent (right, num);
++            numSilentSamples = inputSilent && isSilent (left, num) && isSilent (right, num) ? numSilentSamples + num : 0;
+         }
+         else
+         {
+-            if (outputSilent && isSilent (left, num))
++            const bool inputSilent = isSilent (left, num);
++
++            if (inputSilent && numSilentSamples >= samplesUntilEmpty)
+                 return;
+ 
+             reverb.processMono (left, num);
+ 
+-            outputSilent = isSilent (left, num);
++            numSilentSamples = inputSilent && isSilent (left, num) ? numSilentSamples + num : 0;
+         }
+ 
+         zeroDenormalisedValuesIfNeeded (*fc.destBuffer);
+diff --git a/modules/tracktion_engine/plugins/effects/tracktion_Reverb.h b/modules/tracktion_engine/plugins/effects/tracktion_Reverb.h
+index 093b541..ba4016c 100644
+--- a/modules/tracktion_engine/plugins/effects/tracktion_Reverb.h
++++ b/modules/tracktion_engine/plugins/effects/tracktion_Reverb.h
+@@ -58,7 +58,7 @@ public:
+                               dryParam, widthParam, modeParam;
+ 
+ private:
+-    bool outputSilent = true;
++    int numSilentSamples = 0, samplesUntilEmpty = 0;
+     juce::Reverb reverb;
+ 
+     void updateReverbParameters();
+-- 
+2.53.0
+

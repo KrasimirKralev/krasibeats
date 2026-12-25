@@ -1,0 +1,82 @@
+From a7ee5f8115087e7b44da465f555b366f03665f6f Mon Sep 17 00:00:00 2001
+From: Krasimir Kralev <263465593+KrasimirKralev@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 16:13:27 +0200
+Subject: [PATCH] Plugins: Fixed the first sound through a new ReverbPlugin
+ fading from its default levels
+
+The juce::Reverb starts with levels of its own and glides to new ones over 10 ms. A ReverbPlugin only
+handed it the plugin's levels when it processed a block, and a silent block doesn't move the glide on,
+so the first sound to come through was still mixed with the dry level the juce::Reverb was created
+with. A render made before the edit had been played differed from the ones after it. The levels are now
+set before the sample rate, which jumps to them.
+---
+ .../plugins/effects/tracktion_Reverb.cpp      | 29 ++++++++++++-------
+ .../plugins/effects/tracktion_Reverb.h        |  2 ++
+ 2 files changed, 21 insertions(+), 10 deletions(-)
+
+diff --git a/modules/tracktion_engine/plugins/effects/tracktion_Reverb.cpp b/modules/tracktion_engine/plugins/effects/tracktion_Reverb.cpp
+index 75134e2..ca1848b 100644
+--- a/modules/tracktion_engine/plugins/effects/tracktion_Reverb.cpp
++++ b/modules/tracktion_engine/plugins/effects/tracktion_Reverb.cpp
+@@ -75,6 +75,10 @@ const char* ReverbPlugin::xmlTypeName = "reverb";
+ void ReverbPlugin::initialise (const PluginInitialisationInfo& info)
+ {
+     outputSilent = true;
++
++    // Setting the sample rate jumps to the current levels, so these have to be ours by then or the
++    // first sound to be processed fades to them from the ones the reverb was created with
++    updateReverbParameters();
+     reverb.setSampleRate (info.sampleRate);
+ }
+ 
+@@ -104,22 +108,27 @@ static bool isSilent (const float* data, int num) noexcept
+                || isNotSilent (range.getEnd()));
+ }
+ 
++void ReverbPlugin::updateReverbParameters()
++{
++    juce::Reverb::Parameters params;
++    params.roomSize   = roomSizeParam->getCurrentValue();
++    params.damping    = dampParam->getCurrentValue();
++    params.wetLevel   = wetParam->getCurrentValue();
++    params.dryLevel   = dryParam->getCurrentValue();
++    params.width      = widthParam->getCurrentValue();
++    params.freezeMode = modeParam->getCurrentValue();
++
++    if (memcmp (&params, &reverb.getParameters(), sizeof (params)) != 0)
++        reverb.setParameters (params);
++}
++
+ void ReverbPlugin::applyToBuffer (const PluginRenderContext& fc)
+ {
+     if (fc.destBuffer != nullptr)
+     {
+         SCOPED_REALTIME_CHECK
+ 
+-        juce::Reverb::Parameters params;
+-        params.roomSize   = roomSizeParam->getCurrentValue();
+-        params.damping    = dampParam->getCurrentValue();
+-        params.wetLevel   = wetParam->getCurrentValue();
+-        params.dryLevel   = dryParam->getCurrentValue();
+-        params.width      = widthParam->getCurrentValue();
+-        params.freezeMode = modeParam->getCurrentValue();
+-
+-        if (memcmp (&params, &reverb.getParameters(), sizeof (params)) != 0)
+-            reverb.setParameters (params);
++        updateReverbParameters();
+ 
+         const int num = fc.bufferNumSamples;
+         float* const left = fc.destBuffer->getWritePointer (0, fc.bufferStartSample);
+diff --git a/modules/tracktion_engine/plugins/effects/tracktion_Reverb.h b/modules/tracktion_engine/plugins/effects/tracktion_Reverb.h
+index 051e761..093b541 100644
+--- a/modules/tracktion_engine/plugins/effects/tracktion_Reverb.h
++++ b/modules/tracktion_engine/plugins/effects/tracktion_Reverb.h
+@@ -61,6 +61,8 @@ private:
+     bool outputSilent = true;
+     juce::Reverb reverb;
+ 
++    void updateReverbParameters();
++
+     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ReverbPlugin)
+ };
+ 

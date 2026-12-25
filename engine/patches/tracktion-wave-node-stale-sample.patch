@@ -1,0 +1,73 @@
+From 728e14026ca81f3b15362ac721cf87c2e37b9214 Mon Sep 17 00:00:00 2001
+From: Krasimir Kralev <263465593+KrasimirKralev@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 15:23:32 +0200
+Subject: [PATCH] Graph: Fixed WaveNode fading out a stale sample when the play
+ head comes back to a clip
+
+A WaveNode is only processed whilst the play head is within its clip. When playback ran past
+the end of a clip, the last sample and the resampler history were kept. The next time the
+play head was within the clip, by an edit whilst stopped or by playing from its middle, that
+sample was faded out, or crossfaded in to the first block, as a short click.
+The state is now only used for the block directly after the one that left it.
+---
+ .../playback/graph/tracktion_WaveNode.cpp     | 27 +++++++++++++++----
+ 1 file changed, 22 insertions(+), 5 deletions(-)
+
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
+index 1993f02..211738c 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
+@@ -1600,9 +1600,19 @@ struct WaveNode::PerChannelState
+ {
+     PerChannelState()    { resampler.reset(); }
+ 
++    void reset()
++    {
++        resampler.reset();
++        resamplerNeedsPriming = true;
++        lastSample = 0;
++    }
++
+     juce::LagrangeInterpolator resampler;
+     float lastSample = 0;
+     bool resamplerNeedsPriming = true;
++
++    // The reference sample after the last block this was used for, or -1 if it hasn't been used
++    int64_t nextReferenceSample = -1;
+ };
+ 
+ 
+@@ -1769,6 +1779,17 @@ void WaveNode::processSection (ProcessContext& pc, juce::Range<int64_t> timeline
+     if (audioFileSampleRate == 0.0 && ! updateFileSampleRate())
+         return;
+ 
++    // This only gets here whilst the play head is within the clip so the state can be from a
++    // previous playback that ran past the clip's end. That's been silent since so must not be
++    // faded out or resampled in to this block
++    for (auto state : *channelState)
++    {
++        if (state->nextReferenceSample != pc.referenceSampleRange.getStart())
++            state->reset();
++
++        state->nextReferenceSample = pc.referenceSampleRange.getEnd();
++    }
++
+     const auto fileStart       = editTimeToFileSample (sectionEditTime.getStart());
+     const auto fileEnd         = editTimeToFileSample (sectionEditTime.getEnd());
+     const auto numFileSamples  = (int) (fileEnd - fileStart);
+@@ -1845,11 +1866,7 @@ void WaveNode::processSection (ProcessContext& pc, juce::Range<int64_t> timeline
+         }
+ 
+         for (auto state : *channelState)
+-        {
+-            state->resampler.reset();
+-            state->resamplerNeedsPriming = true;
+-            state->lastSample = 0.0;
+-        }
++            state->reset();
+ 
+         return;
+     }
+-- 
+2.53.0
+

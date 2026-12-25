@@ -1,0 +1,81 @@
+From 0bf3c5388e984275b8e81dc8136417f8be8615e9 Mon Sep 17 00:00:00 2001
+From: Krasimir Kralev <263465593+KrasimirKralev@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 22:37:41 +0200
+Subject: [PATCH] Graph: Fixed ChannelRemappingNode doubling its input when it
+ shares storage with it
+
+Inside a CombiningNode every Node of a clip's chain is handed the same view, so
+explicit mapping accumulated the input into itself: a mono clip upmixed beside a
+stereo clip on the same track played 6 dB too loud on both channels. The Node now
+reads from a copy of its input and starts from silence.
+---
+ .../graph/tracktion_ChannelRemappingNode.cpp  | 27 +++++++++++++++----
+ .../graph/tracktion_ChannelRemappingNode.h    |  1 +
+ 2 files changed, 23 insertions(+), 5 deletions(-)
+
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_ChannelRemappingNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_ChannelRemappingNode.cpp
+index c782faf..6da13bb 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_ChannelRemappingNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_ChannelRemappingNode.cpp
+@@ -101,9 +101,12 @@ bool ChannelRemappingNode::isReadyToProcess()
+     return input->hasProcessed();
+ }
+ 
+-void ChannelRemappingNode::prepareToPlay (const tracktion::graph::PlaybackInitialisationInfo&)
++void ChannelRemappingNode::prepareToPlay (const tracktion::graph::PlaybackInitialisationInfo& info)
+ {
+-    // Nothing special needed - input handles its own preparation
++    // Explicit mapping reads from a copy of the input, see processExplicitMapping
++    if (mode == Mode::ExplicitMapping)
++        inputCopy.resize (choc::buffer::Size::create ((choc::buffer::ChannelCount) std::max (0, input->getNodeProperties().numberOfChannels),
++                                                      (choc::buffer::FrameCount) info.blockSize));
+ }
+ 
+ void ChannelRemappingNode::process (ProcessContext& pc)
+@@ -122,14 +125,28 @@ void ChannelRemappingNode::processExplicitMapping (ProcessContext& pc)
+     // Always pass through MIDI
+     pc.buffers.midi.copyFrom (inputBuffers.midi);
+ 
++    // The input can share this Node's storage: inside a CombiningNode every Node of a clip's
++    // chain is given the same view, which also means the destination hasn't been cleared.
++    // Accumulating straight into it would add the input to itself (a mono clip upmixed next
++    // to a stereo one came out at twice its level), so read from a copy and start from silence
++    const auto numFrames = std::min (pc.buffers.audio.getNumFrames(),
++                                     std::min (inputBuffers.audio.getNumFrames(), inputCopy.getNumFrames()));
++    const auto numSourceChannels = std::min (inputBuffers.audio.getNumChannels(), inputCopy.getNumChannels());
++    jassert (numFrames == pc.buffers.audio.getNumFrames());
++    jassert (numSourceChannels == inputBuffers.audio.getNumChannels());
++
++    auto source = inputCopy.getView().getFirstChannels (numSourceChannels).getStart (numFrames);
++    copy (source, inputBuffers.audio.getFirstChannels (numSourceChannels).getStart (numFrames));
++    pc.buffers.audio.clear();
++
+     // Remap audio channels - use add() to accumulate (allows multiple sources to one dest)
+     for (const auto& e : channelMap.entries)
+     {
+-        if (e.source < static_cast<int> (inputBuffers.audio.getNumChannels())
++        if (e.source < static_cast<int> (source.getNumChannels())
+             && e.dest < static_cast<int> (pc.buffers.audio.getNumChannels()))
+         {
+-            auto destChan = pc.buffers.audio.getChannel (static_cast<choc::buffer::ChannelCount> (e.dest));
+-            auto srcChan = inputBuffers.audio.getChannel (static_cast<choc::buffer::ChannelCount> (e.source));
++            auto destChan = pc.buffers.audio.getChannel (static_cast<choc::buffer::ChannelCount> (e.dest)).getStart (numFrames);
++            auto srcChan = source.getChannel (static_cast<choc::buffer::ChannelCount> (e.source));
+ 
+             if (e.gain == 1.0f)
+                 add (destChan, srcChan);
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_ChannelRemappingNode.h b/modules/tracktion_engine/playback/graph/tracktion_ChannelRemappingNode.h
+index c5448d6..dd328f6 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_ChannelRemappingNode.h
++++ b/modules/tracktion_engine/playback/graph/tracktion_ChannelRemappingNode.h
+@@ -83,6 +83,7 @@ private:
+ 
+     // Explicit mapping mode
+     ChannelMap channelMap;
++    choc::buffer::ChannelArrayBuffer<float> inputCopy;
+ 
+     // Processor passthrough mode
+     ChannelConfiguration inputChannelConfig;
+-- 
+2.53.0
+
