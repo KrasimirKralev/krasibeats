@@ -1,0 +1,112 @@
+# A tag like v1.2.3 makes a release: every test, the packages, an install and a use of them in clean
+# containers of five distributions, and only then the files on the release page.
+# A manual run does all of it except publishing: gh workflow run release.yml
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    name: Packages
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag, the program and the changelog agree on the version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::tag $GITHUB_REF_NAME, package.json $version"; exit 1; }
+          grep -q "^## $version" CHANGELOG.md || { echo "::error::CHANGELOG.md has no section $version"; exit 1; }
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund && node node_modules/electron/install.js
+      - uses: actions/download-artifact@v8
+        with:
+          name: engine
+          path: build/engine-dist
+      - run: chmod +x build/engine-dist/krasibeats-engine && scripts/package.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: |
+            release/*.tar.xz
+            release/*.deb
+            release/SHA256SUMS
+          compression-level: 0
+          retention-days: 14
+
+  install:
+    name: Install and use (${{ matrix.image }})
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: 'ubuntu:24.04', file: 'krasibeats_*_amd64.deb' }
+          - { image: 'ubuntu:26.04', file: 'krasibeats_*_amd64.deb' }
+          - { image: 'debian:13', file: 'krasibeats_*_amd64.deb' }
+          - { image: 'fedora:latest', file: 'krasibeats-*-linux-x64.tar.xz' }
+          - { image: 'archlinux:latest', file: 'krasibeats-*-linux-x64.tar.xz' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: release
+      - run: (cd release && sha256sum -c SHA256SUMS)
+      - run: tests/package/try-install.sh '${{ matrix.image }}' release/${{ matrix.file }} shots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: installed-${{ strategy.job-index }}
+          path: shots/
+          retention-days: 14
+
+  publish:
+    name: Release page
+    needs: install
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: release
+      # Lets anybody check that a file really came from this workflow: gh attestation verify <file>
+      - uses: actions/attest-build-provenance@v4
+        if: ${{ !github.event.repository.private }}
+        with:
+          subject-path: |
+            release/*.tar.xz
+            release/*.deb
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          # The release page is not a file of the repository: links to its pages need the whole address.
+          pages="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME"
+          awk -v v="$version" '$0 ~ "^## " v { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md \
+            | sed -E "s#\]\((docs/|README)#](${pages}/\1#g" > notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "KrasiBeats $version" \
+            --notes-file notes.md release/*.deb release/*.tar.xz release/SHA256SUMS

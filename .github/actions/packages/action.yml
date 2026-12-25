@@ -1,0 +1,26 @@
+name: Install Ubuntu packages
+description: apt-get with time limits and two more tries without the runners' own mirror, which sometimes hangs for good.
+inputs:
+  names:
+    description: Package names, separated by spaces
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        NAMES: ${{ inputs.names }}
+      run: |
+        read -ra names <<< "$NAMES"
+        limits=(-o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20)
+        for try in 1 2 3; do
+          if sudo timeout -k 5 120 apt-get "${limits[@]}" update -qq &&
+            sudo timeout -k 5 300 env DEBIAN_FRONTEND=noninteractive \
+              apt-get "${limits[@]}" install -y -qq "${names[@]}"; then
+            exit 0
+          fi
+          echo "Try $try did not finish: trying Ubuntu's own servers"
+          sudo sed -i '/azure/d' /etc/apt/apt-mirrors.txt || true
+          sudo dpkg --configure -a || true
+        done
+        exit 1

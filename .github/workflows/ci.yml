@@ -1,0 +1,124 @@
+# Every push: types, unit tests, the window against a mock core.
+# main, pull requests and a manual run also build the engine and drive the real program: the real
+# Electron window, core and engine on a virtual audio driver.
+name: ci
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+  # release.yml runs the same tests before it builds the packages.
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: Types and unit tests (${{ matrix.shard }}/2)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: ./.github/actions/packages
+        with:
+          names: ffmpeg
+      - run: npm ci --no-audit --no-fund
+      - if: matrix.shard == 1
+        run: npm run typecheck
+      - run: npm test -- --shard=${{ matrix.shard }}/2
+
+  window:
+    name: Window tests (${{ matrix.shard }}/2)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run test:screen -- --shard=${{ matrix.shard }}/2
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: window-failures-${{ matrix.shard }}
+          path: test-results/
+          retention-days: 5
+
+  engine:
+    name: Sound engine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: build/engine-dist
+          key: engine-ubuntu-24.04-${{ hashFiles('engine/**', 'scripts/build-engine.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: scripts/build-engine.sh --deps --out build/engine-dist
+      - if: steps.cache.outputs.cache-hit == 'true'
+        uses: ./.github/actions/packages
+        with:
+          names: libjack-jackd2-0 libasound2t64 libfreetype6 libfontconfig1
+      - run: build/engine-dist/krasibeats-engine --selftest
+      - uses: actions/upload-artifact@v7
+        with:
+          name: engine
+          path: build/engine-dist
+          retention-days: 14
+
+  acceptance:
+    name: Whole program (${{ matrix.shard }}/3)
+    needs: engine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: ./.github/actions/packages
+        with:
+          names: libjack-jackd2-0 libasound2t64 libfreetype6 libfontconfig1 ffmpeg xvfb
+      - run: npm ci --no-audit --no-fund && node node_modules/electron/install.js
+      - uses: actions/download-artifact@v8
+        with:
+          name: engine
+          path: build/engine-dist
+      - run: chmod +x build/engine-dist/krasibeats-engine
+      - run: npm run test:acceptance -- --shard=${{ matrix.shard }}/3
+        env:
+          KB_ENGINE_BIN: ${{ github.workspace }}/build/engine-dist/krasibeats-engine
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: acceptance-failures-${{ matrix.shard }}
+          path: test-results/
+          retention-days: 5
