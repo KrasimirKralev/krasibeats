@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem privately
+    url: https://github.com/KrasimirKralev/krasibeats/security/advisories/new
+    about: Please do not open a public issue for a vulnerability.
+  - name: Something does not work
+    url: https://github.com/KrasimirKralev/krasibeats/blob/main/docs/troubleshooting.md
+    about: Look here first. Most sound problems are on this page.

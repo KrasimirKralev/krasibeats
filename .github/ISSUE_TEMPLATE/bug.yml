@@ -1,0 +1,43 @@
+name: Bug
+description: Something does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. Do not paste your access token or anything private.
+        For a security problem, use the private report on the Security tab instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: What `krasibeats doctor` prints
+      description: >-
+        Run it in a terminal and paste everything. Read it first: it names your devices and
+        folders. If it does not run, paste the error instead.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: KrasiBeats version and how you installed it
+      placeholder: 1.0.0, from the .deb
+  - type: input
+    id: system
+    attributes:
+      label: Linux distribution and audio interface
+      placeholder: Ubuntu 26.04, a USB interface with two inputs
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines (optional)
+      description: >-
+        journalctl --user -u krasibeats-engine -u krasibeats-core --since "10 minutes ago"
+      render: text

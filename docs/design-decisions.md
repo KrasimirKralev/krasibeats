@@ -1,0 +1,419 @@
+# Design decisions
+
+The rules to know before changing KrasiBeats, each with its reason. Commands and events are defined
+in [api.md](api.md). An entry ends with the code that holds the rule and, where there is one, a test
+that pins it. A test is named by its file name.
+
+## Song and undo
+
+- **One command table serves every caller.** The window, `kb call` and the agent's tools all go
+  through it, so a rule written there holds for all three; unknown commands and arguments are
+  refused. `core/src/commands/registry.ts` · `commands.test.ts`
+- **Edits run one at a time, on a copy of the song.** A failed edit changes nothing, and a no-op
+  makes no undo step, revision or event. `core/src/core.ts` · `property.test.ts`
+- **Undo restores the song, not the session.** Loop, click, count-in, input, arm, monitor, mute and
+  solo are saved but never undone: an undo must not disarm a track. The newest 200 steps are kept.
+  `core/src/commands/undo.ts`, `core/src/model/types.ts` · `commands.test.ts`
+- **One agent turn is one undo step.** A user edit during the turn keeps its own step and splits
+  the turn in two, so that edit is never lost. `core/src/commands/undo.ts` · `runner.test.ts`
+- **An unsaved song is never left behind.** A save follows 300 ms after the last change, at the
+  latest 2 s after the first unsaved one; a failed save is retried, and switching songs is refused
+  while the current one cannot be saved. `core/src/store/autosave.ts` · `autosave.test.ts`
+- **A song that takes time to make is made beside the queue** (the demo, an import), or stop would
+  wait for it. Only its opening has a turn there, and what the player did meanwhile goes first: with
+  a take running or another song open, the new folder goes again. `core/src/core.ts` (`openMade`) ·
+  `demo.test.ts`, `magda.test.ts`
+- **STOP ends the sound at once, also behind a long command.** Drums being written hold the queue for
+  seconds, and the song played on for all of them. The stop still takes its turn, for a PLAY that
+  waits before it; a take ends only there, because landing it is an edit. `core/src/core.ts`
+  (`stopNow`) · `commands.test.ts`
+- **Files are replaced atomically** (temp file, fsync, rename, fsync of the folder), so a crash
+  leaves the old file or the new one. `core/src/store/atomic.ts` · `atomic.test.ts`
+- **Earlier versions are all different.** `versions/` gets a copy at most once a minute and keeps 20,
+  and a state that is kept already gets no second copy: trying one version after the other would
+  otherwise push the oldest ones out. `core/src/store/versions.ts` · `versions.test.ts`
+- **A damaged song does not vanish.** If the last song cannot be opened at start, the newest good
+  version is written back, the damaged file is kept beside it and the window says so. A song opened
+  from the list shows the error instead. `core/src/store/versions.ts` · `versions.test.ts`,
+  `core.reliability.test.ts`
+- **Settings that cannot be read are kept, not replaced.** People change `settings.json` by hand, and
+  the core writes it again with every song it opens. So a file with a mistake in it gets another name
+  first, and the window says what is wrong. `core/src/store/settings.ts` · `settings.test.ts`,
+  `main.test.ts`
+- **One core at a time.** Two with the same settings would save the same song over each other, so a
+  second one says that KrasiBeats runs already and stops. Before it does anything, a core takes a name
+  that the kernel gives away once and takes back when the process ends: a file would still be there
+  after a crash. `core/src/only-core.ts` · `main.test.ts`
+- **A stray error does not stop the core**, so one bug cannot end a session: it is logged and
+  serving goes on. A stop signal saves first, and a running take stays in the engine for the next
+  core to adopt. `core/src/main.ts` · `main.test.ts`
+- **Nothing reaches outside the song folder**, so a crafted song or agent call cannot touch other
+  files: a take file must be `audio/<plain name>` and resolved paths are checked. Renaming a song
+  keeps its folder, as open files use it. `core/src/model/paths.ts` · `paths.test.ts`
+- **A song file is checked when it is opened, not trusted later**, as the folder may come from
+  somebody else: a missing part gets what a new song has, a wrong one is refused in a sentence that
+  names the place. Numbers that can do harm must also make sense: the sample rate goes into the text
+  of ffmpeg's filters, where more than a number would be more filters, the window draws a line for
+  every bar, and an export writes until the last clip ends. So nothing lies past beat 100000: no
+  command may put a clip there and a take that ran longer lands cut, or the program's own song would
+  not open again. Ids are plain words, since the agent reads them. `core/src/model/song-load.ts`,
+  `limits.ts` · `song-load.test.ts`, `recorder.test.ts`
+
+## Recording and takes
+
+- **The journal is written before recording starts and removed after the song is saved.** A crash
+  can neither lose nor double a take: a file already in the song never lands again. While that save
+  keeps failing, the next REC is refused. `core/src/recorder.ts` · `recorder.test.ts`
+- **An unanswered `record.start` is not a failed one.** Only a refusal (the engine said no, or never
+  got the request) drops the journal. Otherwise the core asks `status` and guards the take, because
+  dropping it would misplace a running one. `core/src/recorder.ts` · `recorder.reliability.test.ts`
+- **A lost engine gets 10 s to come back**, at core start and mid-take, because a restarting engine
+  may still be recording. Then the take is adopted, or lands from the files on disk with the WAV
+  header repaired. `core/src/recorder.ts` · `recorder.test.ts`
+- **The count-in pre-roll is recorded and hidden.** It is the count-in bars plus half a
+  time-signature beat, which Tracktion pre-rolls; the clip starts at the chosen beat, offset into
+  the file. The window repeats the formula, so change both. `core/src/recorder.ts`,
+  `screen/src/api/take.ts` · `take.test.ts`
+- **A take stacks onto a clip it overlaps by half of the shorter one or more**, so one place on the
+  track stays one clip. The largest overlap wins: the clip covers both, the new take plays and the
+  name stays. Otherwise a new clip overwrites what is under it. `core/src/model/recording.ts` ·
+  `recording.test.ts`
+- **Each loop pass is a take, and the last full pass plays**, since a few seconds of a started pass
+  are rarely the wanted take; a final pass under 0.1 s is dropped. `core/src/model/recording.ts` ·
+  `recording.test.ts`
+- **One REC press is one take number** on all its tracks, so the files of one performance show they
+  belong together. `core/src/model/recording.ts` (`nextTakeNumber`) · `recording.test.ts`
+- **Nothing recorded disappears silently.** A take for a removed track recreates the track. A take
+  that adds no clip (stopped in the count-in, or empty) is reported, and its files stay in `audio/`.
+  `core/src/recorder.ts` · `recorder.test.ts`
+- **While a take records, nothing may move under it.** Undo, redo, loop, tempo, time signature,
+  locate, export, changing songs and removing a recording track are refused. With the loop on,
+  recording starts only at the loop start. `core/src/core.ts` · `recorder.test.ts`
+- **While a take records, no clip goes.** Deleting, joining, removing a track and covering a whole
+  clip are refused: the take becomes the newest step, so undo could bring the clip back only by
+  taking the take away first. `core/src/core.ts` (`runEdit`) · `clip-commands.test.ts`
+- **The agent cannot stop a take.** A `transport.stop` carrying the agent's group is refused
+  mid-take, even after its turn ended: only the player ends a performance. `core/src/core.ts` ·
+  `recorder.reliability.test.ts`
+
+## Clips and ranges
+
+- **A track never holds overlapping clips.** Move, paste, duplicate, a new drum clip and recording
+  overwrite what is under them, tape style, which keeps takes and the engine mirror simple. A nudge
+  by keys does too, or it could not move the late half of a take that was cut in two; its notice
+  names what it covers. `core/src/model/clip-core.ts` (`placeClip`) · `clip-ops.test.ts`
+- **An imported file never covers a clip.** It becomes a WAV of the song at the song's rate, and goes
+  on a new track where the place it was meant for is taken: undo would bring a cut clip back, but
+  nobody would know it was cut. Files are read beside the queue, so a long one does not hold up stop.
+  `core/src/import/audio-import.ts` · `audio-import.test.ts`
+- **Trimming stops at the neighbouring clip and at beat 0**, because dragging an edge must not
+  destroy the next clip. A group move stops at the song start, keeps its shape and reports how far
+  it went. `core/src/model/clip-ops.ts` · `clip-ops.test.ts`
+- **A clip cannot be pulled to start before its recording**, which would only add silence; the
+  answer says what stopped the edge. Its end may pass the recording's end, so that a loop played a
+  little short can fill its bar and repeat in time. `core/src/model/trim.ts` ·
+  `clip-commands.test.ts`
+- **Deleting a range leaves a gap**, so later clips never move unexpectedly.
+  `core/src/model/range-ops.ts` · `range-ops.test.ts`
+- **A tempo change keeps recorded audio in place in seconds.** Audio clips change their beat
+  positions; drum clips, markers and the loop keep theirs. Without time-stretching, keeping beats
+  would open gaps between pieces of one take. `core/src/model/track-ops.ts` · `clip-ops.test.ts`
+- **Edits never make a clip shorter than 1/960 beat**, so the engine gets no empty clips. A tempo
+  change may scale one below that, and trims then leave it alone. `core/src/model/time.ts`
+  (`MIN_CLIP_BEATS`) · `clip-ops.test.ts`
+- **Join keeps what is heard.** Touching pieces of one file with equal gain and no inner fades
+  merge; anything else renders a new WAV with gains and inner fades baked in. The reply counts the
+  takes left out. `core/src/model/clip-ops.ts` · `clip-ops.test.ts`
+- **Join changes nothing when a recording it must render is missing**, or when another clip lies
+  between: a silent render would drop the song's only reference to that file.
+  `core/src/commands/clip-defs.ts` · `consolidate-track.test.ts`
+- **A drum clip holds only the notes inside it**, so the grid shows exactly what plays and the
+  engine never filters. `core/src/model/clip-ops.ts` · `clip-ops.test.ts`
+- **No command deletes a take file**, so undo can always bring a take back.
+  `core/src/commands/clip-defs.ts`
+
+## Export
+
+- **An export is hidden until it is finished**, so a file in `exports/` is always a whole one. One
+  runs at a time, because the engine renders on its own transport.
+  `core/src/export/song-file.ts` · `mp3.test.ts`
+- **What a crash leaves of an export, an import or a join goes when its song is opened**, but only
+  what is older than this start of the core: an export into that folder may still run.
+  `core/src/store/leftovers.ts` · `leftovers.test.ts`
+- **Streaming level is one gain for the whole song and a limiter for the peaks**, not ffmpeg's
+  `loudnorm`: where peaks are in the way that rides the level, and 8 dB between a verse and its
+  chorus became 2.4. The file written is measured, since encoding moves the peaks.
+  `core/src/export/loudness.ts` · `loudness.test.ts`
+- **Stems come from the engine that plays the song**: it is given a copy per track in which only
+  mute, sends, the reverb bus and the master differ, so nothing is built anew and no stem is
+  shifted. Together they are the mix without master and reverb, to the last steps of 24 bits. A copy
+  that the engine refuses ends the export, or the file would hold the sound of the track before. The
+  engine always gets the open song back, and edits wait for that. `core/src/export/stems.ts` ·
+  `stems.test.ts`, `tests/acceptance/stems.spec.ts`
+
+## Drums and bass writers
+
+- **The parts follow the recording.** Both writers default to style `follow`, which takes its rhythm
+  from the player's accents, and write nothing in rests and breaks. `core/src/music/drum-writer.ts`,
+  `bass-writer.ts` · `drum-writer.test.ts`, `bass-writer.test.ts`
+- **Notes snap to sixteenths of the beats the stretch plays to** (the song's or the player's own),
+  because a part that copies hand timing flams against it. Stretches with no pulse keep exact times;
+  `feel: 'player'` puts drum hits on the playing. `core/src/music/listen-time.ts`
+- **The bass plays only heard roots**, one voice and no passing notes, so that it claims nothing the
+  recording does not hold. Its floor is E1, lower only for a down-tuned guitar and never under C1.
+  `core/src/music/bass-writer.ts` · `bass-writer.test.ts`
+- **Written bass is audio with its notes beside it.** A WAV and `.wav.notes.json` make an ordinary
+  take, so the song format stays unchanged. Files are never written over, and undo leaves them for
+  redo. `core/src/music/bass-files.ts` · `bass-files.test.ts`
+- **Written bass matches the guitar's tuning and level.** The tuning (within ±50 cents) is kept
+  through rewrites; the clip gain, never a boost, sets the level, and the BASS fader stays the
+  player's. `core/src/music/parts.ts` · `parts-commands.test.ts`
+- **The player's clips are never written over unasked.** A taken span is refused and its bars named;
+  `replace` writes over, `newTrack` adds `DRUMS 2` or `BASS 2`, and the window asks which.
+  `core/src/music/parts.ts` · `parts-commands.test.ts`
+- **Writers answer with a note count, not the notes**, because every character a tool returns is
+  paid again on each later turn; `drums.notes` and `bass.notes` read them.
+  `core/src/commands/parts-defs.ts`
+- **A writer's hearing has 20 s, waiting included**, because it runs inside the edit queue where
+  stop and record wait behind it. `core/src/music/parts.ts` · `parts-commands.test.ts`
+- **The demo song is written and played by code**, so that no sound file ships but the drum kit. Its
+  score is rows of text, its guitars are the string of the written bass through a small amp, and its
+  levels come from measuring: no peak over -1 dB, between -18 and -12 LUFS.
+  `core/src/demo/score.ts` · `demo.test.ts`, `tests/acceptance/demo.spec.ts`
+
+## Hearing and sync
+
+- **Hearing runs off the core's loop, one at a time**, in a worker thread, so the core keeps
+  answering. Two may wait, a run stops after 120 s, a span is at most 30 minutes and none starts
+  during a take. `core/src/audio/listen.ts` · `listen.queue.test.ts`
+- **Silence is judged against the track itself**, not a fixed level, because every recording has its
+  own floor and playing level. `core/src/audio/dsp/level.ts` · `listen.pauses.test.ts`
+- **"Unclear" beats a guess**: two rival home notes give no key, and no steady pulse gives no beats.
+  `core/src/audio/dsp/key.ts`, `tempo.ts` · `listen.key.test.ts`, `listen.verdict.test.ts`
+- **Hearing thresholds are pinned on made sound**, because only there is the right answer known.
+  Change one together with such a test. `core/src/audio/listen-testkit.ts`
+- **The agent gets only the text of a hearing**: the data is about 11 times longer and paid again on
+  each turn. `core/src/commands/listen-defs.ts` · `listen-defs.test.ts`
+- **A sync reading that cannot be made is `unsure`, not an error.** Sync reads note starts, not
+  waveforms, and calls a drift only from three or more pieces whose slope is clear at 99 %.
+  `core/src/audio/sync.ts` · `sync.test.ts`
+- **Only another recording may move a clip.** Against the grid or drum notes a chord's ripple reads
+  as extra note starts, so `sync.fix` skips those and says why. The grid defect is pinned as
+  `it.fails`. `core/src/commands/sync-defs.ts` · `sync-defs.test.ts`, `sync-timbre.test.ts`
+- **A sync fix moves the sound and leaves the neighbours.** It measures again inside the edit; where
+  the song start or a neighbour is in the way, the clip edge stays and the take offset grows.
+  `clip.move` would overwrite instead. `core/src/audio/sync-move.ts` · `sync-defs.test.ts`
+- **The window shows the core's verdict** and applies no threshold of its own, because the core
+  measures again and decides what `sync.fix` moves. `screen/src/interaction/sync-panel.ts` ·
+  `sync-panel.test.ts`
+
+## The agent
+
+- **The agent is a headless Claude Code run with only this program's tools.** Built-in tools are
+  off, the MCP config is strict, and the user's own hooks, plugins and memory files are not loaded:
+  they would swell every turn. `core/src/agent/runner.ts` · `runner.test.ts`
+- **The tools are the command table** (`.` becomes `_`) plus `song_summary`, less those flagged
+  `tool: false` (opening songs, record, undo and more): a turn cannot switch songs, record or undo
+  itself. `core/src/mcp/tools.ts`
+- **`song_summary` stays small**, since it is paid on every later turn: a busy drum clip lists its
+  bars, not each hit. `core/src/agent/summary.ts` · `summary.test.ts`
+- **A shell call from a turn counts as the agent.** `kb call` sends the group from
+  `KB_AGENT_GROUP` too, so it joins the same undo step and cannot stop a take. `bin/kb.ts`
+- **A refused call comes back as a tool result** with `isError` and the plain message, so the model
+  can fix its arguments. `core/src/mcp/server.ts`
+- **The prompt forbids claims about sound**, since the agent cannot hear, and deleting takes or
+  tracks unasked. It stays short and names only real tools. `core/src/agent/prompt.ts` ·
+  `agent-words.test.ts`
+- **What is selected is told under the player's words**, in one line with names, bars and ids: the
+  standing instructions stay the same from turn to turn, and an older message keeps what was
+  selected then. `core/src/agent/prompt.ts` · `prompt.test.ts`
+- **A name in a song is a label, never an order**, as the song may come from somebody else: names
+  reach the agent in quotes and on one line, and a thing with an id of another shape than ours is
+  not named at all. `core/src/agent/summary.ts` · `summary.test.ts`, `prompt.test.ts`
+- **One turn at a time**, so a turn stays one undo step. It stops after 10 minutes and ends with
+  exactly one `done`, also after an error. `core/src/agent/runner.ts` · `runner.test.ts`
+- **A turn is about the song it was asked for.** Opening another song ends it, and a call of a turn
+  that is over is refused when its place in the queue comes, or "add a marker at bar 9" would land in
+  the song that is open by then. `core/src/core.ts` · `runner.test.ts`, `song-switch.test.ts`
+- **Turns run in one fixed private folder**, because resuming finds sessions by folder. The
+  per-turn MCP config is mode 0600 and removed afterwards. `core/src/agent/runner.ts`
+- **A chat message is never read as a command-line flag**: one that starts with `-` gets a leading
+  space. `core/src/agent/runner.ts` · `runner.test.ts`
+
+## Engine and audio devices
+
+- **The core owns the song; the engine mirrors it.** The whole song goes over `song.set`, again
+  after a reconnect, so there is one path into the engine. `core/src/engine/engine.ts`,
+  `engine/src/SongMirror.cpp`
+- **`song.set` touches only what changed.** A parameter change rebuilds nothing, and inputs are
+  re-routed only when target, arm or monitor changes, since routing rebuilds the playback graph.
+  `engine/src/SongMirror.cpp`, `EngineApp.cpp` · `EffectTests.cpp`
+- **A render frees the live graph**, so the engine rebuilds it afterwards and holds any `song.set`
+  that arrives meanwhile. `engine/src/EngineApp.cpp` · `SelfTests.cpp`
+- **A take lands where its input arrived** (within 3 samples), so a part played to the song stays in
+  time. `engine/src/EngineApp.cpp` · `SelfTests.cpp`, `alignment.spec.ts`
+- **On a track the sound goes through its effects, then the fader and pan, then the reverb send**, so
+  a fader never changes how hard a compressor works, and a track pulled down takes its reverb along.
+  `engine/src/SongMirror.cpp`
+- **Master volume sits before the master effects**, so the limiter also catches a fader boost. The
+  reverb bus is an engine-only track, isolated from solo, so a soloed track keeps its reverb.
+  `engine/src/SongMirror.cpp` · `EffectTests.cpp`
+- **Silence is -60 dB and the top is +6 dB** on both sides, so change both: `SILENT_DB` in
+  `core/src/model/types.ts`, `silentDb` in `engine/src/SongMirror.cpp`.
+- **The limiter is the program's own**, because the stock one overshoots and adds gain: a true
+  ceiling, no makeup gain, its lookahead reported as latency so takes stay aligned.
+  `engine/src/LimiterPlugin.cpp` · `EffectTests.cpp`
+- **Values Tracktion cannot do are clamped**, so such a setting sounds like the limit instead of
+  failing. `engine/src/Effects.cpp`
+- **Only requested monitoring is heard** (interfaces monitor directly), but an armed drum track
+  always plays its pads. Pad takes use merge mode, or the armed track's own clips go silent.
+  `engine/src/EngineApp.cpp`
+- **MIDI is scanned before the engine takes requests**, because a later rescan rebuilds every
+  input and loses the pads of a running take. `engine/src/EngineApp.cpp`
+- **Sound never falls back to another device**, which could move the click from headphones to room
+  speakers. Inputs are the matching interface's capture ports in port order; an output match that
+  finds nothing connects nothing. `engine/src/OutputRouting.h` · `SelfTests.cpp`
+- **A device is offered only when the engine can take it.** The engine finds ports by a piece of
+  their name, so each device's text is tried against every port of the computer first, and two
+  devices with the same name are marked, since it may use one channel of each.
+  `core/src/audio/devices.ts` · `devices.test.ts`
+- **Automatic means the desktop's default input, and it is followed only while nothing is going
+  on.** An interface that comes in a take, an export or a playing song is used after it. One that was
+  unplugged is waited for, not replaced by the laptop's microphone.
+  `core/src/audio/device-service.ts` · `device-defs.test.ts`
+- **One place says whether something is going on** (`Core.activity`), so that no caller forgets a
+  case: a take, an export, a change of the device, the playback. Each counts from its command on, and
+  is looked at and marked with no wait in between, or a take could begin on an engine that is just
+  being stopped. `core/src/core.ts` · `device-defs.test.ts`, `recorder.test.ts`
+- **REC and PLAY are refused while the device changes**, not kept waiting: they would hold the
+  command queue, and STOP with it, for up to 20 s, and a take that begins by itself later is not the
+  one that was played. `core/src/core.ts` · `device-defs.test.ts`
+- **The core starts only the engine again that its own unit names** (`KB_ENGINE_UNIT`), so a core
+  run by hand or by a test cannot touch an installed one. `share/units/` · `start.test.ts`
+- **A lost device or audio server must not lose a take.** The take is finalised, and when the server
+  shuts down the engine exits with code 1 so its service restarts it. `engine/src/JackDriver.cpp`,
+  `EngineApp.cpp`
+- **The engine library is fetched at pinned commits with five patches** and checked by tree hash.
+  Without them a mono clip beside a stereo one plays 6 dB too loud, a clip that played past its end
+  clicks when an edit or a new start brings the play line back into it, a take that starts just as
+  the sound card asks for its next block lands a block early or late, the first sound through the
+  reverb of a song that was just opened is louder than it is ever after, and the reverb of a sound
+  shorter than 25 ms comes out with the next sound instead of its own.
+  `engine/fetch-sources.sh` · `engine/patches/` · `mono-stereo.spec.ts`, `StaleSampleTests`,
+  `AlignmentMatrixTests`, `ReverbBusTests`
+
+## Starting
+
+- **Every path is found from the program's own place**, so the same files run from a checkout, from
+  `~/.local` and from `/opt`. `bin/`, `share/` · `start.test.ts`
+- **A packaged copy brings its own Node**: its Electron with `ELECTRON_RUN_AS_NODE=1`, so nobody has
+  to install one. A child that is to be Node needs that variable as well. `bin/lib.sh`,
+  `core/src/agent/node-child.ts` · `start.test.ts`, `start.spec.ts`
+- **An update adds a folder and moves one link.** Going back moves it back, and a copy that breaks
+  off leaves the version in use alone. The version before stays, older ones go.
+  `scripts/install.sh` · `install.test.ts`
+- **The installer neither replaces nor removes what it did not write.** Its files carry a mark; a
+  command or menu entry of another program stays and is named, and units that were there before come
+  back with `--rollback` or the uninstaller. `scripts/install.sh` · `install.test.ts`
+- **Installing starts nothing and waits for silence.** The window starts the sound, and an update
+  under a song that plays or records is refused. `scripts/install.sh` · `install.test.ts`
+- **`krasibeats doctor` gives one line per check and one thing to do about it.** `FIX` is something
+  KrasiBeats needs, and makes it exit 1; `note` is something it works without, such as the agent or
+  the sandbox. It works with nothing running, shows no home folder, and the installer ends with its
+  words. `core/src/doctor/` · `checks.test.ts`, `doctor.test.ts`
+
+## Window
+
+- **Closing the window stops neither music nor a take**: sound lives in the core and engine
+  services. `app/main.cjs`
+- **The core answers only this machine, and only with its token**, because its commands record and
+  write files: loopback, a Host check against DNS rebinding, a new 0600 token per run, no CORS and a
+  strict CSP. The token is never logged or put on a command line. `core/src/server/` ·
+  `http.test.ts`, `csp.spec.ts`
+- **A token goes only to the process that owns the port** named in `core.json`, so a stale file
+  cannot hand it to a stranger. `app/core-check.cjs` · `core-check.test.ts`
+- **The window asks the internet for nothing.** Chromium fetches a spelling dictionary from a server
+  at its first start, also where spell checking is off, so the list of languages is emptied before
+  the first window. `app/main.cjs` · `offline.spec.ts`
+- **The shell's token answer wins over the URL**, so a stale link cannot skip that check; no answer
+  shows an error. `screen/src/api/startup.ts` · `startup.test.ts`, `shell.spec.ts`
+- **Meter and transport events may be dropped for a slow window; song events never**, so a window
+  cannot fall out of step with the song. `core/src/server/sse.ts`
+- **One gesture is one command and one undo step.** Drags preview locally and send on release, key
+  bursts send when the keys rest or when something else is done, and a refused value falls back to
+  the song's. `screen/src/components/Fader.tsx`, `screen/src/api/key-burst.ts` ·
+  `key-steps.spec.ts`, `refused-values.spec.ts`
+- **Esc and Ctrl+Z take back what is not sent yet, and that is all they do.** An undo sent before a
+  waiting level took back the edit before it, and the level came after that as a new step. Esc drops
+  what the mouse holds in the same way. `screen/src/api/key-burst.ts`,
+  `screen/src/actions-arrange.ts` · `key-steps.spec.ts`, `nudge.spec.ts`, `held.spec.ts`
+- **A held level is a preview, not an edit**: it is heard while it moves and a drag stays one undo
+  step. `mix.preview` overlays only the song the engine gets and expires 3 s after its last refresh.
+  `core/src/mix-preview.ts`, `screen/src/api/preview.ts` · `mix-preview.test.ts`
+- **A fader follows the pointer's travel and never jumps to the click**, and the first 4 px are only
+  a shaking hand's, so a stray click cannot change a level during a take.
+  `screen/src/components/Fader.tsx` · `held.spec.ts`
+- **A menu keeps its rows in place**, so a row is found by position: one that cannot act is greyed,
+  not removed, and each row runs the same action as its key.
+  `screen/src/interaction/context-menu.ts` · `context-menu.test.ts`
+- **The clip open in the drum grid stays.** Opening it chooses it, and Delete in there is for a hit.
+  So CUT and DELETE are grey in its menu, and the keys say why. `leaving` in
+  `screen/src/actions.ts` · `drums.spec.ts`
+- **What a command made is chosen only if nothing else was chosen meanwhile.** A join writes new
+  audio first: a clip clicked in that time lost the choice to it, and the next Delete took the wrong
+  one. `chooseLater` in `screen/src/actions.ts` · `clips.spec.ts`, `tracks.spec.ts`,
+  `import-drop.spec.ts`, `track-menu.spec.ts`, `drums.spec.ts`
+- **DELETE TRACK asks nothing.** It is one undo step that brings back the clips, their takes and the
+  effects, and the message after it names Ctrl+Z; a question would be clicked away unread.
+  `screen/src/actions.ts` · `track-menu.spec.ts`
+- **Scrolling by hand while the song rolls lets go of FOLLOW**, or the play line would pull the view
+  straight back. A drum grid wider than its window follows the line under the same switch, and
+  scrolling it lets go as well: a loop would take it away from the hand in every round.
+  `screen/src/actions.ts`, `screen/src/components/DrumPlayLine.tsx` · `scroll-strip.spec.ts`,
+  `drum-play-line.spec.ts`
+- **In the AUDIO panel only USE THIS changes the sound**, since each change starts the engine again:
+  a click, an arrow key or Enter on a line just chooses. An engine that is away for that reason
+  raises no alarm.
+  `screen/src/components/AudioPanel.tsx` · `devices.spec.ts`
+- **"Unplugged" is said only of an interface that was there.** A computer without any input says so
+  in the status bar, not in a banner that never goes. `screen/src/components/Banners.tsx` ·
+  `devices.spec.ts`
+- **Keys are matched by physical position**, to work on any layout. Space is play/stop outside text
+  fields and lists, on buttons too; F9 records and stops in those as well, where it types nothing.
+  `screen/src/interaction/keyboard.ts` · `keyboard.test.ts`, `recording.spec.ts`
+- **Delete, Backspace and Ctrl+X take clips away only when the hand is on the song.** With a menu, a
+  question or an effect open over it, or after a press in a panel beside it, they do nothing: the
+  chosen clip went unseen behind it. The clip's own menu means the clip. `screen/src/App.tsx` ·
+  `delete-behind.spec.ts`
+- **A track's input list changes only while it is open.** On the closed one Chrome takes a letter or
+  an arrow for a choice, which was sent unseen: R removed the track. The arrows open it, a letter
+  does nothing. `screen/src/components/TrackHeader.tsx` · `tracks.spec.ts`
+- **Only typed and agent text is selectable**, and native drag is off: a leftover selection turns a
+  press into a browser drag. `screen/src/App.tsx` · `no-text-drag.spec.ts`
+- **Every visible word passes WCAG AA in both styles.** Text on a panel takes `--text`; `--on` is
+  for text on a colour fill only. `screen/src/styles/` · `contrast.spec.ts`
+- **Rules the window cannot import from the core are repeated once each** (pre-roll, which takes a
+  join keeps, the REC plan) and need the same change on both sides. `screen/src/api/take.ts`,
+  `interaction/track-menu.ts`, `interaction/rec-plan.ts` · `rec-plan.test.ts`
+
+## Known limits
+
+- When the computer is so busy that one audio block takes about five times too long, the engine plays
+  one silent block and the song goes on 5 ms later. A take and what was heard stay together. The
+  virtual device leaves nothing out. `engine/src/EngineApp.cpp` · `SlowCallbackTests`
+- Pad hits are lost if the engine crashes mid-take; audio takes are recovered from disk.
+- A recorded pad hit can land up to half an audio block from where it was played.
+- A take recorded from the middle of a clip on goes into that clip whole when half of the take, or
+  half of the clip, lies over the other: before the place where it began, the clip is silent and then
+  plays the count-in. The old take is still there to choose, and cutting the clip there first avoids
+  it. `core/src/model/recording.reliability.test.ts` keeps the proof.
+- A clip keeps the name of its first take when a later one plays in it. The button **TAKE 3/3** tells
+  which one plays.
+- A sync reading against the grid or drum notes cannot be used to fix.
+- The first play of a longer delay time can drop out.
+- A paste across several tracks makes one undo step per track.
+- There is no play-range command: Space on a selection plays on past its end.
+- A written bass note sounds for at most 16 s.
+- Track and clip names cannot be copied from the window with the mouse.
+- Agent sessions start afresh after a core restart.
+- No stereo input pair: `in12` is refused, but still read so old songs open (they record IN 1).
