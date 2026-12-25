@@ -1,0 +1,17 @@
+[Unit]
+Description=KrasiBeats sound engine
+After=pipewire.service wireplumber.service
+Wants=pipewire.service
+# At login and when PipeWire restarts it may take a few tries.
+StartLimitIntervalSec=60
+StartLimitBurst=20
+
+[Service]
+ExecStart="@ROOT@/bin/krasibeats-engine-start"
+Restart=on-failure
+RestartSec=1
+# The sound goes first when the computer is busy.
+CPUWeight=1000
+
+[Install]
+WantedBy=default.target

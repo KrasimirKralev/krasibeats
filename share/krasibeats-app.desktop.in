@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=KrasiBeats
+GenericName=Music Studio
+Comment=Record guitar and vocals, edit, mix, write drums and bass, export
+Exec="@ROOT@/bin/krasibeats"
+Icon=krasibeats-app
+Terminal=false
+Categories=AudioVideo;Audio;Recorder;
+Keywords=DAW;recording;guitar;drums;mixer;
+StartupNotify=true
+StartupWMClass=krasibeats-app
