@@ -1,0 +1,150 @@
+// KEYS… (?, F1, the song menu): every shortcut in one screen. That the list and the keys agree is
+// compared in keys.test.ts; here it is the panel, and the rows that are in no key table.
+import type { Page } from '@playwright/test';
+import { keyOverview } from '../../screen/src/interaction/keys.ts';
+import { beatX, expect, laneY, openApp, test } from './helpers.ts';
+
+const panel = (page: Page) => page.getByRole('dialog', { name: 'Keys' });
+
+test('? and F1 open the keys and close them again, Esc too; in a text field ? is a letter', async ({
+  page,
+  core,
+}) => {
+  await openApp(page, core);
+  await page.keyboard.press('Shift+Slash');
+  await expect(panel(page)).toBeVisible();
+  await page.keyboard.press('Shift+Slash');
+  await expect(panel(page)).toHaveCount(0);
+  await page.keyboard.press('F1');
+  await expect(panel(page)).toBeVisible();
+  // The song goes on under it: Space plays, as everywhere.
+  await page.keyboard.press('Space');
+  await core.waitFor('transport.play');
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toHaveCount(0);
+  await page.locator('.songname').click();
+  await page.getByRole('menuitem', { name: /^Keys…/ }).click();
+  await expect(panel(page)).toBeVisible();
+  await page.keyboard.press('F1');
+  await expect(panel(page)).toHaveCount(0);
+  await page.keyboard.press('Control+k');
+  const field = page.getByRole('textbox', { name: 'Tell the agent' });
+  await field.press('Shift+Slash');
+  await expect(field).toHaveValue('?');
+  await expect(panel(page)).toHaveCount(0);
+});
+
+for (const [width, height] of [
+  [1280, 720],
+  [1570, 824],
+] as const) {
+  test.describe(`at ${width}×${height}`, () => {
+    test.use({ viewport: { width, height } });
+
+    test('every shortcut is there in one screen: nothing to scroll, nothing cut', async ({
+      page,
+      core,
+    }) => {
+      await openApp(page, core);
+      await page.keyboard.press('F1');
+      await expect(panel(page)).toBeVisible();
+      const shown = await panel(page).evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const whole = (r: DOMRect) =>
+          r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom;
+        return {
+          rows: [...el.querySelectorAll('dl > div')].map((row) => ({
+            keys: [...row.querySelectorAll('kbd')].map((k) => k.textContent),
+            words: row.querySelector('dd')?.textContent,
+          })),
+          titles: [...el.querySelectorAll('h2')].map((h) => h.textContent),
+          scrolls: el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth,
+          inWindow: box.top >= 0 && box.bottom <= innerHeight && box.right <= innerWidth,
+          outside: [...el.querySelectorAll('kbd, dd, h2')]
+            .filter((n) => !whole(n.getBoundingClientRect()))
+            .map((n) => n.textContent),
+          // Keys that run into the words beside them: any chip, also one on a wrapped line.
+          into: [...el.querySelectorAll('dl > div')]
+            .filter((row) => {
+              const words = row.querySelector('dd')!.getBoundingClientRect().left;
+              const keys = [...row.querySelectorAll('kbd')];
+              return keys.some((k) => k.getBoundingClientRect().right > words);
+            })
+            .map((row) => row.textContent),
+        };
+      });
+      const all = keyOverview();
+      expect(shown.titles).toEqual(all.map((s) => s.title));
+      expect(shown.rows).toEqual(all.flatMap((s) => s.rows));
+      expect(shown).toMatchObject({ scrolls: false, inWindow: true, outside: [], into: [] });
+    });
+  });
+}
+
+test('the keys of one control, and the mouse with a key held, do what their rows say', async ({
+  page,
+  core,
+}) => {
+  const [rhythm] = core.song.tracks;
+  core.song.markers = [{ id: 'm1', name: 'CHORUS', beat: 80 }];
+  await openApp(page, core);
+  const words = keyOverview().flatMap((s) => s.rows.map((r) => `${r.keys.join(' ')}: ${r.words}`));
+
+  expect(words).toContain('F2: Rename the track or marker');
+  const name = page.locator('.hname', { hasText: 'RHYTHM' });
+  await name.focus();
+  await page.keyboard.press('F2');
+  await expect(page.getByRole('textbox', { name: 'Track name' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  const marker = page.locator('.marker');
+  await marker.focus();
+  await page.keyboard.press('F2');
+  await expect(page.getByRole('textbox', { name: 'Marker name' })).toBeFocused();
+  await page.keyboard.press('Escape');
+
+  expect(words).toContain('ENTER DEL: Go to the marker, remove it');
+  await marker.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.t-pos b')).toHaveText('21.1.1');
+  await page.keyboard.press('Delete');
+  expect((await core.waitFor('marker.remove')).args).toEqual({ markerId: 'm1' });
+
+  expect(words).toContain('ALT+↑ ALT+↓: Move the track up, down');
+  await name.focus();
+  await page.keyboard.press('Alt+ArrowDown');
+  expect((await core.waitFor('track.move')).args).toEqual({ trackId: rhythm!.id, toIndex: 1 });
+
+  expect(words).toContain('↑ ↓: Turn it up, down · SHIFT: finer');
+  const fader = page.locator('.fader[aria-label="RHYTHM volume"]');
+  const start = Number(await fader.getAttribute('aria-valuenow'));
+  await fader.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(fader).toHaveAttribute('aria-valuenow', String(start + 0.5));
+  await page.keyboard.press('Shift+ArrowDown');
+  await expect(fader).toHaveAttribute('aria-valuenow', String(start + 0.4));
+
+  expect(words).toContain('CTRL+WHEEL: Zoom where you point');
+  const clip = page.locator('.clip').first();
+  const box = async () => (await clip.boundingBox())!;
+  const before = await box();
+  await page.mouse.move(await beatX(page, 90), await laneY(page, 0));
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -300);
+  await page.keyboard.up('Control');
+  await expect.poll(async () => (await box()).width).toBeGreaterThan(before.width);
+
+  expect(words).toContain('SHIFT+WHEEL: Along the song');
+  const zoomed = await box();
+  await page.keyboard.down('Shift');
+  await page.mouse.wheel(0, 200);
+  await page.keyboard.up('Shift');
+  await expect.poll(async () => (await box()).x).toBeLessThan(zoomed.x);
+
+  expect(words).toContain('SHIFT+CLICK: Select one more clip');
+  // The whole song in the window again (W).
+  await page.keyboard.press('w');
+  const clips = page.locator('.lane').nth(3).locator('.clip');
+  await clips.nth(0).click({ position: { x: 6, y: 40 } });
+  await clips.nth(1).click({ position: { x: 6, y: 40 }, modifiers: ['Shift'] });
+  await expect(page.locator('.clip.sel')).toHaveCount(2);
+});
