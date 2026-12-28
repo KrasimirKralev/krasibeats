@@ -76,6 +76,44 @@
 .songrow:hover .when, .songrow:has(.item:focus-visible) .when, .songrow:has(.item.hot) .when {
   background: var(--accent); color: var(--on); }
 
+/* DRUMS FROM A LINK…: the link, how far the reading is, and what was written. */
+.recordp { width: 500px; }
+.recordp form { padding: 10px 14px 0; }
+.rp-line { display: flex; gap: 8px; margin-top: 5px; }
+.rp-line input { flex: 1; min-width: 0; padding: 5px 8px; border: 3px solid var(--ink);
+  background: var(--bg); color: var(--text); font: 600 13px var(--font-ui); }
+.rp-line input[aria-disabled='true'] { opacity: .6; }
+.rp-line .mini { flex: none; padding: 6px 11px; font-size: 12px; }
+.rp-why, .rp-err { font: 700 12px/1.4 var(--font-ui); }
+.rp-why { margin-top: 10px; }
+.rp-place { margin-top: 9px; font: 600 12px/1.4 var(--font-ui); }
+.rp-err { display: flex; align-items: center; gap: 10px; margin: 12px 14px 0; padding: 7px 10px;
+  border: 3px solid var(--ink); border-left: 8px solid var(--rec); }
+.rp-err p { flex: 1; min-width: 0; }
+.rp-err .mini { flex: none; background: var(--panel); }
+.rp-work { display: flex; align-items: center; gap: 10px; margin: 12px 14px 0;
+  font: 700 12px var(--font-ui); }
+.rp-work > span:first-child { flex: none; min-width: 156px; }
+.rp-bar { flex: 1; height: 14px; border: 3px solid var(--ink); background: var(--bg); }
+.rp-bar i { display: block; height: 100%; background: var(--ok); }
+.rp-num { flex: none; width: 42px; text-align: right; font-variant-numeric: tabular-nums; }
+.rp-written { margin: 12px 14px 0; padding: 9px 10px 11px; border-left: 8px solid var(--ok);
+  background: var(--bg); }
+.rp-what { font: 600 12px/1.4 var(--font-ui); overflow-wrap: anywhere; }
+.rp-what b { font: 800 13px var(--font-ui); }
+.rp-unsure { margin-top: 4px; font-weight: 800; }
+.rp-meter { display: flex; align-items: center; gap: 10px; margin-top: 6px;
+  font: 800 12px/1.4 var(--font-ui); }
+.rp-meter p { flex: 1; min-width: 0; }
+.rp-meter .mini { flex: none; background: var(--panel); }
+.rp-fix { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.rp-fix .lbl { width: 78px; flex: none; color: var(--text); }
+.rp-fix .mini { background: var(--panel); }
+.rp-hand { margin-top: 10px; font: 600 12px/1.4 var(--font-ui); }
+.rp-hand.changed { font-weight: 800; }
+.songp .rp-fix .mini.on { background: var(--accent); color: var(--on); }
+.rp-note { padding: 12px 14px 13px; font: 600 12px/1.4 var(--font-ui); }
+
 /* A song without a clip: a card in the middle of the lanes. The layer over the lanes takes no
    press, so the song beside the card answers the mouse as ever. */
 .emptysong { position: absolute; left: var(--head-w); right: 0; top: calc(var(--ruler-h) - 3px);

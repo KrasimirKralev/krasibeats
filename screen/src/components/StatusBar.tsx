@@ -5,6 +5,7 @@ import { STYLES, server, setStyle, ui, useStore } from '../api/store.ts';
 import { deviceWords } from '../interaction/audio-panel.ts';
 import { SIGNS } from '../interaction/signs.ts';
 import { GRID_LABELS } from '../interaction/snap.ts';
+import { ReadingPill } from './RecordPanel.tsx';
 
 // CTRL+K stands on the AGENT button; `?` shows every other key.
 const DEFAULT_HINT = 'SPACE PLAY · F9 REC · CTRL+Z UNDO · ? KEYS';
@@ -94,6 +95,7 @@ export function StatusBar() {
           <b>CLEAR</b>
         </button>
       )}
+      <ReadingPill />
       <span className={engine.connected || audioChanging ? '' : 'warn'}>
         {engine.connected && `AUDIO · ${(engine.driver ?? 'engine').toUpperCase()}${rate}`}
         {!engine.connected && (audioChanging ? 'AUDIO · STARTING AGAIN' : 'AUDIO ENGINE OFFLINE')}

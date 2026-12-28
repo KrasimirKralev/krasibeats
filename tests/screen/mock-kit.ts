@@ -14,6 +14,10 @@ export interface MockKit {
   songDir(): string;
   transport(): { playing: boolean; recording: boolean; countIn: boolean; beat: number };
   newId(prefix: string): string;
+  /** Waits while `holdCommand` keeps this one: for a command that refuses some things before that. */
+  held(name: string): Promise<void>;
+  /** The last `reading` event: what a window that connects now is told. */
+  reading(): unknown;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- arguments arrive as parsed JSON

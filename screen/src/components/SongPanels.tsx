@@ -5,6 +5,7 @@ import { ui, useStore } from '../api/store.ts';
 import { AudioPanel } from './AudioPanel.tsx';
 import { ExportPanel } from './ExportPanel.tsx';
 import { KeysPanel } from './KeysPanel.tsx';
+import { RecordPanel } from './RecordPanel.tsx';
 import { VersionsPanel } from './VersionsPanel.tsx';
 
 /** The panel the song menu opened, if any: one at a time. */
@@ -14,6 +15,7 @@ export function SongPanels({ song }: { song: Song }) {
   if (panel === 'versions') return <VersionsPanel />;
   if (panel === 'keys') return <KeysPanel />;
   if (panel === 'audio') return <AudioPanel />;
+  if (panel === 'record') return <RecordPanel song={song} />;
   return null;
 }
 

@@ -18,20 +18,28 @@ import {
   DRUM_LABELS,
   DRUM_STEPS,
   NEW_HIT_VELOCITY,
+  barsOver,
   cellMap,
+  columnByKey,
   columnCount,
+  columnInSight,
+  drawnColumns,
   notesInCell,
   velocityFromDrag,
   type DrumRes,
 } from '../interaction/drum-grid.ts';
 import { passedThreshold } from '../interaction/drag.ts';
-import { findClip } from '../interaction/selection.ts';
+import { beatsPerBar } from '../interaction/format.ts';
+import { isReplacing, placeTakenBy } from '../interaction/record-job.ts';
+import { findClip, type ClipRef } from '../interaction/selection.ts';
 import { GridPlayLine } from './GridPlayLine.tsx';
 import { QuantizeMenu } from './QuantizeMenu.tsx';
 import { useEscape } from './use-held.ts';
 
 const LABEL_W = 116;
 const MIN_CELL_W = 16;
+/** The row with the numbers of the bars. */
+const HEAD_H = 18;
 
 type Press = {
   note: DrumNote | null;
@@ -49,9 +57,12 @@ export function DrumGrid({ song }: { song: Song }) {
   const wait = useStore(ui, (s) => s.clipWait);
   const rev = useStore(server, (s) => s.rev);
   const res = useStore(ui, (s) => s.drumRes);
+  const records = useStore(ui, (s) => s.records);
+  const last = useRef<ClipRef | null>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [height, setHeight] = useState(0);
+  const [drawn, setDrawn] = useState({ from: 0, to: 0 });
   const [velocity, setVelocity] = useState<{ noteId: string; v: number } | null>(null);
   const [focus, setFocus] = useState({ row: 0, col: 0 });
   const press = useRef<Press | null>(null);
@@ -63,7 +74,16 @@ export function DrumGrid({ song }: { song: Song }) {
   };
   const esc = useEscape(cancel);
 
-  const ref = clipId ? findClip(song, clipId) : null;
+  const found = clipId ? findClip(song, clipId) : null;
+  // A record that is counted another way gets a new clip in the place of this one, and Ctrl+Z
+  // brings the old one back: the grid goes on with it, at the same spot. Until the core has said
+  // which one it is, this one stays as it was drawn last.
+  const replacing = !found && isReplacing(records, clipId);
+  const next = found || replacing || !clipId ? null : placeTakenBy(records, song, clipId);
+  const ref = found ?? (replacing ? last.current : next ? findClip(song, next) : null);
+  useLayoutEffect(() => {
+    if (ref) last.current = ref;
+  });
   // Measured from when the grid shows: a clip the core just made may come after the first render.
   const shown = ref !== null;
   useLayoutEffect(() => {
@@ -80,19 +100,36 @@ export function DrumGrid({ song }: { song: Song }) {
   // A clip the core just made can reach the screen in a song event after the reply that opened
   // its grid: wait for the song of the reply's rev. Gone after that (undo, delete): the mixer.
   const waiting = !ref && wait?.clipId === clipId && rev < wait.rev;
+  const gone = clipId !== null && !found && !replacing && !waiting;
   useEffect(() => {
-    if (clipId && !ref && !waiting) setUi({ drumClipId: null });
-  }, [clipId, ref, waiting]);
+    if (gone) setUi({ drumClipId: next });
+  }, [gone, next]);
+
+  const step = DRUM_STEPS[res];
+  const cols = ref ? columnCount(ref.clip.length, step) : 1;
+  const cellW = Math.max(MIN_CELL_W, (width - LABEL_W - 3) / cols);
+  useLayoutEffect(() => {
+    const el = scroll.current;
+    if (!el) return;
+    const look = () => {
+      const next = drawnColumns(el.scrollLeft, width - LABEL_W, cellW, cols);
+      setDrawn((d) => (d.from === next.from && d.to === next.to ? d : next));
+    };
+    look();
+    el.addEventListener('scroll', look, { passive: true });
+    return () => el.removeEventListener('scroll', look);
+  }, [shown, width, cellW, cols]);
   if (!ref || ref.clip.kind !== 'drums') return null;
   const clip: DrumClip = ref.clip;
 
-  const step = DRUM_STEPS[res];
-  const cols = columnCount(clip.length, step);
-  const cellW = Math.max(MIN_CELL_W, (width - LABEL_W - 3) / cols);
-  const rowH = Math.max(16, Math.floor((height - 2) / DRUM_IDS.length));
+  const rowH = Math.max(16, Math.floor((height - 2 - HEAD_H) / DRUM_IDS.length));
   const hits = cellMap(clip.notes, step, cols);
   const perBeat = 1 / step;
-  const perBar = (perBeat * song.timeSig[0] * 4) / song.timeSig[1];
+  const barBeats = beatsPerBar(song.timeSig);
+  const perBar = perBeat * barBeats;
+  // The lines are those of the song, also over a clip that starts within a bar.
+  const lead = Math.round((clip.start % barBeats) / step);
+  const bars = barsOver({ start: clip.start, step, barBeats }, drawn.from, drawn.to);
 
   const toggleCell = (drum: DrumNote['drum'], col: number) => {
     const inCell = notesInCell(clip.notes, drum, col, step, cols);
@@ -147,20 +184,16 @@ export function DrumGrid({ song }: { song: Song }) {
   };
 
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
-    const moves: Record<string, [number, number]> = {
-      ArrowUp: [-1, 0],
-      ArrowDown: [1, 0],
-      ArrowLeft: [0, -1],
-      ArrowRight: [0, 1],
-    };
-    const m = moves[e.key];
-    if (m) {
+    const toRow = { ArrowUp: focus.row - 1, ArrowDown: focus.row + 1 }[e.key];
+    const toCol = columnByKey(e.key, focus.col, perBar, cols);
+    if (toRow !== undefined || toCol !== null) {
       e.preventDefault();
       e.stopPropagation();
-      setFocus((f) => ({
-        row: Math.min(DRUM_IDS.length - 1, Math.max(0, f.row + m[0])),
-        col: Math.min(cols - 1, Math.max(0, f.col + m[1])),
-      }));
+      const row = Math.min(DRUM_IDS.length - 1, Math.max(0, toRow ?? focus.row));
+      const col = Math.min(cols - 1, toCol ?? focus.col);
+      setFocus({ row, col });
+      const el = scroll.current;
+      if (el) el.scrollLeft = columnInSight(col, el.scrollLeft, width - LABEL_W, cellW);
     } else if (e.key === 'Enter') {
       e.preventDefault();
       e.stopPropagation();
@@ -210,9 +243,13 @@ export function DrumGrid({ song }: { song: Song }) {
           className="dgrid"
           role="grid"
           tabIndex={0}
-          aria-label="Drum hits: arrows move, Enter toggles a hit"
+          aria-label="Drum hits: arrows move, Page Up and Page Down by a bar, Enter toggles a hit"
+          aria-colcount={cols + 1}
           style={{
+            // As wide as all of its columns: the names of the drums stay in sight only so far.
+            width: LABEL_W + cols * cellW,
             gridTemplateColumns: `${LABEL_W}px repeat(${cols}, ${cellW}px)`,
+            gridTemplateRows: `${HEAD_H}px`,
             gridAutoRows: `${rowH}px`,
           }}
           onPointerDown={down}
@@ -221,22 +258,55 @@ export function DrumGrid({ song }: { song: Song }) {
           onPointerCancel={cancel}
           onKeyDown={keys}
         >
+          <div className="drow" role="row">
+            <div
+              className="dbars"
+              role="columnheader"
+              aria-colindex={1}
+              style={{ gridColumn: 1, gridRow: 1 }}
+            >
+              BAR
+            </div>
+            {bars.map(({ bar, from, to }) => (
+              <div
+                key={bar}
+                className="dbar"
+                role="columnheader"
+                aria-colindex={from + 2}
+                aria-colspan={to - from}
+                style={{ gridColumn: `${from + 2} / ${to + 2}`, gridRow: 1 }}
+              >
+                {/* In sight as long as some of its bar is. */}
+                <span style={{ left: LABEL_W + 4 }}>{bar}</span>
+              </div>
+            ))}
+          </div>
           {DRUM_IDS.map((drum, row) => (
             <div key={drum} className="drow" role="row">
-              <div className="dlabel" role="rowheader">
+              <div
+                className="dlabel"
+                role="rowheader"
+                aria-colindex={1}
+                style={{ gridColumn: 1, gridRow: row + 2 }}
+              >
                 {DRUM_LABELS[drum]}
               </div>
-              {Array.from({ length: cols }, (_, col) => {
+              {Array.from({ length: Math.max(0, drawn.to - drawn.from) }, (_, i) => {
+                const col = drawn.from + i;
                 const hit = hits.get(`${drum}:${col}`);
                 const v = hit && velocity?.noteId === hit.id ? velocity.v : hit?.velocity;
+                const at = col + lead;
                 const edge =
-                  (col + 1) % perBar === 0 ? ' bar' : (col + 1) % perBeat === 0 ? ' beat' : '';
-                const odd = Math.floor(col / perBeat) % 2 === 1 ? ' odd' : '';
+                  (at + 1) % perBar === 0 ? ' bar' : (at + 1) % perBeat === 0 ? ' beat' : '';
+                const odd = Math.floor(at / perBeat) % 2 === 1 ? ' odd' : '';
                 const focused = focus.row === row && focus.col === col ? ' focus' : '';
                 return (
                   <div
                     key={col}
                     role="gridcell"
+                    aria-colindex={col + 2}
+                    // Its own column: those before the first one drawn are not in the page.
+                    style={{ gridColumn: col + 2, gridRow: row + 2 }}
                     aria-selected={hit !== undefined}
                     className={`dcell${edge}${odd}${focused}`}
                     data-drum={drum}

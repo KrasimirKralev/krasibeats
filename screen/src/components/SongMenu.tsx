@@ -10,6 +10,7 @@ import {
 import type { Song } from '../../../core/src/model/types.ts';
 import { importAudio } from '../actions-arrange.ts';
 import { openAudioPanel } from '../actions-devices.ts';
+import { openRecord } from '../actions-record.ts';
 import { openSongPanel, showExport, startExport } from '../actions-song.ts';
 import { appInfo, readAppInfo } from '../api/app-info.ts';
 import { exportRange } from '../api/contract.ts';
@@ -257,6 +258,9 @@ export function SongMenu({ song }: { song: Song }) {
                 }}
               >
                 Import audio…
+              </Line>
+              <Line color="orange" onPick={() => openRecord()}>
+                Drums from a link…
               </Line>
               <Line color="orange" onPick={() => void importOld()}>
                 Import MAGDA project…

@@ -1,6 +1,7 @@
 // The words of the song menu's panels are readable in both styles (WCAG AA), in every state.
 import { lowIn } from './contrast-audit.ts';
-import { beatX, drag, expect, holdTime, laneY, openApp, test } from './helpers.ts';
+import { beatX, drag, expect, holdTime, laneY, meanwhile, openApp, test } from './helpers.ts';
+import { setRecord } from './mock-record.ts';
 import { keepVersions, setAgent } from './mock-song.ts';
 
 for (const style of ['cream', 'night'] as const) {
@@ -27,6 +28,52 @@ for (const style of ['cream', 'night'] as const) {
     await panel.getByRole('button', { name: 'Export stems' }).click();
     await expect(panel).toContainText('The export did not finish.');
     low.push(...(await lowIn(page, 'the export panel after a refusal')));
+    expect(low).toEqual([]);
+  });
+
+  test(`${style}: DRUMS FROM A LINK is readable in every state (AA)`, async ({ page, core }) => {
+    setRecord(core, { sure: 0.5 });
+    await openApp(page, core, { style });
+    const low: string[] = [];
+    const panel = page.getByRole('dialog', { name: 'Drums from a link' });
+    // From the menu of a track: it says where the drums go.
+    await page.locator('[data-track-name="t5"]').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'DRUMS FROM A LINK…' }).click();
+    await expect(panel).toContainText('DRUMS already has clips');
+    await panel.getByRole('textbox').fill('some drums');
+    await expect(panel).toContainText('This is not a link');
+    low.push(...(await lowIn(page, 'the panel with something that is no link')));
+    core.holdCommand('drums.fromRecord', true);
+    await panel.getByRole('textbox').fill('https://youtu.be/dQw4w9WgXcQ');
+    await page.keyboard.press('Enter');
+    await core.waitFor('drums.fromRecord');
+    await expect(panel.locator('.rp-work')).toHaveText('Getting ready…');
+    low.push(...(await lowIn(page, 'the panel before the record is read')));
+    core.emit('reading', { step: 'hear', part: 0.4 });
+    await expect(panel.getByRole('progressbar')).toBeVisible();
+    low.push(...(await lowIn(page, 'the panel while a record is read')));
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.readpill')).toBeVisible();
+    low.push(...(await lowIn(page, 'the status bar while a record is read')));
+    await page.locator('.readpill').click();
+    core.holdCommand('drums.fromRecord', false);
+    await expect(panel).toContainText('Not sure about the tempo');
+    await expect(panel).toContainText('Put it right first');
+    low.push(...(await lowIn(page, 'the panel with what was written, unsure')));
+    setRecord(core, { timeSig: [7, 8] });
+    await panel.getByRole('button', { name: 'A beat later' }).click();
+    await expect(panel).toContainText('Its drums do not fit bars of 4/4');
+    low.push(...(await lowIn(page, 'the panel with a record in 7/8')));
+    const clip = core.song.tracks.flatMap((t) => t.clips).find((c) => c.name.includes('A Song'))!;
+    await meanwhile(core, 'drums.addNote', {
+      ...{ clipId: clip.id, beat: 1, drum: 'crash', velocity: 90 },
+    });
+    await expect(panel).toContainText('changed by hand');
+    low.push(...(await lowIn(page, 'the panel about a clip that was changed by hand')));
+    core.failNext('drums.fromRecord', 'It needs yt-dlp: pipx install "yt-dlp[default]"');
+    await panel.getByRole('button', { name: 'Write drums' }).click();
+    await expect(panel.getByRole('button', { name: 'Copy the command' })).toBeVisible();
+    low.push(...(await lowIn(page, 'the panel after a refusal')));
     expect(low).toEqual([]);
   });
 

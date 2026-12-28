@@ -1,4 +1,5 @@
 // Pure state transitions for everything the core tells the screen.
+import type { ReadingState } from '../../../core/src/import/record-reader.ts';
 import type { Song } from '../../../core/src/model/types.ts';
 import { agentParagraphs, savedAtMs, takeLanded, undoFlags, undoLabels } from './contract.ts';
 import type {
@@ -78,6 +79,8 @@ export interface ServerState {
    * comes before the transport says the take stopped, and must not leave a gap either way.
    */
   takeView: TakeView | null;
+  /** A record whose drums are being heard, by this window or by the agent. */
+  reading: ReadingState | null;
   agent: AgentState;
   /** From `hello`: the last song did not open as saved; gone once another song opens. */
   notice: string | null;
@@ -104,6 +107,7 @@ export const initialServerState: ServerState = {
   recording: null,
   lastTake: null,
   takeView: null,
+  reading: null,
   agent: { conversationId: null, turns: [] },
   notice: null,
 };
@@ -121,6 +125,7 @@ export type ServerMsg =
   | { type: 'recording'; data: RecordingEvent }
   | { type: 'recorded' }
   | { type: 'takeStale'; takeNumber: number }
+  | { type: 'reading'; data: ReadingState | null }
   | { type: 'agent'; data: AgentEvent }
   | { type: 'agentUser'; turnId: string; text: string; conversationId?: string }
   | { type: 'agentAccepted'; localId: string; turnId: string; conversationId: string }
@@ -191,6 +196,8 @@ export function reduce(state: ServerState, msg: ServerMsg): ServerState {
       const takeView = tv && !rolling && !tv.over ? { ...tv, over: true } : tv;
       return { ...state, transport: msg.data, recording, takeView };
     }
+    case 'reading':
+      return { ...state, reading: msg.data };
     case 'savingStale':
       // No `saved` long after an edit: the core had nothing to write (e.g. it re-opened the song).
       if (state.saved.status !== 'saving' || state.saved.pendingRev !== msg.rev) return state;

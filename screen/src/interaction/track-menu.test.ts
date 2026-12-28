@@ -79,8 +79,10 @@ describe('the music rows of the track menu', () => {
     expect(note).toBeNull();
   });
 
-  it('a drum track gets none of them', () => {
-    expect(musicItems({ kind: 'drums', clips: 4 }, [])).toEqual({ items: [], note: null });
+  it('a drum track gets none of them, but the drums of a record, also while it is empty', () => {
+    const only = { action: 'record', label: 'DRUMS FROM A LINK…', enabled: true };
+    expect(musicItems({ kind: 'drums', clips: 4 }, [])).toEqual({ items: [only], note: null });
+    expect(musicItems({ kind: 'drums', clips: 0 }, [])).toEqual({ items: [only], note: null });
   });
 
   it('CONSOLIDATE is greyed with a reason on a track with one clip', () => {

@@ -8,8 +8,8 @@ Open a terminal and type:
 krasibeats doctor
 ```
 
-It checks the sound server, the engine and the core, your input and output, ffmpeg, the songs folder,
-the agent program and the window. For each problem it says what is wrong and what to do. It also
+It checks the sound server, the engine and the core, your input and output, ffmpeg, yt-dlp, the songs
+folder, the agent program and the window. For each problem it says what is wrong and what to do. It also
 works when the rest of KrasiBeats does not.
 
 A shorter look at a running KrasiBeats is `krasibeats status`:
@@ -33,6 +33,7 @@ Then find your problem:
 - [The window does not open](#the-window-does-not-open)
 - [The agent does not answer](#the-agent-does-not-answer)
 - [An export or an import fails](#an-export-or-an-import-fails)
+- [The drums of a link are not written](#the-drums-of-a-link-are-not-written)
 - [The computer or KrasiBeats stopped during a take](#the-computer-or-krasibeats-stopped-during-a-take)
 - [A song is damaged, or you want an earlier version](#a-song-is-damaged-or-you-want-an-earlier-version)
 - [The settings are gone](#the-settings-are-gone)
@@ -176,6 +177,29 @@ Other messages:
 - **The sound engine is not running.** See [There is no sound](#there-is-no-sound).
 - **MP3 encoding failed** or **Writing the WAV failed**: the words behind it say why. Check the free
   space with `df -h ~`.
+
+## The drums of a link are not written
+
+The panel **DRUMS FROM A LINK** says why. The usual reasons:
+
+- **Reading a link needs yt-dlp**: install it with `pipx install "yt-dlp[default]"`. KrasiBeats finds
+  it in `~/.local/bin` by itself.
+- **YouTube has changed something**, or **YouTube does not hand out its sound right now**: run
+  `pipx upgrade yt-dlp` and try again.
+- **YouTube wants a sign-in from this computer right now**, or **YouTube gives this computer nothing
+  for now**: it does that for a while after many downloads, or behind a VPN. KrasiBeats never signs
+  in. Wait, or turn the VPN off.
+- **the video is private**, **it is blocked in this country**: another upload of the same song often
+  works. A sound file works, too: **FILE…** in the panel.
+- **it is longer than 20 minutes**: ask the agent for a part of it, "write the drums of" and the link,
+  "from 1:20 to 4:00".
+- **There are no drums in it**: it heard hardly any. Very quiet brushes and drums that are only a part
+  of the noise are not heard.
+- **There are too few drums in it to count its bars**: that part of the record is too short, or has
+  hardly a beat in it. Read a longer one.
+
+The hits are there, but in the wrong bars? [Put it right](user-guide.md#drums-from-a-link) with **HALF**,
+**DOUBLE** or **A BEAT LATER**.
 
 ## The computer or KrasiBeats stopped during a take
 

@@ -1,4 +1,5 @@
 // Server-sent events from the core, with our own reconnect so a restarted core is picked up again.
+import type { ReadingState } from '../../../core/src/import/record-reader.ts';
 import { call, getToken, holdToken, setToken } from './client.ts';
 import { noteInputPeaks, noteRecordingStopped } from './clips.ts';
 import { recordedNotice } from './contract.ts';
@@ -193,6 +194,10 @@ export function connect(renewToken?: () => Promise<string>): () => void {
     source.addEventListener('recording', (e) => {
       const data = parse<RecordingEvent>(e);
       if (data) dispatch({ type: 'recording', data });
+    });
+    // Its data may be null, which is "it is over" and not a broken event.
+    source.addEventListener('reading', (e) => {
+      dispatch({ type: 'reading', data: parse<ReadingState>(e) });
     });
     source.addEventListener('recorded', (e) => {
       const data = parse<RecordedEvent>(e);

@@ -41,7 +41,7 @@ const WORDS: Record<Action, readonly [Group, string]> = {
   redo: ['EDIT', 'Redo'],
   cut: ['EDIT', 'Cut'],
   copy: ['EDIT', 'Copy'],
-  paste: ['EDIT', 'Paste at the cursor'],
+  paste: ['EDIT', 'Paste at the cursor · a link: its drums'],
   duplicate: ['EDIT', 'Duplicate'],
   delete: ['EDIT', 'Delete the selection'],
   split: ['EDIT', 'Split at the cursor'],
@@ -60,7 +60,7 @@ const WORDS: Record<Action, readonly [Group, string]> = {
 
 /**
  * What is no key of the table: the keys one control has while it has the focus (Fader.tsx,
- * Knob.tsx, TrackHeader.tsx, Markers.tsx, BassRoll.tsx), and the mouse with a key held
+ * Knob.tsx, TrackHeader.tsx, Markers.tsx, DrumGrid.tsx, BassRoll.tsx), and the mouse with a key held
  * (Timeline.tsx). Written by hand, so `keys.spec.ts` tries every one of them.
  */
 const BESIDE: readonly KeySection[] = [
@@ -71,6 +71,15 @@ const BESIDE: readonly KeySection[] = [
       { keys: ['ALT+↑', 'ALT+↓'], words: 'Move the track up, down' },
       { keys: ['ENTER', 'DEL'], words: 'Go to the marker, remove it' },
       { keys: ['↑', '↓'], words: 'Turn it up, down · SHIFT: finer' },
+    ],
+  },
+  {
+    title: 'IN THE DRUM GRID',
+    rows: [
+      { keys: ['←', '→', '↑', '↓'], words: 'Choose a place' },
+      { keys: ['PAGE UP', 'PAGE DOWN'], words: 'A bar back, a bar on' },
+      { keys: ['HOME', 'END'], words: 'To the start, to the end' },
+      { keys: ['ENTER', 'DEL'], words: 'Add a hit, take it out' },
     ],
   },
   {
