@@ -2,6 +2,27 @@
 
 What people can notice, newest first. Versions follow [semantic versioning](https://semver.org).
 
+## 1.2.0 (2026-12-28)
+
+**The drums of a record, from a link**
+
+- Copy the link of a YouTube video, click your song and press **Ctrl+V**. KrasiBeats listens to the
+  record and writes its kick, snare, hi-hats, toms and cymbals as hits on a drum track, bar by bar in
+  the tempo of your song. **DRUMS FROM A LINK…** in the song menu takes a sound file, too.
+- A song of four minutes takes about ten seconds on a laptop with six cores, download included, and
+  you can go on playing and editing meanwhile.
+- Counted wrong? One press each: **HALF** or **DOUBLE** the tempo, the bar **A BEAT EARLIER** or **A BEAT
+  LATER**, the hits **AS ON THE RECORD** or **ON THE GRID**. When it is not sure, it says so. When it
+  finds that the record is in 7/8 or 5/4 and your song is not, one press sets the song to it.
+- The agent can do it: "write the drums of" and the link (`drums.fromRecord`).
+- A link needs [yt-dlp](https://github.com/yt-dlp/yt-dlp) on your computer; `krasibeats doctor` tells
+  whether it is there. The first reading downloads the drum reader (3.6 MB, for non-commercial use
+  only) and a helper that finds the first beat of the bar (8.5 MB).
+
+**Also**
+
+- The hits of a long drum clip open at once and scroll smoothly: the grid draws what is in sight.
+
 ## 1.1.0 (2026-12-28)
 
 **A bass from your guitar**
