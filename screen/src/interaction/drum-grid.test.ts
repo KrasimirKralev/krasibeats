@@ -8,6 +8,7 @@ import {
   columnByKey,
   columnCount,
   columnInSight,
+  columnsBefore,
   drawnColumns,
   gridPage,
   notesInCell,
@@ -84,6 +85,24 @@ describe('drum grid', () => {
     expect(barsOver({ start: 0, step: 0.5, barBeats: 6 }, 0, 24).map((b) => b.from)).toEqual([
       0, 12,
     ]);
+  });
+
+  it('has its lines where the bars begin, wherever the clip starts', () => {
+    expect(columnsBefore({ start: 66, step: 0.25, barBeats: 4 })).toBe(8);
+    for (const barBeats of [4, 3.5, 3])
+      for (const step of [0.5, 0.25, 0.125])
+        for (let start = 60; start < 68; start += 1 / 64) {
+          const under = { start, step, barBeats };
+          const cols = 40;
+          const before = columnsBefore(under);
+          const lines = Array.from({ length: cols }, (_, col) => col).filter(
+            (col) => (col + before) % (barBeats / step) === 0,
+          );
+          const heads = barsOver(under, 0, cols).map((bar) => bar.from);
+          // The first head also stands over a bar that began before the clip.
+          const begun = lines.includes(0) ? heads : heads.slice(1);
+          expect(lines, `${start} in ${step}, bars of ${barBeats}`).toEqual(begun);
+        }
   });
 
   it('goes by a column, by a bar, or to the ends, and never out of the clip', () => {

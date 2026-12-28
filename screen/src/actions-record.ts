@@ -36,11 +36,13 @@ export const setRecordText = (recordText: string): void =>
   setUi((s) => ({ recordText, records: withoutRefusal(s.records) }));
 
 /**
- * Opens the panel. In the menu of a track the drums are asked for on that one; the panel that is
- * open already leaves it at the track it has.
+ * Opens the panel. In the menu of a track the drums are asked for on that one, and the panel that is
+ * open already comes to the hand again; asked for elsewhere it leaves it at the track it has.
  */
 export function openRecord(trackId: string | null = null): void {
-  if (trackId !== null || ui.get().songPanel !== 'record') setUi({ recordTrack: trackId });
+  if (trackId !== null || ui.get().songPanel !== 'record') {
+    setUi((s) => ({ recordTrack: trackId, recordAsked: s.recordAsked + 1 }));
+  }
   openSongPanel('record');
 }
 
@@ -140,6 +142,7 @@ async function write(
     // The song may be in it already: after one Ctrl+Z, or when only the reading was refused.
     if (meter && server.get().song?.timeSig.join('/') !== meter.join('/')) {
       await call('song.setTimeSig', { num: meter[0], den: meter[1] });
+      if (!here()) return change((r) => ended(r, id, null));
     }
     const { result, rev } = await call<DrumsFromRecordResult>('drums.fromRecord', args);
     const { song } = server.get();

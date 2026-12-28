@@ -288,8 +288,8 @@ grid.
 
 **What it needs.** To fetch the sound: [yt-dlp](https://github.com/yt-dlp/yt-dlp) and ffmpeg. The
 yt-dlp of your system's packages is often too old for YouTube. So install `pipx` from your system's
-packages (`sudo apt install pipx` on Ubuntu), and yt-dlp with it. When links stop working, update it
-with `pipx upgrade yt-dlp`.
+packages (`sudo apt install pipx` on Ubuntu), and yt-dlp with it: KrasiBeats takes that one first.
+When links stop working, update it with `pipx upgrade yt-dlp`.
 
 ```bash
 pipx install "yt-dlp[default]"

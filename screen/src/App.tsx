@@ -80,12 +80,15 @@ function useKeyboard(): void {
     // The key goes by its place on the keyboard, the browser's paste by its letter: where these are
     // two keys no paste comes, and the clips do not wait for one.
     let pasteKey: ReturnType<typeof setTimeout> | null = null;
-    const expectPaste = () => {
+    const pasteWithout = () => {
       if (pasteKey) clearTimeout(pasteKey);
-      pasteKey = setTimeout(() => {
-        pasteKey = null;
-        if (!inRecordPanel()) perform('paste');
-      }, 100);
+      pasteKey = null;
+      if (!inRecordPanel()) perform('paste');
+    };
+    const expectPaste = () => {
+      // The one before still waits: two quick ones are two.
+      if (pasteKey) pasteWithout();
+      pasteKey = setTimeout(pasteWithout, 100);
     };
     const inRecordPanel = () => hand?.isConnected === true && hand.classList.contains('recordp');
     /**

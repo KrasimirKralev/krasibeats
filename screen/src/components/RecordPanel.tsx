@@ -225,6 +225,7 @@ function Refused({ why }: { why: string }) {
 export function RecordPanel({ song }: { song: Song }) {
   const text = useStore(ui, (s) => s.recordText);
   const track = useStore(ui, (s) => s.recordTrack);
+  const asked = useStore(ui, (s) => s.recordAsked);
   const records = useStore(ui, (s) => s.records);
   const reading = useStore(server, (s) => s.reading);
   const rev = useStore(server, (s) => s.rev);
@@ -251,6 +252,15 @@ export function RecordPanel({ song }: { song: Song }) {
   useLayoutEffect(() => {
     if (document.activeElement === field.current) field.current?.select();
   }, []);
+
+  // Asked for again while it is open: the menu that it was asked for in took the focus away.
+  const start = reading ? 'button.stop' : fresh ? 'button.yes' : `#${FIELD}`;
+  const answered = useRef(asked);
+  useEffect(() => {
+    if (answered.current === asked) return;
+    answered.current = asked;
+    form.current?.closest('.recordp')?.querySelector<HTMLElement>(start)?.focus();
+  }, [asked]);
 
   // A link pasted or dropped on the window, or a file that was picked, is ready to go: Enter reads it.
   const before = useRef(text);
@@ -279,12 +289,7 @@ export function RecordPanel({ song }: { song: Song }) {
   };
 
   return (
-    <SongPanel
-      title="DRUMS FROM A LINK"
-      name="Drums from a link"
-      className="recordp"
-      focus={reading ? 'button.stop' : fresh ? 'button.yes' : `#${FIELD}`}
-    >
+    <SongPanel title="DRUMS FROM A LINK" name="Drums from a link" className="recordp" focus={start}>
       {/* One place for all that is read out: a line that comes and goes is often not. */}
       <p className="sr-only" role="status">
         {said}

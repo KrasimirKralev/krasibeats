@@ -165,6 +165,24 @@ test.describe('a record in another time signature than the song', () => {
     expect(core.song.timeSig).toEqual([4, 4]);
   });
 
+  test('another song that is opened before the signature is in gets nothing of the record', async ({
+    page,
+    core,
+  }) => {
+    setRecord(core, { timeSig: [7, 8] });
+    await write(page, core);
+    core.holdReplies(true);
+    await inSeven(page).click();
+    await core.waitFor('song.setTimeSig');
+    const opened = meanwhile(core, 'song.open', { path: '/songs/Second Song' });
+    await expect(page.locator('.songname')).toContainText('SECOND SONG');
+    core.holdReplies(false);
+    await opened;
+    await page.waitForTimeout(300);
+    expect(calls(core)).toHaveLength(1);
+    await expect(toast(page)).toHaveCount(0);
+  });
+
   test('a song at the tempo of the record goes along with the new count, one set by hand stays', async ({
     page,
     core,
@@ -256,6 +274,28 @@ test.describe('hits changed by hand', () => {
       'true',
     );
     await expect(result(page)).toContainText('This clip was changed by hand');
+  });
+
+  test('the place in the open grid stays inside a shorter clip that comes instead', async ({
+    page,
+    core,
+  }) => {
+    setRecord(core, { seconds: 120 });
+    await write(page, core);
+    await page.mouse.dblclick(await beatX(page, 88), await laneY(page, 4, 50));
+    await grid(page).focus();
+    await page.keyboard.press('End');
+    await expect(grid(page).locator('.dcell.focus')).toHaveAttribute('data-col', '1023');
+
+    // Half the tempo: the same two minutes are half as many beats.
+    await correct(page, core, 'Half · 64');
+    await expect(grid(page)).toHaveAttribute('aria-colcount', '513');
+    await expect(grid(page).locator('.dcell.focus')).toHaveAttribute('data-col', '511');
+    await grid(page).focus();
+    await page.keyboard.press('Enter');
+    expect((await core.waitFor('drums.addNote')).args).toMatchObject({ beat: 127.75 });
+    await page.keyboard.press('ArrowLeft');
+    await expect(grid(page).locator('.dcell.focus')).toHaveAttribute('data-col', '510');
   });
 });
 
@@ -385,6 +425,24 @@ test.describe('on the track it was asked for', () => {
     await expect(panel(page)).not.toContainText('The drums go on');
     await correct(page, core, 'A beat later');
     expect(calls(core).at(-1)).not.toHaveProperty('targetTrackId');
+  });
+
+  test('asked for again while the panel is open, it has the focus again', async ({
+    page,
+    core,
+  }) => {
+    await openApp(page, core);
+    await ask(page, 't5');
+    await expect(field(page)).toBeFocused();
+    await ask(page, 't5');
+    await expect(field(page)).toBeFocused();
+    await meanwhile(core, 'track.add', { kind: 'drums' });
+    const second = core.song.tracks.findLast((t) => t.kind === 'drums')!;
+    await field(page).fill(LINK);
+    await ask(page, second.id);
+    await expect(panel(page)).toContainText(`The drums go on ${second.name}`);
+    // The link is there already: Enter writes it.
+    await expect(button(page, 'Write drums')).toBeFocused();
   });
 
   test('a track with clips of its own keeps them, and the panel says where the drums go', async ({
