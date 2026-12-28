@@ -221,6 +221,8 @@ test('the track that was taken moves, also when another one goes meanwhile', asy
   await page.mouse.up();
   // Below DRUMS now, where the line is.
   expect((await core.waitFor('track.move')).args).toEqual({ trackId: 't3', toIndex: 2 });
+  // The next one is taken where it is after that move, not where it was before.
+  await expect(page.locator('.hname').first()).toHaveText('LEAD');
 
   // The one in the hand goes: there is nothing left to move.
   await holdHeader(page, 'LEAD', 3);
