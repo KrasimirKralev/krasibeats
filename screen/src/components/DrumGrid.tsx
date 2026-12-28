@@ -23,6 +23,7 @@ import {
   columnByKey,
   columnCount,
   columnInSight,
+  columnsBefore,
   drawnColumns,
   notesInCell,
   velocityFromDrag,
@@ -128,8 +129,11 @@ export function DrumGrid({ song }: { song: Song }) {
   const barBeats = beatsPerBar(song.timeSig);
   const perBar = perBeat * barBeats;
   // The lines are those of the song, also over a clip that starts within a bar.
-  const lead = Math.round((clip.start % barBeats) / step);
-  const bars = barsOver({ start: clip.start, step, barBeats }, drawn.from, drawn.to);
+  const under = { start: clip.start, step, barBeats };
+  const lead = columnsBefore(under);
+  const bars = barsOver(under, drawn.from, drawn.to);
+  // A shorter clip can have come in the place of the one it was set in.
+  const at = { row: focus.row, col: Math.min(focus.col, cols - 1) };
 
   const toggleCell = (drum: DrumNote['drum'], col: number) => {
     const inCell = notesInCell(clip.notes, drum, col, step, cols);
@@ -184,28 +188,28 @@ export function DrumGrid({ song }: { song: Song }) {
   };
 
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
-    const toRow = { ArrowUp: focus.row - 1, ArrowDown: focus.row + 1 }[e.key];
-    const toCol = columnByKey(e.key, focus.col, perBar, cols);
+    const toRow = { ArrowUp: at.row - 1, ArrowDown: at.row + 1 }[e.key];
+    const toCol = columnByKey(e.key, at.col, perBar, cols);
     if (toRow !== undefined || toCol !== null) {
       e.preventDefault();
       e.stopPropagation();
-      const row = Math.min(DRUM_IDS.length - 1, Math.max(0, toRow ?? focus.row));
-      const col = Math.min(cols - 1, toCol ?? focus.col);
+      const row = Math.min(DRUM_IDS.length - 1, Math.max(0, toRow ?? at.row));
+      const col = toCol ?? at.col;
       setFocus({ row, col });
       const el = scroll.current;
       if (el) el.scrollLeft = columnInSight(col, el.scrollLeft, width - LABEL_W, cellW);
     } else if (e.key === 'Enter') {
       e.preventDefault();
       e.stopPropagation();
-      const drum = DRUM_IDS[focus.row];
-      if (drum) toggleCell(drum, focus.col);
+      const drum = DRUM_IDS[at.row];
+      if (drum) toggleCell(drum, at.col);
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
       // In the grid these are about the focused cell, never the whole clip.
       e.preventDefault();
       e.stopPropagation();
-      const drum = DRUM_IDS[focus.row];
-      if (drum && notesInCell(clip.notes, drum, focus.col, step, cols).length > 0)
-        toggleCell(drum, focus.col);
+      const drum = DRUM_IDS[at.row];
+      if (drum && notesInCell(clip.notes, drum, at.col, step, cols).length > 0)
+        toggleCell(drum, at.col);
     }
   };
 
@@ -295,11 +299,11 @@ export function DrumGrid({ song }: { song: Song }) {
                 const col = drawn.from + i;
                 const hit = hits.get(`${drum}:${col}`);
                 const v = hit && velocity?.noteId === hit.id ? velocity.v : hit?.velocity;
-                const at = col + lead;
+                const inBar = col + lead;
                 const edge =
-                  (at + 1) % perBar === 0 ? ' bar' : (at + 1) % perBeat === 0 ? ' beat' : '';
-                const odd = Math.floor(at / perBeat) % 2 === 1 ? ' odd' : '';
-                const focused = focus.row === row && focus.col === col ? ' focus' : '';
+                  (inBar + 1) % perBar === 0 ? ' bar' : (inBar + 1) % perBeat === 0 ? ' beat' : '';
+                const odd = Math.floor(inBar / perBeat) % 2 === 1 ? ' odd' : '';
+                const focused = at.row === row && at.col === col ? ' focus' : '';
                 return (
                   <div
                     key={col}

@@ -17,7 +17,7 @@ import { DRUM_RATE } from '../audio/dsp/drum-bands.ts';
 import { runFfmpeg } from '../audio/ffmpeg.ts';
 import { readWavInfo } from '../audio/wav.ts';
 import { UserError } from '../errors.ts';
-import { findExecutable } from '../locations.ts';
+import { findYtdlp } from '../locations.ts';
 import { log } from '../log.ts';
 import type { BeatHints } from '../music/beat-hints.ts';
 import { readBars } from '../music/drum-bars.ts';
@@ -296,7 +296,7 @@ export class RecordReader {
 
   async #sound({ source, start, end = Infinity }: RecordRequest, dir: string, signal: AbortSignal) {
     if ('path' in source) return { path: source.path, title: soundName(source.path) };
-    const ytdlp = this.#options.ytdlp ?? (await findExecutable('yt-dlp'));
+    const ytdlp = this.#options.ytdlp ?? (await findYtdlp());
     if (ytdlp === undefined) throw new UserError(NO_YTDLP);
     return await fetchSound(source.video, {
       ytdlp,

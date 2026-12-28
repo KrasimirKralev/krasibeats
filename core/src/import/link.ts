@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { nodeChildEnv } from '../agent/node-child.ts';
 import { UserError } from '../errors.ts';
 import { log } from '../log.ts';
+import { INSTALL_YTDLP } from './video-in.ts';
 
 export interface FetchedSound {
   path: string;
@@ -83,7 +84,7 @@ export const IN_PARTS = 'The agent can read a part of it: say where it starts an
 
 export const NO_YTDLP =
   'Reading a link needs yt-dlp, which is not on this computer. ' +
-  'Install it with: pipx install "yt-dlp[default]"';
+  `Install it with: ${INSTALL_YTDLP}`;
 
 /** Fetches the sound of the video `id` into `dir`. */
 export async function fetchSound(id: string, opts: FetchOptions): Promise<FetchedSound> {

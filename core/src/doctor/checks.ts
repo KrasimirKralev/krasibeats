@@ -9,6 +9,7 @@ import {
   readAudioGraph,
 } from '../audio/devices.ts';
 import type { AudioGraph, FoundDevice, SavedDevice } from '../audio/devices.ts';
+import { INSTALL_YTDLP } from '../import/video-in.ts';
 import { howToInstall, packagesWith } from './packages.ts';
 import type { Family } from './packages.ts';
 
@@ -300,10 +301,9 @@ function ffmpeg({ ffmpeg: found, system }: Facts): Words {
 
 function ytdlp({ ytdlp: found }: Facts): Words {
   if (found) return ok('yt-dlp: there');
-  // Not from the packages of the system: YouTube changes faster than they do.
   return note(
     'yt-dlp: not here, so drums cannot be read from a YouTube link',
-    'Install it: pipx install "yt-dlp[default]"',
+    `Install it: ${INSTALL_YTDLP}`,
   );
 }
 

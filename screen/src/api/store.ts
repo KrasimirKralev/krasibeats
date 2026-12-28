@@ -162,6 +162,8 @@ export interface UiState {
   /** DRUMS FROM A LINK: what stands in its field, the track it was asked for on, and its records. */
   recordText: string;
   recordTrack: string | null;
+  /** Counts how often it was asked for: each time the panel takes the focus. */
+  recordAsked: number;
   records: Records;
   /** The lanes' right-click menu and where it was asked for (window coordinates). */
   ctxMenu: { x: number; y: number } | null;
@@ -250,6 +252,7 @@ export const ui = createStore<UiState>({
   exportJob: null,
   recordText: '',
   recordTrack: null,
+  recordAsked: 0,
   records: NO_RECORDS,
   ctxMenu: null,
   trackMenu: null,

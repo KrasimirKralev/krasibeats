@@ -60,12 +60,14 @@ export async function programVersion(): Promise<string> {
   }
 }
 
+const ownPrograms = (env: NodeJS.ProcessEnv): string => join(home(env), '.local', 'bin');
+
 /** The first executable `name` on PATH, then in ~/.local/bin (user units often lack it on PATH). */
 export async function findExecutable(
   name: string,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<string | undefined> {
-  const dirs = [...(env.PATH ?? '').split(delimiter), join(home(env), '.local', 'bin')];
+  const dirs = [...(env.PATH ?? '').split(delimiter), ownPrograms(env)];
   for (const dir of dirs) {
     if (!dir || !isAbsolute(dir)) continue;
     const path = join(dir, name);
@@ -77,4 +79,15 @@ export async function findExecutable(
     }
   }
   return undefined;
+}
+
+/**
+ * yt-dlp, first of all the one that `pipx` put into ~/.local/bin: the system's own is often too old
+ * for YouTube, and the one that was installed because of that must not lose against it.
+ */
+export function findYtdlp(env: NodeJS.ProcessEnv = process.env): Promise<string | undefined> {
+  return findExecutable('yt-dlp', {
+    ...env,
+    PATH: `${ownPrograms(env)}${delimiter}${env.PATH ?? ''}`,
+  });
 }

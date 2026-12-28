@@ -1,4 +1,8 @@
-// Which YouTube video a text links to. The window reads this file too: nothing of Node in here.
+// Which YouTube video a text links to, and what fetches its sound. The window reads this file too:
+// nothing of Node in here.
+
+/** Not from the packages of the system: YouTube changes faster than they do. */
+export const INSTALL_YTDLP = 'pipx install "yt-dlp[default]"';
 
 /** What can go on an address: no blank, bracket or quote, nor what else a text puts beside it. */
 const MORE = '[^\\s<>()[\\]{}"\'“”„«»‘’`|、。，]*';

@@ -8,7 +8,14 @@ import { dirname, join } from 'node:path';
 import { pwDump } from '../audio/devices.ts';
 import { callCore, connectCore, readFirstEvents } from '../client/core-client.ts';
 import type { AppInfo } from '../core-types.ts';
-import { corePaths, findExecutable, isProgram, programVersion, songsDirFor } from '../locations.ts';
+import {
+  corePaths,
+  findExecutable,
+  findYtdlp,
+  isProgram,
+  programVersion,
+  songsDirFor,
+} from '../locations.ts';
 import { readSettingsFile } from '../store/settings.ts';
 import type { Settings } from '../store/settings.ts';
 import type { Facts, ServiceState } from './checks.ts';
@@ -191,7 +198,7 @@ export async function collectFacts(
       serviceFacts(root, env),
       running ? coreFacts(configDir) : null,
       findExecutable('ffmpeg', env),
-      findExecutable('yt-dlp', env),
+      findYtdlp(env),
       songsFacts(songsDirFor(settings, env)),
       agentFacts(settings, env),
     ]);

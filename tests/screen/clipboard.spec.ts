@@ -112,6 +112,26 @@ test('in the open panel Ctrl+V is for a link, never for clips', async ({ page, c
   await expect(field(page)).toHaveValue(LINK);
 });
 
+test('two quick Ctrl+V are two, also where the key brings no paste of the browser', async ({
+  page,
+  core,
+}) => {
+  await openApp(page, core);
+  await chooseClip(page);
+  await page.keyboard.press('Control+c');
+  await clickSong(page);
+  // On a keyboard with another letter in the place of V the key comes alone.
+  await page.evaluate(() => {
+    for (let i = 0; i < 2; i++) {
+      const key = { code: 'KeyV', key: 'k', ctrlKey: true, bubbles: true, cancelable: true };
+      document.body.dispatchEvent(new KeyboardEvent('keydown', key));
+    }
+  });
+  await core.waitFor('clip.paste', 2);
+  await page.waitForTimeout(300);
+  expect(core.commands.filter((c) => c.name === 'clip.paste')).toHaveLength(2);
+});
+
 test('a held Ctrl+V pastes once', async ({ page, core }) => {
   await openApp(page, core);
   await chooseClip(page);

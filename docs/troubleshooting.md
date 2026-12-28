@@ -183,7 +183,7 @@ Other messages:
 The panel **DRUMS FROM A LINK** says why. The usual reasons:
 
 - **Reading a link needs yt-dlp**: install it with `pipx install "yt-dlp[default]"`. KrasiBeats finds
-  it in `~/.local/bin` by itself.
+  it in `~/.local/bin` by itself, and takes it before the one of your system.
 - **YouTube has changed something**, or **YouTube does not hand out its sound right now**: run
   `pipx upgrade yt-dlp` and try again.
 - **YouTube wants a sign-in from this computer right now**, or **YouTube gives this computer nothing

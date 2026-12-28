@@ -58,6 +58,25 @@ export function drawnColumns(
   return { from: Math.max(0, page - MARGIN), to: Math.min(cols, page + wide + 2 * MARGIN) };
 }
 
+/** A clip and the bars of the song that lie over it. */
+interface Under {
+  start: Beats;
+  step: Beats;
+  barBeats: Beats;
+}
+
+/** The column where `bar` begins: the clip can start within a bar, and off the columns by a few ms. */
+const firstOf = ({ start, step, barBeats }: Under, bar: number): number =>
+  Math.round(((bar - 1) * barBeats - start) / step);
+
+/** The bar that is on at column `col`. */
+const barAt = ({ start, step, barBeats }: Under, col: number): number =>
+  1 + Math.floor((start + col * step) / barBeats + 1e-6);
+
+/** How many columns of the bar it starts in are missing before a clip: its lines count them as well. */
+export const columnsBefore = (under: Under): number =>
+  under.barBeats / under.step - firstOf(under, barAt(under, 0) + 1);
+
 /** A bar of the song as it lies over the columns `[from, to)` of a clip. */
 export interface BarOver {
   /** Its number, as in the ruler of the song. */
@@ -66,19 +85,12 @@ export interface BarOver {
   to: number;
 }
 
-/** The bars of `barBeats` over the columns `[from, to)` of a clip that starts at `start`. */
-export function barsOver(
-  { start, step, barBeats }: { start: Beats; step: Beats; barBeats: Beats },
-  from: number,
-  to: number,
-): BarOver[] {
-  // The clip can start within a bar, and off the columns by a few ms.
-  const first = (bar: number) => Math.round(((bar - 1) * barBeats - start) / step);
+/** The bars over the columns `[from, to)` of a clip. */
+export function barsOver(under: Under, from: number, to: number): BarOver[] {
   const bars: BarOver[] = [];
-  let bar = 1 + Math.floor((start + from * step) / barBeats + 1e-6);
-  for (; first(bar) < to; bar++) {
-    const begin = Math.max(0, first(bar));
-    const end = Math.min(to, first(bar + 1));
+  for (let bar = barAt(under, from); firstOf(under, bar) < to; bar++) {
+    const begin = Math.max(0, firstOf(under, bar));
+    const end = Math.min(to, firstOf(under, bar + 1));
     if (end > from && end > begin) bars.push({ bar, from: begin, to: end });
   }
   return bars;

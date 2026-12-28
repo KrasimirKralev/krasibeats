@@ -60,9 +60,17 @@ describe('the drums of a record: what the panel says', () => {
       expect(sourceOf(no), no).toBeNull();
   });
 
+  it('takes a file whose name holds a link for the file it is', () => {
+    const path = '/home/me/a song youtu.be/dQw4w9WgXcQ.mp3';
+    expect(sourceOf(path)).toEqual({ path });
+  });
+
   it('finds the command in the words about a missing yt-dlp, and none in others', () => {
     expect(commandIn(NO_YTDLP)).toBe('pipx install "yt-dlp[default]"');
     expect(commandIn('Could not read this link: the video is private')).toBeNull();
+    // The words can come from a downloader or a web page: only our own command is offered to copy.
+    for (const other of ['pipx install "something-else"', 'pipx install "yt-dlp[default]" "more"'])
+      expect(commandIn(`Install it with: ${other}`), other).toBeNull();
   });
 
   it('says where the drums go that were asked for in the menu of a track', () => {

@@ -1,7 +1,7 @@
 // DRUMS FROM A LINK: what can be typed in, what the panel says while a record is read, and how a
 // reading that was counted wrong is put right.
 import type { ReadingState } from '../../../core/src/import/record-reader.ts';
-import { linkIn } from '../../../core/src/import/video-in.ts';
+import { INSTALL_YTDLP, linkIn } from '../../../core/src/import/video-in.ts';
 import { TEMPO } from '../../../core/src/model/limits.ts';
 import type { Song } from '../../../core/src/model/types.ts';
 import { UNSURE } from '../../../core/src/music/drums-of-record.ts';
@@ -21,21 +21,24 @@ function pathIn(text: string): string | null {
   }
 }
 
-/** A link to a video, or the full path of a file; null for anything else. */
+/** The full path of a file, whose name may hold a link, or a link to a video; null for the rest. */
 export function sourceOf(text: string): RecordSource | null {
-  const link = linkIn(text);
-  if (link) return { link };
   const path = pathIn(text);
-  return path ? { path } : null;
+  if (path) return { path };
+  const link = linkIn(text);
+  return link ? { link } : null;
 }
 
 export const NOT_A_LINK = 'This is not a link to a YouTube video';
 /** The same about what is typed in, where a file may stand as well. */
 export const NOT_A_SOURCE = `${NOT_A_LINK}, nor the full path of a sound file`;
 
-/** The command in a refusal that says what to install: long, with quotes and brackets in it. */
+/**
+ * The command that a refusal ends with when yt-dlp is missing: long, with quotes and brackets in it.
+ * No other one: what is copied here is run in a terminal.
+ */
 export const commandIn = (why: string): string | null =>
-  /pipx install "[^"]+"/.exec(why)?.[0] ?? null;
+  why.endsWith(`: ${INSTALL_YTDLP}`) ? INSTALL_YTDLP : null;
 
 /** The empty drum track that the drums were asked for on, in its menu. */
 export function emptyTrack(song: Song, trackId: string | null): Song['tracks'][number] | null {

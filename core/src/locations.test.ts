@@ -1,7 +1,7 @@
 import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { corePaths, findExecutable, songsDirFor } from './locations.ts';
+import { corePaths, findExecutable, findYtdlp, songsDirFor } from './locations.ts';
 import { makeTestEnv } from '../test/helpers.ts';
 import type { TestEnv } from '../test/helpers.ts';
 
@@ -47,5 +47,23 @@ describe('locations', () => {
     expect(await findExecutable('only-local', lookupEnv)).toBe(join(local, 'only-local'));
     expect(await findExecutable('not-executable', lookupEnv)).toBeUndefined();
     expect(await findExecutable('missing', lookupEnv)).toBeUndefined();
+  });
+
+  it("takes the yt-dlp of pipx before the system's, which is often too old for YouTube", async () => {
+    env = await makeTestEnv('locations');
+    const local = join(env.home, '.local', 'bin');
+    const system = join(env.root, 'usr-bin');
+    const program = async (dir: string) => {
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, 'yt-dlp'), '#!/bin/sh\n');
+      await chmod(join(dir, 'yt-dlp'), 0o755);
+    };
+    const lookupEnv = { HOME: env.home, PATH: system };
+    expect(await findYtdlp(lookupEnv)).toBeUndefined();
+    await program(system);
+    expect(await findYtdlp(lookupEnv)).toBe(join(system, 'yt-dlp'));
+    await program(local);
+    expect(await findYtdlp(lookupEnv)).toBe(join(local, 'yt-dlp'));
+    expect(await findYtdlp({ HOME: env.home })).toBe(join(local, 'yt-dlp'));
   });
 });
