@@ -10,6 +10,7 @@ import { loadSong } from '../model/song-load.ts';
 import { EPS } from '../model/time.ts';
 import { DRUM_IDS, EFFECT_TYPES, TRACK_COLORS } from '../model/types.ts';
 import type { Clip, Song } from '../model/types.ts';
+import { STRETCH_STYLES } from '../music/range-effect.ts';
 import { readSong, writeSong } from '../store/song-store.ts';
 
 const SEQUENCES = 220;
@@ -183,6 +184,8 @@ function generators(rand: () => number, files: string[]): [number, Gen][] {
     [1, (s) => ['range.split', range(s)]],
     [2, (s) => ['range.delete', range(s)]],
     [1, (s) => ['range.duplicate', range(s)]],
+    [2, (s) => ['range.effect', { ...range(s), style: pick(STRETCH_STYLES) }]],
+    [1, (s) => ['sync.lean', { clipIds: someClipIds(s), ms: Math.round((rand() - 0.5) * 120) }]],
     [
       1,
       () => [

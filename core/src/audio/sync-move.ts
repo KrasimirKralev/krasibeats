@@ -1,6 +1,7 @@
-// sync.fix's move: an audio clip's sound moves by a few ms and nothing else changes. No file is
-// written, nothing is stretched, no other clip is touched (clip.move would overwrite a neighbour
-// and stop silently at the song start, which is where most recorded clips begin).
+// The move of sync.fix and sync.lean: an audio clip's sound moves by a few ms and nothing else
+// changes. No file is written, nothing is stretched, no other clip is touched (clip.move would
+// overwrite a neighbour and stop silently at the song start, which is where most recorded clips
+// begin).
 import { neighbours } from '../model/clip-core.ts';
 import { clipEnd } from '../model/lookup.ts';
 import { EPS, MIN_CLIP_BEATS, secondsPerBeat, secondsToBeats } from '../model/time.ts';
@@ -30,4 +31,22 @@ export function shiftClipSound(track: Track, clip: AudioClip, ms: number, tempo:
   clip.fadeIn = Math.min(clip.fadeIn, total);
   clip.fadeOut = Math.min(clip.fadeOut, total - clip.fadeIn);
   return true;
+}
+
+/**
+ * Moves the sound of several clips by the same `ms`, in the order that leaves each its room: going
+ * later the last one first, going earlier the first one first. In any other order a clip would
+ * stop at the old edge of a neighbour that is about to move too, and touching clips would lose
+ * their ends. Returns the clips that moved; the others had no room and are as they were.
+ */
+export function shiftClipSounds(
+  refs: { track: Track; clip: AudioClip }[],
+  ms: number,
+  tempo: number,
+): AudioClip[] {
+  const later = Math.sign(ms);
+  return refs
+    .toSorted((a, b) => later * (b.clip.start - a.clip.start))
+    .filter(({ track, clip }) => shiftClipSound(track, clip, ms, tempo))
+    .map(({ clip }) => clip);
 }

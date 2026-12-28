@@ -29,6 +29,7 @@ import { slugify } from '../model/recording.ts';
 import { fileStamp } from '../model/time.ts';
 import { trimWithNote } from '../model/trim.ts';
 import type { AudioClip, Song } from '../model/types.ts';
+import { effectForStretch, STRETCH_STYLES } from '../music/range-effect.ts';
 import { defineCommand } from './registry.ts';
 import type { CommandDef } from './registry.ts';
 import { beat, clipId, clipIds, name, trackId, trackIds } from './specs.ts';
@@ -36,11 +37,12 @@ import { any, arr, int, num, obj, oneOf, opt } from './validate.ts';
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
-const range = obj({
+const rangeArgs = {
   trackIds,
   start: beat('Selection start (beats from the song start)'),
   end: beat('Selection end (beats from the song start)'),
-});
+};
+const range = obj(rangeArgs);
 
 /**
  * Every recording the join would mix must be readable: the renderer plays a missing one as
@@ -305,5 +307,22 @@ export const CLIP_COMMANDS: CommandDef[] = [
     undo: 'none',
     unqueued: true,
     run: ({ song }, a) => ({ clips: rangeCopy(structuredClone(song), a.trackIds, a.start, a.end) }),
+  }),
+  defineCommand({
+    name: 'range.effect',
+    description:
+      '"An effect for the intro", "for the break", "on the last bar": an effect for one stretch ' +
+      'of the song. style: radio (thin, like a small radio), echo (in time with the song), ' +
+      'space (in from a big room), swell (up from nothing). Name all the parts in one call. It ' +
+      'does all of it: the stretch moves to a new track right below with the same sound, and ' +
+      'the effect goes there. If more is asked, do this last. Not for drum tracks. Hand on ' +
+      'what text says, no more.',
+    args: obj({ ...rangeArgs, style: oneOf(STRETCH_STYLES, { description: 'How it sounds' }) }),
+    undo: 'yes',
+    label: 'Effect for a stretch',
+    run: ({ song, core }, a) => {
+      core.refuseWhileRecording();
+      return effectForStretch(song, a);
+    },
   }),
 ];

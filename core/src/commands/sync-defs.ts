@@ -1,6 +1,8 @@
 // Sync (contract: docs/api.md): measure how far the recordings sit from the song's grid or from
-// another track, and move the ones that are off. The measuring lives in audio/sync.ts.
-import { checkSync, measureSync } from '../audio/sync.ts';
+// another track, move the ones that are off, and lean whole parts back or ahead on purpose. The
+// measuring lives in audio/sync.ts.
+import { checkSync, measureSync, pickTargets } from '../audio/sync.ts';
+import { leanClips } from '../audio/sync-lean.ts';
 import { shiftClipSound } from '../audio/sync-move.ts';
 import { UserError } from '../errors.ts';
 import { findClips, findTrack } from '../model/lookup.ts';
@@ -8,7 +10,7 @@ import type { AudioClip } from '../model/types.ts';
 import { defineCommand } from './registry.ts';
 import type { CommandDef } from './registry.ts';
 import { clipIds, trackIds } from './specs.ts';
-import { obj, opt, str } from './validate.ts';
+import { num, obj, opt, str } from './validate.ts';
 
 const reference = str({
   description:
@@ -113,6 +115,57 @@ export const SYNC_COMMANDS: CommandDef[] = [
         }
       }
       return { moved, skipped };
+    },
+  }),
+  defineCommand({
+    name: 'sync.lean',
+    description:
+      '"Laid back", "in the pocket": move recordings a little later (ms above 0). "Pushing", ' +
+      '"more urgent": earlier (below 0). From the beat 20 is laid back, 30 a lot; many play a ' +
+      'little early: add what sync_check says. Name all the parts in one call, their intro ' +
+      'tracks too: they move together and stay tight. They move by ms from where they are; ' +
+      'with reference, another audio track (recorded drums, a guitar), they end up ms behind ' +
+      'that one. Say what text says, no more.',
+    args: obj({
+      trackIds: opt(trackIds),
+      clipIds: opt(clipIds),
+      ms: num({ min: -60, max: 60, description: 'Above 0 later, below 0 earlier' }),
+      reference: opt(str({ description: 'An audio track id: that recording stays where it is' })),
+    }),
+    undo: 'yes',
+    label: (a) => (a.ms < 0 ? 'Push ahead' : 'Lean back'),
+    run: async ({ song, songDir, core }, a) => {
+      // As for sync.fix: a take is landing on this disk, and its clips are not final.
+      if (core.recorder.isRecording) throw new UserError('Stop recording first, then move them');
+      if (!a.trackIds && !a.clipIds) {
+        throw new UserError('Name what to move: trackIds or clipIds');
+      }
+      // 'grid' is what the other two call no track at all.
+      const byTrack = a.reference !== undefined && a.reference !== 'grid';
+      const reference = byTrack ? findTrack(song, a.reference!) : null;
+      if (reference?.kind === 'drums') {
+        throw new UserError(`${reference.name} is a drum track: ${DRUM_FIX_WHY}`);
+      }
+      if (!reference && a.ms === 0) {
+        throw new UserError(
+          'Say how far: ms above 0 is later (laid back), below 0 is earlier (pushing)',
+        );
+      }
+      const named = pickTargets(song, a);
+      if (named.length === 0) {
+        const names = (a.trackIds ?? []).map((id) => findTrack(song, id).name);
+        throw new UserError(`There is no recording to move on ${names.join(', ')}`);
+      }
+      const targets = named.filter((t) => t.track !== reference);
+      if (reference && targets.length === 0) {
+        throw new UserError(
+          `${reference.name} cannot lean on itself: give another recording as the reference, ` +
+            'or none',
+        );
+      }
+      const { moved, text } = await leanClips({ song, songDir, targets, ms: a.ms, reference });
+      const stays = targets.length < named.length ? ` ${reference!.name} itself stays.` : '';
+      return { moved, text: text + stays };
     },
   }),
 ];

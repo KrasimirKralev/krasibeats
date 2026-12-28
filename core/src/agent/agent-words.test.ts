@@ -181,6 +181,9 @@ describe('tool words', () => {
       'bass_notes',
       'bass_write',
       'drums_notes',
+      'sync_lean',
+      'mix_balance',
+      'range_effect',
     ]) {
       expect(tool(name).description.length, name).toBeLessThan(480);
     }
@@ -194,6 +197,9 @@ describe('tool words', () => {
         'drums.notes',
         'analysis.listen',
         'sync.check',
+        'sync.lean',
+        'mix.balance',
+        'range.effect',
       ].map((name) => describeTool(name.replace('.', '_'), {}).summary),
     ).toEqual([
       'Write drums',
@@ -203,6 +209,59 @@ describe('tool words', () => {
       'Read drum hits',
       'Listen to the recording',
       'Check sync',
+      'Lean back',
+      'Balance tracks',
+      'Effect for a stretch',
     ]);
+  });
+
+  it('balancing: one call that measures by itself, for tracks that do the same job', () => {
+    const { description } = tool('mix_balance');
+    for (const words of [
+      'Balance the guitars',
+      'the same job',
+      'One call does all of it',
+      'Not for drum tracks',
+      'Hand on what text says, no more',
+    ]) {
+      expect(description).toContain(words);
+    }
+  });
+
+  it('an effect for the intro: one call, what each style is, and no splitting by hand', () => {
+    const { description } = tool('range_effect');
+    for (const words of [
+      'An effect for the intro',
+      'for the break',
+      'radio (thin, like a small radio)',
+      'echo (in time with the song)',
+      'space (in from a big room)',
+      'swell (up from nothing)',
+      'all the parts in one call',
+      'It does all of it',
+      // The new track copies the fader and the timing of now: a later change would miss it.
+      'If more is asked, do this last',
+      'Not for drum tracks',
+      'Hand on what text says, no more',
+    ]) {
+      expect(description).toContain(words);
+    }
+  });
+
+  it('laid back and pushing: one call for all the parts, how much, and against what', () => {
+    const { description, inputSchema } = tool('sync_lean');
+    for (const words of [
+      'Laid back',
+      'in the pocket',
+      'Pushing',
+      'From the beat 20 is laid back, 30 a lot',
+      'many play a little early: add what sync_check says',
+      'all the parts in one call, their intro tracks too',
+      'Say what text says, no more',
+    ]) {
+      expect(description).toContain(words);
+    }
+    expect(Object.keys(inputSchema.properties as object)).toContain('reference');
+    expect(describeTool('sync_lean', { ms: -20 }).summary).toBe('Push ahead');
   });
 });

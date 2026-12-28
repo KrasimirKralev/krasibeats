@@ -18,11 +18,18 @@ const NEAR_LU = 0.2;
 /** Holding the peaks further down than this crushes a sound: it stays softer instead. */
 const MOST_HELD_DB = 12;
 
-export async function measureLoudness(ffmpeg: string, file: string): Promise<Loudness> {
+/** `stretch`: only these seconds of the file. */
+export async function measureLoudness(
+  ffmpeg: string,
+  file: string,
+  stretch?: { start: number; seconds: number },
+): Promise<Loudness> {
+  const only = stretch ? ['-ss', stretch.start.toFixed(6), '-t', stretch.seconds.toFixed(6)] : [];
   const report = await runFfmpeg(ffmpeg, [
-    ...['-nostats', '-i', file, '-map', '0:a:0'],
-    // framelog=verbose: only the summary is printed, not a line for every 100 ms.
-    ...['-af', 'ebur128=peak=true:framelog=verbose', '-f', 'null', '-'],
+    ...['-nostats', ...only, '-i', file, '-map', '0:a:0'],
+    // dualmono: a mono recording plays on both sides, so it is as loud as a stereo file of the same
+    // sound. framelog=verbose: only the summary is printed, not a line for every 100 ms.
+    ...['-af', 'ebur128=peak=true:dualmono=true:framelog=verbose', '-f', 'null', '-'],
   ]);
   const summary = report.slice(report.lastIndexOf('Summary:'));
   const lufs = /\bI:\s+(-?[\d.]+) LUFS/.exec(summary)?.[1];

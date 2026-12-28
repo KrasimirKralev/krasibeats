@@ -13,7 +13,7 @@ the song through the commands on this page. To connect an AI agent of your own, 
 | [Drums](#drums) | `drums.*` |
 | [Bass](#bass) | `bass.*` |
 | [Timing (sync)](#timing-sync) | `sync.*` |
-| [Effects and mix](#effects-and-mix) | `effect.*`, `bus.setVolume`, `mix.preview` |
+| [Effects and mix](#effects-and-mix) | `effect.*`, `bus.setVolume`, `mix.*` |
 | [Markers](#markers) | `marker.*` |
 | [Loop, click, count-in](#loop-click-count-in) | `loop.set`, `click.set`, `countIn.set` |
 | [Playing and recording](#playing-and-recording) | `transport.*` |
@@ -246,6 +246,7 @@ changed), and "Stop recording first" during a take.
 | `range.delete` | `{ trackIds, start, end }` | `{}` | yes |
 | `range.duplicate` | `{ trackIds, start, end }` | `{ created }` | yes |
 | `range.copy` | `{ trackIds, start, end }` | `{ clips: { trackId, clips: Clip[] }[] }` | – |
+| `range.effect` | `{ trackIds, start, end, style }` | `{ tracks: { trackId, from }[], text }` | yes, "Effect for a stretch" |
 
 `start` and `end` are beats; 400 "The selection is empty" when they are less than 1/960 apart.
 
@@ -253,7 +254,6 @@ changed), and "Stop recording first" during a take.
 
 `range.duplicate`: the copy lands at `end`.
 
-<<<<<<< HEAD
 `range.effect`: an effect for one stretch (an intro, a break, the last bar). On each track the
 stretch moves to a new track right below with the same effects, volume, pan, send, color, mute and
 solo, and what the style adds goes to the end of that track's chain. `from` is the track it came
@@ -272,8 +272,6 @@ from.
   of which tracks, how they sound now and where they are.
 - 400 during a take, for a drum track, and when no track has a clip there.
 
-=======
->>>>>>> 4e6d914^
 ## Drums
 
 | command | arguments | result | undo |
@@ -411,6 +409,7 @@ clip, and of two on one beat one is dropped.
 |---|---|---|---|
 | `sync.check` | `{ trackIds?, clipIds?, reference? }` | `{ reference, clips: SyncReading[], text }` | – |
 | `sync.fix` | `{ clipIds, reference? }` | `{ moved: { clipId, ms }[], skipped: { clipId, why }[] }` | yes, "Sync clip" / "Sync clips" |
+| `sync.lean` | `{ trackIds?, clipIds?, ms, reference? }` `ms` -60..60 | `{ moved: { clipId, ms }[], text }` | yes, "Lean back" / "Push ahead" |
 
 `sync.check`: how early or late each clip plays.
 - `reference` is `'grid'` (default, the song's beats) or a track id: its audio, or its notes when it
@@ -436,6 +435,22 @@ clip, and of two on one beat one is dropped.
 - No undo step when nothing moved.
 - 400 while a take records, for a drum clip, an unknown clip or an unknown track.
 
+`sync.lean`: parts a little behind the beat ("laid back", `ms` above 0) or ahead of it ("pushing",
+below 0).
+- Everything named moves by the same amount, so parts that sit together stay together. `trackIds`
+  stands for every recording on those tracks.
+- Without `reference`, or with `'grid'`, they move by exactly `ms` from where they are. `text` says
+  so and nothing more, because a reading against the beats is rough.
+- With `reference`, an audio track, they are read against it as `sync.check` does and then moved so
+  that all together they sit `ms` behind it. `text`: "They sat 13 ms ahead of REAL DRUMS. Moved 33
+  ms later: now 20 ms behind it." When none of them can be read they move by `ms`, and `text` says
+  so. The reference itself never moves. When under 2 ms are missing nothing moves.
+- They move as in `sync.fix`: an edge stays at the song start and at a neighbour that was not named.
+  Touching clips that move together lose nothing.
+- No undo step when nothing moved.
+- 400 while a take records, for a drum clip or a drum track (also as the reference), when nothing is
+  named, for tracks without a recording, and for `ms` 0 without a reference.
+
 ## Effects and mix
 
 | command | arguments | result | undo |
@@ -446,6 +461,7 @@ clip, and of two on one beat one is dropped.
 | `effect.toggle` | `{ target, effectId, on }` | `{}` | yes |
 | `effect.move` | `{ target, effectId, toIndex }` | `{}` | yes |
 | `bus.setVolume` | `{ bus: 'reverb'\|'master', db }` -60..6 | `{}` | yes |
+| `mix.balance` | `{ trackIds, tone? }` 2 to 8 tracks | `{ tracks: { trackId, lufs, volume, eq? }[], text }` | yes, "Balance tracks" |
 | `mix.preview` ‡ | `{ target, volume?, pan?, send?, clear? }` | `{}` | – |
 
 `target` is a track id, `'reverb'` or `'master'`. `type` is `gate`, `eq`, `compressor`, `delay`,
@@ -453,6 +469,26 @@ clip, and of two on one beat one is dropped.
 
 `effect.set`: `params` may hold only some of the parameters. An unknown name is refused, a value
 outside its range is held to it.
+
+`mix.balance`: tracks that do the same job (two rhythm guitars) become equally loud and, unless
+`tone` is false, more alike in tone.
+- They are measured from their recordings, over the stretches where all of them have a clip, the
+  first 90 s of those. The gains of the clips and the faders count; the pan and the effects do not,
+  and `text` names every track that has an effect switched on.
+- Faders: all end equally loud (EBU R128) and the group as loud as it was. None goes over +6 dB, the
+  others come down instead. When they are less than 0.5 dB apart no fader moves.
+- Tone: how much of the sound lies under 150 Hz, up to 500, up to 2500 and above. Where two tracks
+  are 1.5 dB or more apart, every track goes half the way to the others, at most 2 dB, in steps of
+  0.5. That is an `eq` at the end of its chain with `lowFreq` 150, `mid1Freq` 300, `mid1Q` 0.8,
+  `mid2Freq` 1100, `mid2Q` 0.7 and `highFreq` 3000. A later balance knows its EQ by these numbers
+  and sets its gains anew, so calling it twice adds nothing. When the tracks are alike by then they
+  go to 0 and the EQ stays.
+- `lufs` and `volume` are how loud the track is now and its fader; `eq` holds the four gains of its
+  balance EQ. `text` is plain words without a number: what was different and what was done.
+- No undo step when there is nothing to change.
+- 400 during a take, without ffmpeg, for a drum track, a track without a recording or with its fader
+  all the way down, for a recording that cannot be read, when the tracks play together for less than
+  a bar, and when one of them is silent there (below -60 LUFS there is only hiss).
 
 `mix.preview`: the engine plays the value while a control is held; the song, its `rev` and its
 history do not change. `volume` and `send` are -60 to 6 dB, `pan` -1 to 1; `pan` and `send` only on
