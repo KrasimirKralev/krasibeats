@@ -1,5 +1,6 @@
 // Writes one text file with the licences of everything a release contains besides this project:
-// the npm packages it runs or bundles, the font, the drum kit, and the engine's C++ libraries.
+// the npm packages it runs or bundles, the font, the drum kit, the bass, and the engine's C++
+// libraries.
 // usage: node scripts/third-party-notices.mjs --engine <engine dir> --out <file>
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -51,6 +52,7 @@ add(
   'Drum kit samples (GNU GPL, version 2 or later)',
   readFileSync(join(ROOT, 'engine/assets/kit/COPYRIGHT'), 'utf8'),
 );
+add('Bass samples (CC0 1.0)', readFileSync(join(ROOT, 'share/bass/COPYRIGHT'), 'utf8'));
 const engineNotices = values.engine ? join(values.engine, 'ENGINE-NOTICES.txt') : '';
 if (engineNotices && existsSync(engineNotices))
   parts.push(readFileSync(engineNotices, 'utf8').trim());
