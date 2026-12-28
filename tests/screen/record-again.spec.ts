@@ -143,6 +143,8 @@ test.describe('a record in another time signature than the song', () => {
     await expect(inSeven(page)).toHaveCount(0);
     expect(meters(core)).toEqual([{ num: 7, den: 8 }]);
     expect(core.song.timeSig).toEqual([7, 8]);
+    // The button has other words as soon as the song is in 7/8: the record is asked for after that.
+    await expect.poll(() => calls(core).length).toBe(4);
     // Counted afresh, and as before what was not about the bars.
     expect(calls(core).at(-1)).toEqual({ link: LINK, feel: 'grid', tempo: 'song', instead });
     await expect(button(page, 'A beat later')).toBeEnabled();
