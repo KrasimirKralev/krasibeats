@@ -66,7 +66,7 @@ describe('what a right-click selects before the menu opens', () => {
 });
 
 describe('the items of the right-click menu', () => {
-  const nothing = { selection: null, selectedClips: [], clipboard: null, drumClipId: null };
+  const nothing = { selection: null, selectedClips: [], clipboard: null, openClipId: null };
 
   it('are always the same six in the same order, with their keys', () => {
     expect(menuItems(nothing).map((i) => `${i.label} ${i.keys}`)).toEqual([
@@ -98,8 +98,8 @@ describe('the items of the right-click menu', () => {
     expect(on).toEqual(['copy', 'cut', 'duplicate', 'split', 'delete']);
   });
 
-  it('the clip open in the drum grid cannot be cut or deleted; with others chosen those can', () => {
-    const open = { ...nothing, drumClipId: 'c1' };
+  it('the clip open under the song cannot be cut or deleted; with others chosen those can', () => {
+    const open = { ...nothing, openClipId: 'c1' };
     const off = (ids: string[]) =>
       menuItems({ ...open, selectedClips: ids })
         .filter((i) => i.stays)

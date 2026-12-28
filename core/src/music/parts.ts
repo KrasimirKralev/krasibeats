@@ -1,16 +1,20 @@
 // The parts commands' work on a draft song (contract: docs/api.md): hear a track, write the
 // part, put it on its track in one undo step. The bass is rendered audio with its notes beside it.
+import { isDeepStrictEqual } from 'node:util';
 import type { ListenData } from '../audio/listen-types.ts';
-import type { BassNote, BassSound } from '../audio/parts-types.ts';
+import type { BassNote, BassNotesFile, BassSound } from '../audio/parts-types.ts';
+import { readWavInfo } from '../audio/wav.ts';
 import type { Core } from '../core.ts';
 import { isUserError, UserError } from '../errors.ts';
 import { log } from '../log.ts';
 import { cutRange, placeClip } from '../model/clip-core.ts';
 import { newId } from '../model/ids.ts';
 import { clipEnd, findAudioClip, findTrack } from '../model/lookup.ts';
+import { takePath } from '../model/paths.ts';
 import { addTrack, freeName } from '../model/track-ops.ts';
-import { beatsPerBar, beatToBar, EPS, secondsPerBeat } from '../model/time.ts';
+import { beatsPerBar, beatToBar, EPS } from '../model/time.ts';
 import type { AudioClip, Beats, DrumClip, Song, Track } from '../model/types.ts';
+import { clean, fitted, notesInClip } from './bass-clip.ts';
 import {
   isWrittenBassClip,
   MAX_TUNING_CENTS,
@@ -18,8 +22,8 @@ import {
   readBassNotesFile,
   writeBassFiles,
 } from './bass-files.ts';
-import { bassFromListen } from './bass-writer.ts';
-import type { BassStyle } from './bass-writer.ts';
+import { bassLine, readsNotes } from './bass-line.ts';
+import type { BassStyle } from './bass-line.ts';
 import { drumsFromListen } from './drum-writer.ts';
 import type { DrumStyle } from './drum-writer.ts';
 import { hear } from './hearing.ts';
@@ -30,6 +34,9 @@ export interface PartsContext {
   songDir: string;
   core: Core;
 }
+
+/** Fingers and a pick on the same string: picked by ear over either alone. */
+const DEFAULT_BASS_SOUND: BassSound = 'both';
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 export const noteName = (midi: number) => `${NOTE_NAMES[midi % 12]}${Math.floor(midi / 12) - 1}`;
@@ -53,11 +60,18 @@ function sourceTrack(song: Song, trackId: string): Track {
 
 /**
  * A part command holds the core's queue while it hears, so stop and record wait behind it: the
- * hearing gets 20 s at most, its wait in line included.
+ * hearing gets 20 s at most, its wait in line included. Reading every note is twice the work, and
+ * a guitar of ten minutes must not be refused for it.
  */
 const QUEUED_HEARING_MS = 20_000;
 
-async function listenTo(ctx: PartsContext, source: Track, start?: Beats, end?: Beats) {
+interface Stretch {
+  start?: Beats;
+  end?: Beats;
+}
+
+async function listenTo(ctx: PartsContext, source: Track, args: Stretch, riff = false) {
+  const { start, end } = args;
   if (start !== undefined && end !== undefined && end <= start + EPS) {
     throw new UserError('end must be after start');
   }
@@ -69,7 +83,8 @@ async function listenTo(ctx: PartsContext, source: Track, start?: Beats, end?: B
       trackId: source.id,
       ...(start !== undefined ? { start } : {}),
       ...(end !== undefined ? { end } : {}),
-      timeoutMs: QUEUED_HEARING_MS,
+      ...(riff ? { riff } : {}),
+      timeoutMs: riff ? 2 * QUEUED_HEARING_MS : QUEUED_HEARING_MS,
     }));
   } catch (error) {
     if (isUserError(error)) throw error;
@@ -200,7 +215,7 @@ export async function drumsFromTrack(ctx: PartsContext, args: DrumsFromTrackArgs
   checkNewTrack(args);
   const { song } = ctx;
   const source = sourceTrack(song, args.sourceTrackId);
-  const data = await listenTo(ctx, source, args.start, args.end);
+  const data = await listenTo(ctx, source, args);
   const style = args.style ?? 'follow';
   const part = drumsFromListen(data, {
     style,
@@ -252,6 +267,10 @@ export interface BassFromTrackArgs {
   targetTrackId?: string;
   style?: BassStyle;
   sound?: BassSound;
+  /** Semitones from the recording to the bass (default -12, a high phrase lower still). */
+  transpose?: number;
+  /** player (default): the bass plays where the guitar plays. grid: on the song's beats. */
+  feel?: Feel;
   replace?: boolean;
   newTrack?: boolean;
 }
@@ -300,6 +319,32 @@ function makeAudioClip(start: Beats, length: Beats, file: string): AudioClip {
   };
 }
 
+/** The hearing gives its span to a thousandth of a beat, and a clip may end between two. */
+const SAME_PLACE = 1e-3;
+
+/** The written bass clip that lies over exactly this span: a new line becomes another take of it. */
+async function writtenOver(songDir: string, track: Track, span: Span) {
+  for (const c of track.clips) {
+    if (c.kind !== 'audio' || Math.abs(c.start - span.start) > SAME_PLACE) continue;
+    if (Math.abs(clipEnd(c) - span.end) > SAME_PLACE) continue;
+    if (await isWrittenBassClip(songDir, c)) return c;
+  }
+  return undefined;
+}
+
+/** Whether the take that plays was made this way and has just these notes. */
+async function playsAlready(songDir: string, clip: AudioClip, made: Partial<BassNotesFile>) {
+  const { file, offset } = clip.takes[clip.activeTake]!;
+  if (offset !== 0) return false;
+  // Its sound is gone, the notes are not: made again, it plays again.
+  if (!(await readWavInfo(takePath(songDir, file)).catch(() => null))) return false;
+  // A damaged notes file is no reason to refuse a new take.
+  const old: Partial<BassNotesFile> = await readBassNotesFile(songDir, clip).catch(() => ({}));
+  return Object.entries(made).every(([key, value]) =>
+    isDeepStrictEqual(old[key as keyof BassNotesFile], value),
+  );
+}
+
 function addTake(clip: AudioClip, file: string): void {
   clip.takes.push({ id: newId('take'), file, offset: 0 });
   clip.activeTake = clip.takes.length - 1;
@@ -310,10 +355,12 @@ export async function bassFromTrack(ctx: PartsContext, args: BassFromTrackArgs) 
   checkNewTrack(args);
   const { song, songDir, core } = ctx;
   const source = sourceTrack(song, args.sourceTrackId);
-  const data = await listenTo(ctx, source, args.start, args.end);
-  const style = args.style ?? 'follow';
-  const sound = args.sound ?? 'pluck';
-  const line = bassFromListen(data, { style });
+  const style = args.style ?? 'bassist';
+  const sound = args.sound ?? DEFAULT_BASS_SOUND;
+  const { transpose } = args;
+  const feel = args.feel ?? 'player';
+  const data = await listenTo(ctx, source, args, readsNotes(style));
+  const line = bassLine(data, { style, transpose, feel });
   const span = { start: data.start, end: data.end };
   const where = barsWord(span.start, span.end, song.timeSig);
   if (line.notes.length === 0) {
@@ -323,27 +370,30 @@ export async function bassFromTrack(ctx: PartsContext, args: BassFromTrackArgs) 
   if (target.id === source.id) {
     throw new UserError('The bass cannot go on the track it listens to');
   }
-  // The same span of a written bass clip: the new line becomes another take of it.
-  let again: AudioClip | undefined;
-  for (const c of target.clips) {
-    if (c.kind !== 'audio' || Math.abs(c.start - span.start) > EPS) continue;
-    if (Math.abs(clipEnd(c) - span.end) > EPS) continue;
-    if (await isWrittenBassClip(songDir, c)) again = c;
-  }
+  const again = await writtenOver(songDir, target, span);
   if (!again) clearSpan(song, target, span, args.replace);
-  const notes = line.notes.map((n) => ({ ...n, beat: clean(n.beat - span.start) }));
-  // In tune with the guitar, not with A = 440: real recordings sit 3 to 33 cents off it.
-  const tuningCents = tuningOf(data.tuningCents);
-  const { file, rmsDb } = await writeBassFiles({
-    songDir,
-    now: new Date(core.now()),
-    notes,
+  const made = {
+    notes: line.notes.map((n) => ({ ...n, beat: clean(n.beat - span.start) })),
     tempo: song.tempo,
-    sampleRate: song.sampleRate,
     sound,
-    lengthBeats: span.end - span.start,
-    source: { trackId: source.id, style },
-    tuningCents,
+    source: {
+      ...{ trackId: source.id, style, feel },
+      // Only when it was asked for: read again without it, a high phrase may go lower still.
+      ...(transpose === undefined ? {} : { transpose }),
+    },
+    // In tune with the guitar, not with A = 440: real recordings sit 3 to 33 cents off it.
+    tuningCents: tuningOf(data.tuningCents),
+  };
+  const { notes, tuningCents } = made;
+  if (again && (await playsAlready(songDir, again, made))) {
+    return {
+      ...{ trackId: target.id, clipId: again.id, file: again.takes[again.activeTake]!.file },
+      ...{ notes: notes.length, summary: nothingNew(source) },
+    };
+  }
+  const { file, rmsDb } = await writeBassFiles({
+    ...{ songDir, now: new Date(core.now()), sampleRate: song.sampleRate, ...made },
+    lengthBeats: again?.length ?? span.end - span.start,
   });
   let clipId: string;
   let level = '';
@@ -369,14 +419,19 @@ export async function bassFromTrack(ctx: PartsContext, args: BassFromTrackArgs) 
     Math.abs(tuning) >= 10
       ? `; the bass is tuned ${Math.abs(tuning)} cents ${tuning < 0 ? 'flat' : 'sharp'}, like the guitar`
       : '';
+  const folded = line.folded
+    ? `, ${line.folded} of them in another octave than asked for (a bass has A0 to G4)`
+    : '';
   const summary =
     `Bass for ${where} after ${source.name} (${style}, ${sound}): ${notes.length} notes ` +
-    `${range}${again ? ', as a new take' : ''}${restWords(line.rests, span, song.timeSig)}` +
+    `${range}${folded}${again ? ', as a new take' : ''}` +
+    `${restWords(line.rests, span, song.timeSig)}` +
     `${freeWords(data, line.regions)}${onNewTrack(args.newTrack, target)}${level}${tuned}.`;
   return { trackId: target.id, clipId, file, notes: notes.length, summary };
 }
 
-const clean = (v: number) => Math.round(v * 1e9) / 1e9 || 0;
+/** What the window shows as it is: no take was added, so there is nothing to undo. */
+const nothingNew = (source: Track) => `Nothing new in ${source.name}: the bass stays as it is.`;
 
 /** The hearing's tuning, to a tenth of a cent, within half a semitone. */
 const tuningOf = (cents: number) =>
@@ -386,12 +441,16 @@ const tuningOf = (cents: number) =>
 
 /** A written bass with no guitar to follow (bass.write on an empty track). */
 const FREE_BASS_GAIN = -9;
+/** A bass at the guitar's own level sits under it: this much over it was picked by ear. */
+const OVER_GUITAR = 1;
+/** The files peak at -4 dBFS: up to this much gain clips nothing. */
+const MOST_GAIN = 4;
 
 /**
  * The clip gain that puts the bass where the guitar it follows sits in the mix: the loud end of
  * the played bars (80th percentile of their level) plus that track's fader, against the RMS of
- * the bass's own notes. Never a boost (the file peaks at -3 dBFS), never under -30 dB.
- * `follows` is false when the gain was clamped or there was nothing to follow.
+ * the bass's own notes. `follows` is false when the gain was held to its limits (-30 to 4 dB) or
+ * there was nothing to follow.
  */
 function gainToFollow(
   data: ListenData,
@@ -405,10 +464,10 @@ function gainToFollow(
     .sort((a, b) => a - b);
   if (!levels.length || !Number.isFinite(rmsDb)) return { gain: FREE_BASS_GAIN, follows: false };
   const loud = levels[Math.min(levels.length - 1, Math.ceil(levels.length * 0.8) - 1)]!;
-  const gain = loud + source.volume - rmsDb;
+  const gain = loud + source.volume + OVER_GUITAR - rmsDb;
   return {
-    gain: Math.round(Math.max(-30, Math.min(0, gain)) * 10) / 10 || 0,
-    follows: gain <= 0 && gain >= -30,
+    gain: Math.round(Math.max(-30, Math.min(MOST_GAIN, gain)) * 10) / 10 || 0,
+    follows: gain <= MOST_GAIN && gain >= -30,
   };
 }
 
@@ -446,20 +505,12 @@ export async function bassNotes(ctx: PartsContext, clipId: string) {
   const { song, songDir } = ctx;
   const { clip } = findClip(song, clipId);
   const file = await readBassNotesFile(songDir, clip);
-  const take = clip.takes[clip.activeTake]!;
-  const perBeatNow = secondsPerBeat(song.tempo);
-  const perBeatFile = secondsPerBeat(file.tempo);
-  const notes: BassNote[] = [];
-  for (const n of file.notes) {
-    const at = (n.beat * perBeatFile - take.offset) / perBeatNow;
-    const end = at + (n.length * perBeatFile) / perBeatNow;
-    // A note that began before the clip (a split, a left trim) still sounds from beat 0.
-    const beat = clean(Math.max(0, at));
-    const length = clean(Math.min(end, clip.length) - beat);
-    if (beat >= clip.length - EPS || !playable(length)) continue;
-    notes.push({ ...n, beat, length });
-  }
-  return { notes, sound: file.sound, tempo: file.tempo };
+  return {
+    notes: notesInClip(file, clip, song.tempo),
+    sound: file.sound,
+    tempo: file.tempo,
+    ...(file.source ? { source: file.source } : {}),
+  };
 }
 
 function findClip(song: Song, clipId: string): { track: Track; clip: AudioClip } {
@@ -474,6 +525,8 @@ function findClip(song: Song, clipId: string): { track: Track; clip: AudioClip }
 }
 
 export interface BassWriteArgs {
+  /** The take these notes were made from. */
+  takeId?: string;
   notes: BassNote[];
   start?: Beats;
   trackId?: string;
@@ -496,6 +549,9 @@ export async function bassWrite(ctx: PartsContext, args: BassWriteArgs) {
   const notes = [...args.notes].sort((a, b) => a.beat - b.beat);
   if (args.clipId !== undefined) {
     const { track, clip } = findClip(song, args.clipId);
+    if (args.takeId !== undefined && clip.takes[clip.activeTake]!.id !== args.takeId) {
+      throw new UserError('This bass plays another take by now: look at its notes again');
+    }
     const old = await readBassNotesFile(songDir, clip);
     if (args.start !== undefined && Math.abs(args.start - clip.start) > EPS) {
       throw new UserError(
@@ -549,7 +605,7 @@ export async function bassWrite(ctx: PartsContext, args: BassWriteArgs) {
     notes: kept,
     tempo: song.tempo,
     sampleRate: song.sampleRate,
-    sound: args.sound ?? 'pluck',
+    sound: args.sound ?? DEFAULT_BASS_SOUND,
     lengthBeats: length,
     tuningCents: await trackTuning(written, songDir),
   });
@@ -559,21 +615,3 @@ export async function bassWrite(ctx: PartsContext, args: BassWriteArgs) {
   placeClip(target, clip, song.tempo);
   return { trackId: target.id, clipId: clip.id, file, notes: kept.length };
 }
-
-/**
- * What the WAV will play, which is what the notes file keeps: one voice, each note cut where the
- * next begins and at the clip end (a note on the same beat as the next one is dropped).
- */
-function fitted(notes: BassNote[], length: Beats): BassNote[] {
-  return notes
-    .map((n, i) => {
-      const next = notes[i + 1]?.beat ?? Infinity;
-      return { ...n, length: clean(Math.min(n.length, next - n.beat, length - n.beat)) };
-    })
-    .filter((n) => playable(n.length));
-}
-
-/** bass.write takes notes from 1/64 beat (lengths here are cleaned): shorter ones are neither read
- * back nor stored, so a read-change-write round trip is never refused on a note nobody touched. */
-const MIN_NOTE_BEATS = 1 / 64;
-const playable = (length: Beats) => length >= MIN_NOTE_BEATS;

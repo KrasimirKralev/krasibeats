@@ -21,7 +21,7 @@ This file is for an agent that works **on this repository**. To drive the progra
 | `app/` | The Electron shell. |
 | `engine/src/` | The C++ engine. Its tests are in `engine/src/tests/`. |
 | `bin/` | Command line and start scripts. |
-| `share/` | Templates for the systemd units and the desktop file. |
+| `share/` | Templates for the systemd units and the desktop file, and the recorded bass (`share/bass`, built by `scripts/make-bass-kit.ts`). |
 | `tests/screen/` | Playwright against a mock core. |
 | `tests/acceptance/` | The real window, core and engine on a virtual sound device. |
 | `tests/package/` | Installs a finished package in a clean container and uses it. |

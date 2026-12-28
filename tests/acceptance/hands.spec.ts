@@ -73,10 +73,12 @@ test('with the text of the window selected, clips and tracks still answer the mo
   await screen.drag([await screen.beatX(6), bar], [await screen.beatX(10), bar]);
   await stack.diskSong((s) => sameSpans(spans(s, guitar.id), [[8, 8]]), 'the clip moved 4 beats');
 
-  // The track moves by a free part of its header, not only by its name.
+  // The track moves by a free part of its header (right of its last button), not only by its name.
   const hd = await page.locator('.hd').first().boundingBox();
+  const last = await page.getByRole('button', { name: 'Bass for GUITAR' }).boundingBox();
   const head = await page.locator('.headcol').boundingBox();
-  await screen.drag([hd!.x + 170, hd!.y + 50], [hd!.x + 170, head!.y + 3 * 85 - 4], 12);
+  const free = last!.x + last!.width + 5;
+  await screen.drag([free, hd!.y + 50], [free, head!.y + 3 * 85 - 4], 12);
   const moved = await stack.diskSong((s) => s.tracks[2]?.name === 'GUITAR', 'GUITAR at the bottom');
   expect(moved.tracks.map((t) => t.name)).toEqual(['VOCALS', 'DRUMS', 'GUITAR']);
   expect(await page.evaluate(() => String(document.getSelection()))).toBe('');

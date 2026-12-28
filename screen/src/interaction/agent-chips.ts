@@ -19,10 +19,10 @@ export const CHIPS: readonly Chip[] = [
 ];
 
 // What the parts need (as in the agent's prompt): hear the recording first,
-// follow its beats or roots, and leave its breaks and pauses alone.
+// follow its beats or its riff, and leave its breaks and pauses alone.
 const DRUMS = 'listen to it first, play on its beats and leave its breaks and pauses silent.';
 const BASS =
-  'listen to it first, play its root notes in its key and rest in its breaks and pauses.';
+  'play its riff an octave lower, like a bass player, and rest in its breaks and pauses.';
 
 /** The sentence a chip sends, given the track chosen in the song (if any). */
 export function chipText(chip: Chip, track: Pick<Track, 'name' | 'kind'> | undefined): string {

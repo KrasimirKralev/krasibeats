@@ -7,6 +7,7 @@ import { detectOnsets, novelty } from './dsp/onsets.ts';
 import type { Onset } from './dsp/onsets.ts';
 import { trackPitch } from './dsp/pitch.ts';
 import type { PitchTrack } from './dsp/pitch.ts';
+import { readRiff } from './dsp/riff.ts';
 import { judgeGrid } from './dsp/tempo.ts';
 import type { TimedOnset } from './dsp/tempo.ts';
 import { ANALYSIS_RATE, BLOCKS_PER_SECOND, renderSpan } from './listen-render.ts';
@@ -21,6 +22,8 @@ export interface AnalyseJob {
   timeSig: [number, number];
   /** Stretches that hold audio, judged each by itself (song beats, in order). */
   regions: { start: Beats; end: Beats }[];
+  /** Also read the playing note by note (ListenData.riff). */
+  riff?: boolean;
 }
 
 /** Pitch frames every 32 ms: root changes on eighth notes at 180 bpm still get 5 frames. */
@@ -158,7 +161,8 @@ export function analyse(r: Rendered, job: AnalyseJob): ListenData {
         !job.sources.some((p) => Math.abs(p.outStartSec + p.durationSec - s.outStartSec) < 1e-3),
     )
     .map((s) => s.outStartSec);
-  const onsets = detectOnsets(r.x, ANALYSIS_RATE, novelty(r.x, ANALYSIS_RATE), isSilent, edges);
+  const change = novelty(r.x, ANALYSIS_RATE);
+  const onsets = detectOnsets(r.x, ANALYSIS_RATE, change, isSilent, edges);
   const clamp = (b: Beats) => Math.min(job.end, Math.max(job.start, b));
 
   // Pauses: a beat of silence, less an eighth for the note's release and the next attack.
@@ -287,6 +291,10 @@ export function analyse(r: Rendered, job: AnalyseJob): ListenData {
   }
   const key = estimateKey(profile, rootWeight);
 
+  const riff = job.riff
+    ? readRiff({ x: r.x, rate: ANALYSIS_RATE, novelty: change, tuningCents, isSilent, edges })
+    : null;
+
   return {
     start: r3(job.start),
     end: r3(job.end),
@@ -303,6 +311,17 @@ export function analyse(r: Rendered, job: AnalyseJob): ListenData {
     sections: sections(bars, job, bpb),
     onsets: onsets.map((o) => ({ beat: r3(toBeat(o.t)), strength: r2(o.strength) })),
     notes,
+    ...(riff
+      ? {
+          riff: riff.map((n) => ({
+            beat: r3(clamp(toBeat(n.t))),
+            length: r3((n.end - n.t) / spb),
+            midi: n.midi,
+            strength: r2(n.strength),
+            db: r1(n.db),
+          })),
+        }
+      : {}),
   };
 }
 

@@ -2,6 +2,25 @@
 
 What people can notice, newest first. Versions follow [semantic versioning](https://semver.org).
 
+## 1.1.0 (2026-12-28)
+
+**A bass from your guitar**
+
+- Press **BASS** on a recorded guitar track. KrasiBeats reads the riff note by note, plays it an
+  octave lower and puts it on the **BASS** track, in tune with your guitar and about as loud. Before,
+  the bass only played the root of each chord.
+- It sounds like a bass now: recorded notes of two real ones. **FINGERS + PICK**, **FINGERS**, **PICK**
+  or **DIRTY**.
+- The notes open under the song. Drag one to another pitch or place, take some out, press **WRITE**.
+- Three ways to follow you: **BASS PLAYER** (your riff with small changes), **SAME RIFF** and **ROOTS**,
+  each where you play or on the beats of the song.
+- `bass.fromTrack` takes `transpose` and `feel`, two new styles (`bassist`, now the default, and
+  `riff`) and four new sounds (`both` is the default). `roots` plays long notes now, one on each chord.
+  A bass from 1.0 keeps its sound until it is made again; with a new sound it is about 3 dB softer, so
+  give its clip a little gain.
+
+A bass made with 1.1 plays in 1.0, but 1.0 cannot read its notes.
+
 ## 1.0.0 (2026-12-25)
 
 The first public release.

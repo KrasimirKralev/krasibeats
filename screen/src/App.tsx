@@ -21,6 +21,7 @@ import { SyncPanel } from './components/SyncPanel.tsx';
 import { Banners, Toasts } from './components/Banners.tsx';
 import { ContextMenu } from './components/ContextMenu.tsx';
 import { TrackMenu } from './components/TrackMenu.tsx';
+import { BassRoll } from './components/BassRoll.tsx';
 import { DrumGrid } from './components/DrumGrid.tsx';
 import { AddEffectMenu, EffectEditor } from './components/EffectEditor.tsx';
 import { Mixer } from './components/Mixer.tsx';
@@ -168,6 +169,7 @@ function useSongPlace(song: Song | null): void {
       selection: null,
       selectedClips: [],
       drumClipId: null,
+      bassClipId: null,
       fx: null,
       addFx: null,
       ctxMenu: null,
@@ -215,6 +217,7 @@ function Connecting() {
 export function App() {
   const song = useStore(server, (s) => s.song);
   const drumClipId = useStore(ui, (s) => s.drumClipId);
+  const bassClipId = useStore(ui, (s) => s.bassClipId);
   const mixerOpen = useStore(ui, (s) => s.mixerOpen);
   useBodyStyle();
   useKeyboard();
@@ -233,10 +236,16 @@ export function App() {
       <TopBar song={song} />
       <main className="work">
         <Timeline song={song} />
-        {/* A hidden mixer leaves the song the whole height; an open drum clip still shows its grid. */}
-        {(drumClipId || mixerOpen) && (
+        {/* A hidden mixer leaves the song the whole height; an open clip still shows its notes. */}
+        {(drumClipId || bassClipId || mixerOpen) && (
           <div className="lower" id="lower-panel">
-            {drumClipId ? <DrumGrid song={song} /> : <Mixer song={song} />}
+            {drumClipId ? (
+              <DrumGrid song={song} />
+            ) : bassClipId ? (
+              <BassRoll song={song} />
+            ) : (
+              <Mixer song={song} />
+            )}
           </div>
         )}
         <Banners />

@@ -60,7 +60,7 @@ export interface MenuItem {
   label: string;
   keys: string;
   enabled: boolean;
-  /** Off because the clip is open in the drum grid, where it stays. */
+  /** Off because the clip is open under the song (drum grid, bass notes), where it stays. */
   stays: boolean;
 }
 
@@ -72,12 +72,12 @@ export function menuItems(state: {
   selection: TimeSelection | null;
   selectedClips: readonly string[];
   clipboard: readonly unknown[] | null;
-  drumClipId: string | null;
+  openClipId: string | null;
 }): MenuItem[] {
   const clips = state.selectedClips;
   const some = clips.length > 0 || isRange(state.selection);
   const copied = state.clipboard !== null && state.clipboard.length > 0;
-  const stays = clips.length > 0 && clips.every((id) => id === state.drumClipId);
+  const stays = clips.length > 0 && clips.every((id) => id === state.openClipId);
   const goes = some && !stays;
   return [
     { action: 'copy', label: 'COPY', keys: 'CTRL+C', enabled: some, stays: false },

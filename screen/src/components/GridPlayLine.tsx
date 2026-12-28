@@ -1,27 +1,27 @@
 import { useEffect, useRef, type RefObject } from 'react';
-import type { DrumClip } from '../../../core/src/model/types.ts';
+import type { Clip } from '../../../core/src/model/types.ts';
 import { addPainter, live, shownBeat } from '../api/live.ts';
 import { setUi, ui } from '../api/store.ts';
 import { columnCount, gridPage, playLineX } from '../interaction/drum-grid.ts';
 
 interface Props {
-  clip: DrumClip;
+  clip: Pick<Clip, 'start' | 'length'>;
   step: number;
   cellW: number;
-  /** The names of the drums, which stay in sight at the left when the columns scroll. */
+  /** The names of the rows, which stay in sight at the left when the columns scroll. */
   labelW: number;
   /** What scrolls when the columns are wider than the window, and its width. */
   box: RefObject<HTMLDivElement | null>;
   width: number;
-  /** Set while a hit is in the hand: the columns do not move under it. */
+  /** Set while a hit or a note is in the hand: the columns do not move under it. */
   held: RefObject<unknown>;
 }
 
 /**
- * The song's play line over the hits, while the song is in this clip. A grid wider than its window
+ * The song's play line over the hits or the notes, while the song is in this clip. A grid wider than its window
  * runs after it under the one FOLLOW of the song: scrolled by hand while the song plays, it lets go.
  */
-export function DrumPlayLine({ clip, step, cellW, labelW, box, width, held }: Props) {
+export function GridPlayLine({ clip, step, cellW, labelW, box, width, held }: Props) {
   const line = useRef<HTMLDivElement>(null);
   /** Where the columns are scrolled to, as far as the line knows. */
   const left = useRef(0);

@@ -68,6 +68,19 @@ export interface ListenNote {
   confidence: number;
 }
 
+/** One note as it was played: a pick stroke, or a change of pitch without one. */
+export interface ListenRiffNote {
+  /** Song beats. */
+  beat: Beats;
+  length: Beats;
+  /** MIDI note of the lowest strong pitch. */
+  midi: number;
+  /** 0..1: the stroke against the strong ones of the recording; 0 for a change without a stroke. */
+  strength: number;
+  /** RMS of its beginning in dBFS. */
+  db: number;
+}
+
 export interface ListenData {
   /** The analysed span in song beats. */
   start: Beats;
@@ -97,6 +110,8 @@ export interface ListenData {
   onsets: { beat: Beats; strength: number }[];
   /** The root line: the lowest strong pitch over time. */
   notes: ListenNote[];
+  /** The playing note by note, only when it was asked for (it takes as long as all the rest). */
+  riff?: ListenRiffNote[];
 }
 
 export interface ListenResult {

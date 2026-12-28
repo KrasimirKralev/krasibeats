@@ -24,8 +24,8 @@ describe('the agent chips', () => {
         'leave its breaks and pauses silent.',
     );
     expect(chipText(CHIPS[4]!, katana)).toBe(
-      'Write a bass line that follows the track "RHYTHM": listen to it first, play its root ' +
-        'notes in its key and rest in its breaks and pauses.',
+      'Write a bass line that follows the track "RHYTHM": play its riff an octave lower, like a ' +
+        'bass player, and rest in its breaks and pauses.',
     );
   });
 
@@ -37,8 +37,8 @@ describe('the agent chips', () => {
           'play on its beats and leave its breaks and pauses silent.',
       );
       expect(chipText(CHIPS[4]!, track)).toBe(
-        'Write a bass line that follows my guitar: pick the guitar recording, listen to it ' +
-          'first, play its root notes in its key and rest in its breaks and pauses.',
+        'Write a bass line that follows my guitar: pick the guitar recording, play its riff an ' +
+          'octave lower, like a bass player, and rest in its breaks and pauses.',
       );
     }
   });

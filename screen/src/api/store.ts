@@ -144,9 +144,11 @@ export interface UiState {
   mixerOpen: boolean;
   /** The CLIP lights on IN 1 / IN 2: the peak that lit each, until it is clicked. */
   inputClip: ClipPeaks;
+  /** Under the song, one at a time: a drum clip in its grid, or the notes of a written bass. */
   drumClipId: string | null;
-  /** The grid opened on a clip the core just made: the song shows it from this rev on. */
-  drumWait: { clipId: string; rev: number } | null;
+  bassClipId: string | null;
+  /** That clip was only just made by the core: the song shows it from this rev on. */
+  clipWait: { clipId: string; rev: number } | null;
   drumRes: DrumRes;
   fx: { target: string; effectId: string; x: number; y: number } | null;
   /** `index`: where in the chain the new effect goes (the end when absent). */
@@ -230,7 +232,8 @@ export const ui = createStore<UiState>({
   mixerOpen: readMixerOpen(),
   inputClip: NO_CLIP,
   drumClipId: null,
-  drumWait: null,
+  bassClipId: null,
+  clipWait: null,
   drumRes: '1/16',
   fx: null,
   addFx: null,

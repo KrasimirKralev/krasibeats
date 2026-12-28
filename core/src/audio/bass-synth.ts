@@ -3,6 +3,9 @@
 // so the loop's whole delay at the fundamental is one period: equal temperament to a fraction of a
 // cent). `fuzz` is the same string driven into a soft clipper. One voice: a note ends where the
 // next begins. Every note fades in and out, and each is levelled so nothing peaks above -4 dBFS.
+// The sounds both, finger, pick and dirt are recorded notes instead (bass-sampler.ts).
+import { playSampled } from './bass-sampler.ts';
+import type { SampledSound } from './bass-sampler.ts';
 import { FloatWavWriter } from './wav.ts';
 import type { BassNote, BassSound } from './parts-types.ts';
 
@@ -18,7 +21,7 @@ export interface StringTone {
   drive?: number;
 }
 
-const BASS_TONES: Record<BassSound, StringTone> = {
+const BASS_TONES: Record<Exclude<BassSound, SampledSound>, StringTone> = {
   // A round bass string loses its highs fast.
   pluck: { highs: 0.18, toneHz: 3200 },
   fuzz: { highs: 0.18, toneHz: 2200, drive: 7 },
@@ -265,7 +268,7 @@ export async function renderBass(
   level?: BassLevel,
 ): Promise<number> {
   const { voices: list, total } = voices(render);
-  const string = typeof render.sound === 'string' ? BASS_TONES[render.sound] : render.sound;
+  const { sound } = render;
   const block = new Float32Array(BLOCK);
   let filled = 0;
   let written = 0;
@@ -291,6 +294,21 @@ export async function renderBass(
       if (filled === BLOCK) await flush();
     }
   };
+  if (typeof sound === 'string' && sound !== 'pluck' && sound !== 'fuzz') {
+    const cents = render.tuningCents ?? 0;
+    await playSampled(list, total, sound, render.sampleRate, cents, async (samples, sounding) => {
+      if (level) {
+        for (const { from, to } of sounding) {
+          for (let k = from; k < to; k++) level.sumSquares += samples[k]! ** 2;
+          level.frames += to - from;
+        }
+      }
+      await push(samples, samples.length);
+    });
+    await flush();
+    return written;
+  }
+  const string = typeof sound === 'string' ? BASS_TONES[sound] : sound;
   let at = 0;
   for (const [i, v] of list.entries()) {
     await push(null, v.start - at);

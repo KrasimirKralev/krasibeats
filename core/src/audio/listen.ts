@@ -1,6 +1,7 @@
 // Hearing: what a track's or a clip's audio plays (docs/api.md, listen-types.ts).
 // The main thread only resolves the clips and checks their files; reading, decoding and every
 // number go to a worker thread, so the core keeps serving meters and guarding the takes.
+import { stat } from 'node:fs/promises';
 import { Worker } from 'node:worker_threads';
 import { UserError } from '../errors.ts';
 import { log } from '../log.ts';
@@ -22,9 +23,11 @@ export interface ListenRequest {
   /** Song beats; default: from the first to the last audio of the target. */
   start?: Beats;
   end?: Beats;
+  /** Also read the playing note by note (ListenData.riff): about twice the work. */
+  riff?: boolean;
   /**
    * Give up after this long, waiting in line included (a command holding the core's queue asks
-   * for 20 s, so stop and record never wait longer than that behind a hearing).
+   * for 20 s, or 40 s with `riff`, so stop and record never wait longer than that behind a hearing).
    */
   timeoutMs?: number;
 }
@@ -123,6 +126,7 @@ async function plan(request: ListenRequest): Promise<Plan> {
       tempo: song.tempo,
       timeSig: song.timeSig,
       regions: regionsOf(inSpan, start, end, spb),
+      ...(request.riff ? { riff: true } : {}),
     },
     label,
   };
@@ -163,6 +167,25 @@ function regionsOf(
     });
   }
   return out.map((r) => ({ start: r.start, end: r.end }));
+}
+
+/**
+ * The last hearings that read every note: the ways of a bass are tried one after the other on the
+ * same recording, and each would take as long as the first (seconds for a whole song).
+ */
+const KEEP = 2;
+const kept: { key: string; data: ListenData }[] = [];
+
+/** The whole question, with the state of its files: a take cut or restored by hand is another one. */
+async function keyOf(job: AnalyseJob): Promise<string> {
+  const files = await Promise.all(
+    job.sources.map(async ({ file }) => {
+      // ctime as well: a copy that is put back can carry the old time and size.
+      const { mtimeMs, ctimeMs, size } = await stat(file);
+      return [mtimeMs, ctimeMs, size];
+    }),
+  );
+  return JSON.stringify([job, files]);
 }
 
 type WorkerReply = { ok: true; data: ListenData } | { ok: false; message: string };
@@ -381,6 +404,9 @@ export function stopHearing(): void {
 
 export async function listen(request: ListenRequest): Promise<ListenResult> {
   const { job, label } = await plan(request);
+  const key = job.riff ? await keyOf(job) : undefined;
+  const before = kept.find((k) => k.key === key);
+  if (before) return { data: structuredClone(before.data), text: listenText(before.data, label) };
   // "A shorter stretch" only for a caller who picked one: MAKE DRUMS / MAKE BASS in the window
   // hears the whole track and has no stretch to pick.
   const picked = request.start !== undefined || request.end !== undefined;
@@ -393,5 +419,9 @@ export async function listen(request: ListenRequest): Promise<ListenResult> {
       ? undefined
       : { ms: request.timeoutMs, error: new UserError(words) },
   );
+  if (key !== undefined) {
+    kept.unshift({ key, data: structuredClone(data) });
+    kept.length = Math.min(kept.length, KEEP);
+  }
   return { data, text: listenText(data, label) };
 }

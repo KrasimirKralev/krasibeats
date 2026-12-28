@@ -253,6 +253,27 @@ changed), and "Stop recording first" during a take.
 
 `range.duplicate`: the copy lands at `end`.
 
+<<<<<<< HEAD
+`range.effect`: an effect for one stretch (an intro, a break, the last bar). On each track the
+stretch moves to a new track right below with the same effects, volume, pan, send, color, mute and
+solo, and what the style adds goes to the end of that track's chain. `from` is the track it came
+from.
+- `radio`: an `eq` with -18 dB at `lowFreq` 400 and at `highFreq` 3500, and +5 at `mid1Freq` 900.
+- `echo`: a `delay` of a dotted eighth at the tempo of the song as it is now, `feedback` 40, `mix`
+  35, and a little `reverb`.
+- `space`: a `reverb` with `size` 90, `damping` 40 and `mix` 55, and a fade-in of two bars at most.
+- `swell`: a fade-in over the whole stretch and no effect. Pieces of one take close again for it;
+  separate takes rise step by step, by their gains.
+- The new track is called `<name> RADIO` and so on, with the next free number.
+- The clips are cut at `start` and `end`; what lies outside stays as it is, and no file is written.
+  Inside a fade a cut would change that, so it is a 400 which says where to cut instead (a fade of up
+  to 50 ms only keeps an edge from clicking and does not count).
+- A track without a clip there is left alone, and `text` says so. `text` is plain words: which bars
+  of which tracks, how they sound now and where they are.
+- 400 during a take, for a drum track, and when no track has a clip there.
+
+=======
+>>>>>>> 4e6d914^
 ## Drums
 
 | command | arguments | result | undo |
@@ -309,7 +330,8 @@ clip over the span heard.
   ": try a shorter stretch" when `start` or `end` was given), or "Another hearing is still running:
   try again in a moment" when the 20 s went in waiting, or "Another hearing ran first and the time
   ran out: try again in a moment" when it started after more than half of them. `bass.fromTrack` has
-  the same three.
+  the same three; with `bassist`, `riff` and `roots`, which read every note, it has 40 s. The core
+  keeps the last two such hearings, so another style or feel over the same recording needs no new one.
 - The same call again while the first still runs: 400 at once, "These drums are already being
   written: wait a moment".
 
@@ -317,21 +339,41 @@ clip over the span heard.
 
 | command | arguments | result | undo |
 |---|---|---|---|
-| `bass.fromTrack` | `{ sourceTrackId, start?, end?, targetTrackId?, style?, sound?, replace?, newTrack? }` | `{ trackId, clipId, file, notes, summary }` | yes, "Write bass" |
-| `bass.notes` | `{ clipId }` | `{ notes: BassNote[], sound, tempo }` | – |
-| `bass.write` | `{ notes: BassNote[], start?, trackId?, clipId?, sound? }` | `{ trackId, clipId, file, notes }` | yes, "Change bass" |
+| `bass.fromTrack` | `{ sourceTrackId, start?, end?, targetTrackId?, style?, sound?, transpose?, feel?, replace?, newTrack? }` | `{ trackId, clipId, file, notes, summary }` | yes, "Write bass" |
+| `bass.notes` | `{ clipId }` | `{ notes: BassNote[], sound, tempo, source }` | – |
+| `bass.write` | `{ notes: BassNote[], start?, trackId?, clipId?, takeId?, sound? }` | `{ trackId, clipId, file, notes }` | yes, "Change bass" |
 
 `bass.fromTrack`: as `drums.fromTrack`, for a bass line.
-- `style` is `follow` (default), `roots` or `eighths`; `sound` `pluck` (default) or `fuzz`.
+- `style`: how it follows the guitar.
+  - `bassist` (default): the riff as played, note by note, with small changes. Under a chord the
+    guitar holds, it keeps the beat and ends on the octave. Into every second bar line it plays a
+    lead-in of one to three sixteenths, where the guitar leaves room for it.
+  - `riff`: every note that was read, and nothing else.
+  - `roots`: one long note on each chord, the root that sounds longest in each half of a bar. A chord
+    of more than 4 s is struck again, because a string has rung out by then; where the guitar rests
+    for a beat, so does the bass.
+  - `follow` and `eighths`: only the roots, on the player's rhythm or in straight eighth notes. Both
+    are on the beats already, those of the song or, in a take that does not follow the song, the
+    player's own: `feel` changes nothing.
+- `sound`: `both` (default: the lows of the fingers under the attack of the pick), `finger`, `pick`
+  or `dirt` (the pick through a driven amp) are recorded notes of real basses; `pluck` and `fuzz` are
+  a computed string. A recorded note rings for up to 4.4 s, a computed one for up to 16 s.
+- `transpose`: semitones from the recording to the bass, -36 to 12. Left out, the bass plays an octave
+  lower, and a phrase whose middle would still lie above A2 another octave lower. Given, it is exactly
+  that: only a phrase that would go below 21 or a note above 67 moves by whole octaves, and `summary`
+  says how many notes did.
+- `feel`: `player` (default) starts each note where the guitar does; `grid` puts it on the song's
+  sixteenths or triplets.
 - It renders `audio/bass-<stamp>.wav` and `audio/bass-<stamp>.wav.notes.json` at the guitar's tuning
   as heard (kept in the notes file as `tuningCents`) and puts a plain audio clip over the span
   heard.
 - The clip's gain puts the RMS of its notes at the guitar's level in the mix (the 80th percentile of
-  the heard bar levels plus the source fader): -30 to 0 dB, -9 when there is nothing to follow. A
-  new take keeps the clip's gain.
+  the heard bar levels plus the source fader) and 1 dB over it: -30 to 4 dB, -9 when there is
+  nothing to follow. A new take keeps the clip's gain.
 - It writes to `targetTrackId`, else the audio track named BASS, else a new `BASS` under the source.
-  The exact span of a written bass clip adds a take to that clip. "The bass cannot go on the track
-  it listens to".
+  The exact span of a written bass clip adds a take to that clip, unless that clip plays these very
+  notes, made the same way: then nothing changes, there is no undo step, and `summary` is "Nothing
+  new in <source track>: the bass stays as it is." "The bass cannot go on the track it listens to".
 - `newTrack: true`: a new audio track instead, with the first free name of `BASS`, `BASS 2`, …, in
   its place by number among the tracks named so, else under the source; the player's clips are
   untouched. 400 together with `targetTrackId` or `replace`.
@@ -343,18 +385,23 @@ clip over the span heard.
 
 `bass.notes`: the notes of a written bass clip, in the song's beats from the clip's current start. A
 note that began before the clip (after a split or a left trim) comes from beat 0 with what is left
-of it; none is shorter than 1/64 beat. `tempo` is what the WAV was rendered at. 400 "This clip was
-not written by the bass writer" when its active take has no notes file.
+of it; none is shorter than 1/64 beat. `tempo` is what the WAV was rendered at. `source` is
+`{ trackId, style, feel, transpose }` when `bass.fromTrack` made it: `transpose` only when it was
+given, and a file from 1.0 has no `feel`. A clip made by `bass.write` has no `source`; one that it
+rewrote keeps its own. 400 "This clip was not written by the bass writer" for a recording, and "The
+notes of this bass are missing. Make the bass again" when only the notes file is gone.
 
-`bass.write`: 1 to 5000 notes, MIDI 24 to 67; a note is at least 1/64 beat long, velocity 100 when
+`bass.write`: 1 to 5000 notes, MIDI 21 (A0) to 67; a note is at least 1/64 beat long, velocity 100 when
 left out (1 to 127). It is one voice: a note is cut where the next begins and at the end of the
 clip, and of two on one beat one is dropped.
 - With the `clipId` of a written bass: a new take of it, at the tuning in its notes file (none =
   A440). `start` may be left out; when given it is the clip's start. A note that starts at or after
-  the end of the clip is refused. `sound` defaults to that of the old take.
+  the end of the clip is refused. `sound` defaults to that of the old take. With `takeId`, the take
+  that the notes were read from, nothing is written once the clip plays another one: 400 "This bass
+  plays another take by now: look at its notes again".
 - Without `clipId`: `start` is required. It makes a new clip of whole bars on `trackId`, or on BASS,
   at the tuning and clip gain of the nearest written bass on that track (none = A440, -9 dB).
-  `sound` defaults to `pluck`. 400 when that span holds clips.
+  `sound` defaults to `both`. 400 when that span holds clips.
 - 400 "That bass would be longer than 30 minutes: write it in parts" for a clip longer than that.
 - Refused during a take.
 

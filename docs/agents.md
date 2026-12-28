@@ -259,12 +259,25 @@ krasibeats call bass.fromTrack "{\"sourceTrackId\": \"$G\"}"
 
 ```json
 {
-  "trackId": "trk-870e4d10bc",
-  "clipId": "clip-00a8b79f6b",
-  "file": "audio/bass-20261224-141002.wav",
-  "notes": 48,
-  "summary": "Bass for bars 1-8 after GUITAR (follow, pluck): 48 notes C1 to A1, at the level of GUITAR (clip gain -8.4 dB)."
+  "trackId": "trk-7c37359f1b",
+  "clipId": "clip-d532da7fdc",
+  "file": "audio/bass-20260112-193030.wav",
+  "notes": 52,
+  "summary": "Bass for bars 1-8 after GUITAR (bassist, both): 52 notes C1 to E1, at the level of GUITAR (clip gain -8 dB)."
 }
+```
+
+It reads the riff note by note and plays it an octave lower on a recorded bass. `"style": "riff"` keeps
+to your notes, `"roots"` holds one note on each chord; `"sound": "dirt"` is the same bass through a
+driven amp. Called again for the same bars, it adds a take to the clip, unless nothing has changed.
+
+To change single notes, read them, edit the list and send it back:
+
+```bash
+B=$(krasibeats call song.get | jq -r '.song.tracks[] | select(.name=="BASS").clips[0].id')
+krasibeats call bass.notes "{\"clipId\": \"$B\"}" |
+  jq --arg c "$B" '{clipId: $c, notes: (.notes | .[0].midi += 12)}' |
+  krasibeats call bass.write -
 ```
 
 #### 3. Tighten bars 5 and 6

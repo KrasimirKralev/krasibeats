@@ -1,5 +1,6 @@
-// A bass line from what the hearing heard (ListenData): the heard roots, folded into bass range,
-// in the rhythm of the playing, resting where the player rests. Pure: no file, no core.
+// A bass line from the roots the hearing heard (ListenData), folded into bass range, in the rhythm
+// of the playing, resting where the player rests. The styles that read the playing note by note are
+// in riff-bass.ts; bass-line.ts picks. Pure: no file, no core.
 import type { ListenData, Loudness } from '../audio/listen-types.ts';
 import type { BassNote } from '../audio/parts-types.ts';
 import type { Beats } from '../model/types.ts';
@@ -11,11 +12,12 @@ import type { Region, RegionMode, Span, Timing } from './listen-time.ts';
  * bar and at each root change. eighths: straight eighth notes. Where no pulse was heard every
  * style plays the heard notes at their own times.
  */
-export const BASS_STYLES = ['follow', 'roots', 'eighths'] as const;
-export type BassStyle = (typeof BASS_STYLES)[number];
+export type RootStyle = 'follow' | 'roots' | 'eighths';
 
 export interface BassWriterOptions {
-  style?: BassStyle;
+  style?: RootStyle;
+  /** Semitones from the roots as heard; left out, they are folded into the bass's own octave. */
+  transpose?: number;
 }
 
 export interface BassLine {
@@ -31,7 +33,7 @@ export interface BassLine {
 
 /** E1: the open low string of a four-string bass in standard tuning. */
 export const BASS_FLOOR = 28;
-/** C1: the lowest note a written bass plays (BassNote.midi). */
+/** C1: the lowest note this writer gives. */
 export const BASS_LOWEST = 24;
 /** E2: a guitar in standard tuning plays nothing lower. */
 const GUITAR_LOW_E = 40;
@@ -118,7 +120,7 @@ interface Start {
 }
 
 export function bassFromListen(data: ListenData, options: BassWriterOptions = {}): BassLine {
-  const style = options.style ?? 'follow';
+  const { style = 'follow', transpose } = options;
   const timing = timingOf(data);
   const floor = bassFloor(data);
   const bySong = barSegments(data, timing.meter.perBar);
@@ -149,7 +151,7 @@ export function bassFromListen(data: ListenData, options: BassWriterOptions = {}
       raw.push({
         beat,
         length: s.length ?? Infinity,
-        midi: fold(root, floor),
+        midi: transpose === undefined ? fold(root, floor) : Math.round(root) + transpose,
         velocity: Math.min(127, Math.max(1, VELOCITY[level] + accent)),
       });
       ends.push(region.mode === 'shifted' ? region.end - region.shift : region.end);
@@ -170,7 +172,7 @@ export function bassFromListen(data: ListenData, options: BassWriterOptions = {}
 function startsIn(
   region: Region,
   index: number,
-  style: BassStyle,
+  style: RootStyle,
   timing: Timing,
   entries: Timing['onsets'],
   line: Segment[],

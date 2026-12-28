@@ -3,7 +3,7 @@
 // and stop silently at the song start, which is where most recorded clips begin).
 import { neighbours } from '../model/clip-core.ts';
 import { clipEnd } from '../model/lookup.ts';
-import { MIN_CLIP_BEATS, secondsPerBeat, secondsToBeats } from '../model/time.ts';
+import { EPS, MIN_CLIP_BEATS, secondsPerBeat, secondsToBeats } from '../model/time.ts';
 import type { AudioClip, Track } from '../model/types.ts';
 
 /**
@@ -19,7 +19,8 @@ export function shiftClipSound(track: Track, clip: AudioClip, ms: number, tempo:
   const high = next ? next.start : Infinity;
   const start = Math.max(clip.start + delta, low);
   const end = Math.min(clipEnd(clip) + delta, high);
-  if (end - start < MIN_CLIP_BEATS) return false;
+  // A clip can be shorter than the least one (a slower song leaves it so): whole, it may move.
+  if (end - start < Math.min(MIN_CLIP_BEATS, clip.length) - EPS) return false;
   // Seconds the new start lies past where the moved clip would have started.
   const into = (start - (clip.start + delta)) * secondsPerBeat(tempo);
   for (const take of clip.takes) take.offset += into;

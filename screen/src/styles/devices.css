@@ -31,4 +31,3 @@
 .ap-sizes label:has(input:focus-visible) { outline: 3px dashed var(--ink); outline-offset: 1px; }
 .ap-line { padding: 7px 6px 0; font: 600 12px/1.4 var(--font-ui); }
 .audiop .xp-go { flex: none; border-top: 3px solid var(--ink); }
-.audiop .mini[aria-disabled='true'] { opacity: .45; cursor: default; }

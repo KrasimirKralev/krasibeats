@@ -66,6 +66,7 @@ describe('the keys overview and the keys', () => {
     expect(keyOverview().map((s) => s.title)).toEqual([
       ...table,
       'ON A TRACK, A FADER, A KNOB',
+      'IN THE NOTES OF A BASS',
       'WITH THE MOUSE',
     ]);
   });

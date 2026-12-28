@@ -84,7 +84,13 @@ export async function makeSong(
 export async function hear(
   tempo: number,
   clips: MadeClip[],
-  opts: { timeSig?: [number, number]; start?: number; end?: number; timeoutMs?: number } = {},
+  opts: {
+    timeSig?: [number, number];
+    start?: number;
+    end?: number;
+    timeoutMs?: number;
+    riff?: boolean;
+  } = {},
 ): Promise<ListenResult> {
   const made = await makeSong(tempo, clips, opts.timeSig);
   try {
@@ -95,6 +101,7 @@ export async function hear(
       ...(opts.start !== undefined ? { start: opts.start } : {}),
       ...(opts.end !== undefined ? { end: opts.end } : {}),
       ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}),
+      ...(opts.riff ? { riff: true } : {}),
     });
   } finally {
     await made.cleanup();

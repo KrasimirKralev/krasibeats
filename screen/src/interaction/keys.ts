@@ -60,8 +60,8 @@ const WORDS: Record<Action, readonly [Group, string]> = {
 
 /**
  * What is no key of the table: the keys one control has while it has the focus (Fader.tsx,
- * Knob.tsx, TrackHeader.tsx, Markers.tsx), and the mouse with a key held (Timeline.tsx). Written
- * by hand, so `keys.spec.ts` tries every one of them.
+ * Knob.tsx, TrackHeader.tsx, Markers.tsx, BassRoll.tsx), and the mouse with a key held
+ * (Timeline.tsx). Written by hand, so `keys.spec.ts` tries every one of them.
  */
 const BESIDE: readonly KeySection[] = [
   {
@@ -71,6 +71,16 @@ const BESIDE: readonly KeySection[] = [
       { keys: ['ALT+↑', 'ALT+↓'], words: 'Move the track up, down' },
       { keys: ['ENTER', 'DEL'], words: 'Go to the marker, remove it' },
       { keys: ['↑', '↓'], words: 'Turn it up, down · SHIFT: finer' },
+    ],
+  },
+  {
+    title: 'IN THE NOTES OF A BASS',
+    rows: [
+      { keys: ['←', '→'], words: 'Choose a note' },
+      { keys: ['↑', '↓'], words: 'Its pitch · SHIFT: an octave' },
+      { keys: ['ALT+←', 'ALT+→'], words: 'Move it by a sixteenth' },
+      { keys: ['DEL'], words: 'Take it out' },
+      { keys: ['ENTER'], words: 'Write the changes' },
     ],
   },
   {
