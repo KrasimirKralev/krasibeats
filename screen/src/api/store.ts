@@ -7,6 +7,7 @@ import type { View } from '../interaction/coords.ts';
 import { dropsLeft, type Landing, type Preview } from '../interaction/drag.ts';
 import type { DrumRes } from '../interaction/drum-grid.ts';
 import type { ExportFormat } from '../interaction/export-panel.ts';
+import { NO_RECORDS, type Records } from '../interaction/record-job.ts';
 import type { MusicAction, TrackJob } from '../interaction/track-menu.ts';
 import type { TimeSelection } from '../interaction/selection.ts';
 import { DEFAULT_GRID, clampGrid } from '../interaction/snap.ts';
@@ -81,7 +82,7 @@ export interface ExportJob {
 }
 
 /** The panels of the song menu: one at a time, where the menu was (AUDIO: over its own button). */
-export type SongPanelName = 'export' | 'versions' | 'keys' | 'audio';
+export type SongPanelName = 'export' | 'versions' | 'keys' | 'audio' | 'record';
 
 export type { Preview };
 
@@ -158,6 +159,10 @@ export interface UiState {
   /** The sound engine starts again with another device: it is away on purpose. */
   audioChanging: boolean;
   exportJob: ExportJob | null;
+  /** DRUMS FROM A LINK: what stands in its field, the track it was asked for on, and its records. */
+  recordText: string;
+  recordTrack: string | null;
+  records: Records;
   /** The lanes' right-click menu and where it was asked for (window coordinates). */
   ctxMenu: { x: number; y: number } | null;
   /** A track's right-click menu (header or mixer name); never open together with `ctxMenu`. */
@@ -186,6 +191,8 @@ export interface UiState {
   /** A short word on what just happened (UNDONE: …): one at a time, the newest replaces it. */
   notice: Toast | null;
   clipboard: ClipboardTrack[] | null;
+  /** The system's clipboard says so too: a link that is found there was copied after these clips. */
+  clipboardTold: boolean;
 }
 
 function readStyle(): StyleName {
@@ -241,6 +248,9 @@ export const ui = createStore<UiState>({
   songPanel: null,
   audioChanging: false,
   exportJob: null,
+  recordText: '',
+  recordTrack: null,
+  records: NO_RECORDS,
   ctxMenu: null,
   trackMenu: null,
   renameTrack: null,
@@ -257,6 +267,7 @@ export const ui = createStore<UiState>({
   closedNotice: null,
   notice: null,
   clipboard: null,
+  clipboardTold: false,
 });
 
 export function setUi(patch: Partial<UiState> | ((s: UiState) => Partial<UiState>)): void {

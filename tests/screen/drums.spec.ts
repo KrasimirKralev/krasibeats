@@ -233,6 +233,74 @@ test('Delete in the open drum grid removes the focused hit, never the clip', asy
   await expect(grid).toBeVisible();
 });
 
+// The drums of a whole record are one clip of hundreds of bars, tens of thousands of cells.
+test('a clip as long as a song: only what is in sight is drawn, and all of it can be reached', async ({
+  page,
+  core,
+}) => {
+  const bars = 279;
+  const drums = core.song.tracks.find((t) => t.id === 't5')!;
+  const notes = Array.from({ length: bars * 4 }, (_, i) => {
+    return { id: `k${i}`, beat: i, drum: 'kick' as const, velocity: 100 };
+  });
+  drums.clips = [{ id: 'long', kind: 'drums', name: 'A song', start: 64, length: bars * 4, notes }];
+  await openApp(page, core);
+  await page.mouse.dblclick(await beatX(page, 88), await laneY(page, 3, 50));
+  const grid = page.locator('.drums .dgrid');
+  const cell = (drum: string, col: number) =>
+    grid.locator(`[data-drum="${drum}"][data-col="${col}"]`);
+  await expect(cell('kick', 4)).toHaveAttribute('data-velocity', '100');
+  expect(await grid.locator('.dcell').count()).toBeLessThan(9 * 300);
+  await expect(grid).toHaveAttribute('aria-colcount', String(bars * 16 + 1));
+
+  // To the end with the wheel or the bar: the last column is there, in its place and usable.
+  const last = bars * 16 - 1;
+  await page.locator('.drums .dscroll').evaluate((el) => (el.scrollLeft = el.scrollWidth));
+  await expect(cell('kick', last - 3)).toHaveAttribute('data-velocity', '100');
+  expect(await grid.locator('.dcell').count()).toBeLessThan(9 * 300);
+  const at = (await cell('ride', last).boundingBox())!;
+  const frame = (await page.locator('.drums .dscroll').boundingBox())!;
+  expect(at.x + at.width).toBeLessThanOrEqual(frame.x + frame.width + 1);
+  // The names of the drums stay at the left, each beside its own row.
+  const labels = await grid
+    .locator('.dlabel')
+    .evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).map((b) => [b.x, b.y]));
+  // At the left of what shows, inside its 3 px border: all at one x they are out of sight, too.
+  for (const [x] of labels) expect(x).toBeCloseTo(frame.x + 3, 0);
+  expect(labels.at(-1)![1]).toBeCloseTo(at.y, 0);
+  // So does the number of a bar whose beginning is out of sight, until the next one takes its place.
+  await page.locator('.drums .dscroll').evaluate((el) => (el.scrollLeft = 20.5 * 16 * 16));
+  const names = (await grid.locator('.dlabel').first().boundingBox())!;
+  await expect
+    .poll(() =>
+      grid.locator('.dbar span').evaluateAll(
+        (els, edge) =>
+          els
+            .map((el) => ({ bar: el.textContent, x: el.getBoundingClientRect().x }))
+            .filter(({ x }) => x >= edge)
+            .map(({ bar }) => bar)[0],
+        names.x + names.width - 1,
+      ),
+    )
+    // The clip starts at bar 17.
+    .toBe('37');
+  await page.locator('.drums .dscroll').evaluate((el) => (el.scrollLeft = el.scrollWidth));
+  await cell('ride', last).click();
+  expect((await core.waitFor('drums.addNote')).args).toMatchObject({
+    clipId: 'long',
+    beat: last / 4,
+    drum: 'ride',
+  });
+
+  // The arrows take the cell they walk to into sight.
+  await page.locator('.drums .dscroll').evaluate((el) => (el.scrollLeft = 0));
+  await expect(cell('kick', 0)).toBeVisible();
+  await grid.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(cell('ride', last - 1)).toHaveClass(/focus/);
+  await expect(cell('ride', last - 1)).toBeInViewport();
+});
+
 test('Esc while a hit is held for its loudness puts it back; the grid stays open', async ({
   page,
   core,
@@ -340,4 +408,24 @@ test.describe('the clip open in the drum grid stays', () => {
     expect(JSON.stringify(paste.args)).not.toContain('c419');
     expect((paste.args.clips as unknown[]).length).toBe(1);
   });
+});
+
+test('the bars above the grid have the numbers of the song, and its lines', async ({
+  page,
+  core,
+}) => {
+  const drums = core.song.tracks.find((t) => t.id === 't5')!;
+  const [first] = drums.clips;
+  // One starts on the third beat of bar 17.
+  drums.clips = [{ ...first!, id: 'late', start: 66, length: 18, notes: [] } as DrumClip];
+  await openApp(page, core);
+  await page.mouse.dblclick(await beatX(page, 70), await laneY(page, 3, 50));
+  const bars = page.locator('.dbar');
+  await expect(bars).toHaveText(['17', '18', '19', '20', '21']);
+  // Bar 18 begins eight sixteenths after the clip, where the line is.
+  const x = async (sel: string) => (await page.locator(sel).first().boundingBox())!.x;
+  const begins = (await bars.nth(1).boundingBox())!.x;
+  expect(begins).toBeCloseTo(await x('.dcell[data-drum="kick"][data-col="8"]'), 0);
+  await expect(page.locator('.dcell[data-drum="kick"][data-col="7"]')).toHaveClass(/ bar/);
+  await expect(page.locator('.dcell[data-drum="kick"][data-col="15"]')).not.toHaveClass(/ bar/);
 });

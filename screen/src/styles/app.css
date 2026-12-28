@@ -396,6 +396,14 @@ button:disabled { cursor: default; }
   background: var(--bg); border-right: 3px solid var(--ink);
   border-bottom: 1px solid var(--gridbar); font: 800 10px var(--font-ui); letter-spacing: .08em;
   white-space: nowrap; }
+/* The numbers of the bars stay above the columns when a low window scrolls them. */
+.dbars, .dbar { position: sticky; top: 0; z-index: 3; background: var(--bg); color: var(--text);
+  border-bottom: 1px solid var(--ink); font: 800 10px/17px var(--font-ui);
+  letter-spacing: .08em; }
+.dbars { left: 0; z-index: 4; padding: 0 8px; border-right: 3px solid var(--ink); }
+.dbar { border-right: 3px solid var(--ink); }
+.dbar span { position: sticky; display: inline-block; padding: 0 4px;
+  font-variant-numeric: tabular-nums; }
 .dcell { position: relative; border-right: 1px solid var(--grid);
   border-bottom: 1px solid var(--gridbar); background: var(--panel); touch-action: none; }
 .dcell.beat { border-right-color: var(--gridbar); }
@@ -490,6 +498,8 @@ button:disabled { cursor: default; }
   text-overflow: ellipsis; vertical-align: bottom; }
 .status .solopill b { font-weight: 900; text-decoration: underline; }
 @media (max-width: 1439px) { .status .solopill .sp-who { display: none; } }
+/* So it does beside a record that is being read, which takes a place in the bar for that long. */
+.status:has(.readpill) .sp-who { display: none; }
 .status .styles { display: flex; gap: 4px; align-items: center; }
 .status .styles button { font: 800 10px var(--font-ui); letter-spacing: .06em; padding: 1px 6px;
   border: 2px solid var(--ink); }

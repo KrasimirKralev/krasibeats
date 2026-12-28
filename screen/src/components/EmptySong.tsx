@@ -2,6 +2,7 @@ import { useState, type WheelEvent } from 'react';
 import type { Song } from '../../../core/src/model/types.ts';
 import { importAudio } from '../actions-arrange.ts';
 import { openAudioPanel } from '../actions-devices.ts';
+import { openRecord } from '../actions-record.ts';
 import { openDemo } from '../actions-song.ts';
 import { server, useStore } from '../api/store.ts';
 
@@ -49,6 +50,9 @@ export function EmptySong({ song }: { song: Song }) {
           </button>
           <button type="button" className="mini" onClick={importAudio}>
             Import audio…
+          </button>
+          <button type="button" className="mini" onClick={() => openRecord()}>
+            Drums from a link…
           </button>
           <button type="button" className="mini" onClick={openAudioPanel}>
             Audio settings

@@ -10,6 +10,7 @@ import {
 } from './actions-arrange.ts';
 import { toggleSongPanel } from './actions-song.ts';
 import { ApiError, call } from './api/client.ts';
+import { copyText } from './api/clipboard.ts';
 import {
   pasteCommands,
   loopArgs,
@@ -55,7 +56,7 @@ import {
   type View,
 } from './interaction/coords.ts';
 import { consolidateAsk, menuPlace, partToast } from './interaction/track-menu.ts';
-import { beatsPerBar } from './interaction/format.ts';
+import { beatsPerBar, counted } from './interaction/format.ts';
 import { inSongPanel, inSync, type Action } from './interaction/keyboard.ts';
 import { clipRefs, findClip, isRange, pruneSelection, spanOf } from './interaction/selection.ts';
 import { coarser, finer, gridStep, snapBeat } from './interaction/snap.ts';
@@ -274,14 +275,23 @@ function clipboardFromClips(s: Song, clipIds: readonly string[]): ClipboardTrack
   return [...rows.entries()].sort((a, b) => a[0] - b[0]).map(([row, clips]) => ({ row, clips }));
 }
 
+/**
+ * What was copied last is what is pasted, here or in another program. The text says so there, and a
+ * link that is in its place at the next Ctrl+V is newer. False: there was nothing to copy, and what
+ * was copied before stays, here and there.
+ */
+function keepCopied(clipboard: ClipboardTrack[]): boolean {
+  const n = clipboard.reduce((sum, row) => sum + row.clips.length, 0);
+  if (n === 0) return false;
+  setUi({ clipboard, clipboardTold: copyText(`${counted(n, 'clip')} copied in KrasiBeats`) });
+  return true;
+}
+
 export async function copy(clipIds = selectedClips()): Promise<boolean> {
   const s = song();
   const u = ui.get();
   if (!s) return false;
-  if (clipIds.length > 0) {
-    setUi({ clipboard: clipboardFromClips(s, clipIds) });
-    return true;
-  }
+  if (clipIds.length > 0) return keepCopied(clipboardFromClips(s, clipIds));
   if (isRange(u.selection)) {
     const { trackIds, start, end } = u.selection;
     const res = await run<RangeCopyResult>('range.copy', { trackIds, start, end });
@@ -292,8 +302,7 @@ export async function copy(clipIds = selectedClips()): Promise<boolean> {
       row: order.indexOf(g.trackId) - first,
       clips: g.clips,
     }));
-    setUi({ clipboard: rows.filter((r) => r.row >= 0) });
-    return true;
+    return keepCopied(rows.filter((r) => r.row >= 0));
   }
   return false;
 }

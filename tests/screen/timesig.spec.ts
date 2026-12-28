@@ -32,19 +32,23 @@ test('the time signature next to the tempo: 9/8 and 6/8 move the bars and the dr
   expect(Math.round(await barLabelX(page, 16))).toBe(
     Math.round(lanes.x + (67.5 - B1_PLACE.start) * B1_PLACE.pxPerBeat + 5),
   );
-  // The drum grid draws a bar line every 18 sixteenths.
+  // The drum grid draws a bar line every 18 sixteenths, where the song has them: the clip starts at
+  // beat 80, and bar 19 at 81.
   await page.mouse.dblclick(await beatX(page, 88), await laneY(page, 3, 50));
   const cell = (col: number) => page.locator(`.drums [data-drum="kick"][data-col="${col}"]`);
-  await expect(cell(17)).toHaveClass(/\bbar\b/);
+  await expect(cell(3)).toHaveClass(/\bbar\b/);
+  await expect(cell(21)).toHaveClass(/\bbar\b/);
   await expect(cell(15)).not.toHaveClass(/\bbar\b/);
+  await expect(page.locator('.dbar').nth(1)).toHaveText('19');
 
   await sig.click();
   await num.fill('6');
   await num.press('Enter');
   expect((await core.waitFor('song.setTimeSig', 2)).args).toEqual({ num: 6, den: 8 });
   await expect(sig).toHaveText(/6\/8/);
-  await expect(cell(11)).toHaveClass(/\bbar\b/);
-  await expect(cell(17)).not.toHaveClass(/\bbar\b/);
+  // Bars of three beats: 28 starts at 81, 29 at 84.
+  await expect(cell(15)).toHaveClass(/\bbar\b/);
+  await expect(cell(21)).not.toHaveClass(/\bbar\b/);
   expect(Math.round(await barLabelX(page, 24))).toBe(
     Math.round(lanes.x + (69 - B1_PLACE.start) * B1_PLACE.pxPerBeat + 5),
   );
