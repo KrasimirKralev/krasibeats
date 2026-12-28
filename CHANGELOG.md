@@ -19,6 +19,15 @@ What people can notice, newest first. Versions follow [semantic versioning](http
   A bass from 1.0 keeps its sound until it is made again; with a new sound it is about 3 dB softer, so
   give its clip a little gain.
 
+**The agent has better hands**
+
+- "Balance the two guitars": it measures how loud they are and how they sound, sets the faders and a
+  small EQ, and says what was different (`mix.balance`).
+- "Make them laid back", "push a little": all the parts move together by a few milliseconds and keep
+  their ends (`sync.lean`).
+- "An effect for the intro": one stretch sounds like a small radio, echoes in time, comes in from a big
+  room or swells up from nothing, on a track of its own (`range.effect`).
+
 A bass made with 1.1 plays in 1.0, but 1.0 cannot read its notes.
 
 ## 1.0.0 (2026-12-25)

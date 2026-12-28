@@ -52,7 +52,7 @@ export interface SyncCheck {
   text: string;
 }
 
-interface Target {
+export interface SyncTarget {
   track: Track;
   clip: AudioClip;
 }
@@ -145,7 +145,10 @@ export function verdictOf(m: Pick<Measure, 'offsetMs' | 'confidence' | 'driftMs'
 }
 
 /** The audio clips asked for, once each, in song order. */
-function pickTargets(song: Song, request: SyncRequest): Target[] {
+export function pickTargets(
+  song: Song,
+  request: Pick<SyncRequest, 'clipIds' | 'trackIds'>,
+): SyncTarget[] {
   const wanted = new Set<string>();
   const all = !request.clipIds && !request.trackIds;
   for (const id of request.clipIds ?? []) {
@@ -166,7 +169,7 @@ function pickTargets(song: Song, request: SyncRequest): Target[] {
     }
     for (const clip of track.clips) wanted.add(clip.id);
   }
-  const targets: Target[] = [];
+  const targets: SyncTarget[] = [];
   for (const track of song.tracks) {
     for (const clip of track.clips) {
       if (clip.kind === 'audio' && (all || wanted.has(clip.id))) targets.push({ track, clip });
@@ -269,7 +272,7 @@ function circularSe(m: Circular, periodMs: number): number {
 async function measureAgainstGrid(
   song: Song,
   songDir: string,
-  { clip }: Target,
+  { clip }: SyncTarget,
   pause: Pause,
 ): Promise<Measure> {
   const audio = await clipEnvelope(song, songDir, clip, pause);
@@ -501,7 +504,7 @@ function peakConfidence(p: Peak): number {
 async function measureAgainstTrack(
   song: Song,
   songDir: string,
-  { clip }: Target,
+  { clip }: SyncTarget,
   ref: Reference,
   pause: Pause,
 ): Promise<Measure> {
@@ -681,7 +684,7 @@ function ms(value: number): string {
 
 function describe(
   song: Song,
-  { track, clip }: Target,
+  { track, clip }: SyncTarget,
   r: SyncReading,
   m: Measure,
   ref: Track | null,

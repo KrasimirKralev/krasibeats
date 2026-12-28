@@ -60,10 +60,14 @@ export function addTrack(song: Song, args: AddTrackArgs): string {
 }
 
 /** An empty track right below `source` with its sound and its input, neither armed nor muted. */
-function trackLike(song: Song, source: Track): Track {
+export function trackLike(
+  song: Song,
+  source: Track,
+  name: string = nextName(song, source.name),
+): Track {
   const { volume, pan, reverbSend } = source;
   const track: Track = {
-    ...makeTrack(source.kind, nextName(song, source.name), source.color),
+    ...makeTrack(source.kind, name, source.color),
     ...{ volume, pan, reverbSend },
     effects: source.effects.map((fx) => ({ ...structuredClone(fx), id: newId('fx') })),
   };

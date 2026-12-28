@@ -314,6 +314,14 @@ and **POP OUT** gives the agent a window of its own.
 
 <img src="media/guide/agent.png" width="470" alt="The agent pop-up with the ready sentences LOOP CHORUS, CLEAN NOISE, BOUNCE MIX, DRUMS FOR THE GUITAR and BASS FOR THE GUITAR">
 
+Some things it does in one step:
+
+| Say | What happens |
+| --- | --- |
+| _balance the two rhythm guitars_ | They are measured, then equally loud and a little more alike in tone |
+| _make them laid back_ | All the parts you name play a few milliseconds later, together |
+| _an effect for the intro_ | That stretch sounds like a small radio, echoes in time, comes in from a big room or swells up from nothing. It gets a track of its own right below |
+
 The agent cannot record, undo, open songs or hear. More, and how to use your own agent, is in
 [Drive KrasiBeats](agents.md).
 

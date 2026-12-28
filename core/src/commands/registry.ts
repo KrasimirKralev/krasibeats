@@ -8,6 +8,7 @@ import { DEVICE_COMMANDS } from './device-defs.ts';
 import { EXPORT_COMMANDS } from './export-defs.ts';
 import { IMPORT_COMMANDS } from './import-defs.ts';
 import { LISTEN_COMMANDS } from './listen-defs.ts';
+import { MIX_COMMANDS } from './mix-defs.ts';
 import { PARTS_COMMANDS } from './parts-defs.ts';
 import { RUNTIME_COMMANDS } from './runtime-defs.ts';
 import { SONG_COMMANDS } from './song-defs.ts';
@@ -62,6 +63,7 @@ export const COMMANDS: ReadonlyMap<string, CommandDef> = new Map(
     ...LISTEN_COMMANDS,
     ...PARTS_COMMANDS,
     ...SYNC_COMMANDS,
+    ...MIX_COMMANDS,
     ...DEVICE_COMMANDS,
     ...APP_COMMANDS,
     ...VERSION_COMMANDS,

@@ -82,6 +82,28 @@ describe('measureLoudness', () => {
     expect(Math.abs(lufs - level)).toBeLessThanOrEqual(0.1);
     expect(Math.abs(peakDb - level)).toBeLessThanOrEqual(0.1);
   });
+
+  it('of a stretch alone: what is louder before and after it does not count', async () => {
+    const path = join(h.core.songDir, await h.wav('parts.wav', 0.01));
+    // 3 s loud, 4 s soft, 3 s loud.
+    const level = (i: number) => (i >= 3 * RATE && i < 7 * RATE ? -30 : -10);
+    const x = Float32Array.from({ length: 10 * RATE }, (_, i) => sine(level(i))(i));
+    await writeFloatWav(path, [x, x], RATE);
+    const { lufs, peakDb } = await measureLoudness(ffmpeg, path, { start: 3, seconds: 4 });
+    expect(Math.abs(lufs + 30)).toBeLessThanOrEqual(0.1);
+    expect(Math.abs(peakDb + 30)).toBeLessThanOrEqual(0.2);
+    expect((await measureLoudness(ffmpeg, path)).lufs).toBeGreaterThan(-12);
+  });
+
+  it('a mono recording is as loud as the same sound on both sides, which is how it plays', async () => {
+    const x = Float32Array.from({ length: 4 * RATE }, (_, i) => sine(-20)(i));
+    const read = async (channels: Float32Array[]) => {
+      const path = join(h.core.songDir, 'sides.wav');
+      await writeFloatWav(path, channels, RATE);
+      return (await measureLoudness(ffmpeg, path)).lufs;
+    };
+    expect(Math.abs((await read([x])) - (await read([x, x])))).toBeLessThanOrEqual(0.1);
+  });
 });
 
 describe('the mix as it is', () => {
