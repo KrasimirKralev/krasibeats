@@ -9,7 +9,7 @@ contextBridge.exposeInMainWorld('kbShell', {
   getToken: () => ipcRenderer.invoke('kb:getToken'),
   showItem: (target) => ipcRenderer.send('kb:showItem', String(target)),
   pickProject: () => ipcRenderer.invoke('kb:pickProject'),
-  pickAudio: () => ipcRenderer.invoke('kb:pickAudio'),
+  pickAudio: (one) => ipcRenderer.invoke('kb:pickAudio', one === true),
   // Only for a file the user handed to the window: the page cannot make one up.
   pathForFile: (file) => webUtils.getPathForFile(file),
 });

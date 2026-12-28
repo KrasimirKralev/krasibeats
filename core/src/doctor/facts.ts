@@ -181,7 +181,7 @@ export async function collectFacts(
     const dump = await pwDump(env).catch(() => undefined);
     return dump === undefined ? {} : { dump };
   };
-  const [version, osRelease, cards, found, engine, services, core, ffmpeg, songs, agent] =
+  const [version, osRelease, cards, found, engine, services, core, ffmpeg, ytdlp, songs, agent] =
     await Promise.all([
       programVersion(),
       system('/etc/os-release'),
@@ -191,6 +191,7 @@ export async function collectFacts(
       serviceFacts(root, env),
       running ? coreFacts(configDir) : null,
       findExecutable('ffmpeg', env),
+      findExecutable('yt-dlp', env),
       songsFacts(songsDirFor(settings, env)),
       agentFacts(settings, env),
     ]);
@@ -208,6 +209,7 @@ export async function collectFacts(
     core,
     audio: settings.audio,
     ffmpeg: ffmpeg !== undefined,
+    ytdlp: ytdlp !== undefined,
     songs,
     settingsFile: join(configDir, 'settings.json'),
     ...(settingsProblem ? { settingsProblem } : {}),

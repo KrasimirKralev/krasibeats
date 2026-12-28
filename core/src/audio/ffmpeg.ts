@@ -23,22 +23,30 @@ export class FfmpegError extends Error {
 const running = new Set<ChildProcess>();
 const ended = new WeakSet<ChildProcess>();
 
-/** Runs ffmpeg and returns what it wrote on stderr; its last line is the message of a failure. */
-export function runFfmpeg(ffmpeg: string, args: string[]): Promise<string> {
+/**
+ * Runs ffmpeg and returns what it wrote on stderr; its last line is the message of a failure. With
+ * `signal` it can be ended before.
+ */
+export function runFfmpeg(ffmpeg: string, args: string[], signal?: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
     const child = spawn(ffmpeg, ['-nostdin', '-hide_banner', ...args], {
       stdio: ['ignore', 'ignore', 'pipe'],
     });
     running.add(child);
     let stderr = '';
-    const limit = setTimeout(() => child.kill('SIGKILL'), LIMIT_MS);
+    const end = () => child.kill('SIGKILL');
+    const limit = setTimeout(end, LIMIT_MS);
+    signal?.addEventListener('abort', end, { once: true });
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
       stderr = (stderr + chunk).slice(-STDERR_KEPT);
     });
     const settle = (fail: FfmpegError | null) => {
       clearTimeout(limit);
+      signal?.removeEventListener('abort', end);
       running.delete(child);
-      if (fail) reject(fail);
+      if (signal?.aborted) reject(signal.reason);
+      else if (fail) reject(fail);
       else resolve(stderr);
     };
     child.on('error', (error) => settle(new FfmpegError('', error.message)));

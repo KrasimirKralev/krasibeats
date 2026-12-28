@@ -2,6 +2,7 @@
 import type { AudioHost, AudioTimes } from './audio/device-service.ts';
 import type { Core } from './core.ts';
 import type { Engine } from './engine/engine.ts';
+import type { ReadingState, RecordReaderOptions } from './import/record-reader.ts';
 import type { Beats, Song } from './model/types.ts';
 import type { Settings } from './store/settings.ts';
 
@@ -55,6 +56,8 @@ export interface CoreEvents {
   recording: [{ takeNumber: number; tracks: string[] }];
   /** `nothing` (with `takeNumber`) only when a take that ran added no clip (docs/api.md). */
   recorded: [{ clipIds: string[]; takeNumber?: number; nothing?: NothingRecorded }];
+  /** How far `drums.fromRecord` is; null when it has ended, well or not. */
+  reading: [ReadingState | null];
 }
 
 /** Whether the agent could answer a message now, and in one plain sentence why not. */
@@ -123,6 +126,8 @@ export interface CoreOptions {
   recoveryWaitMs?: number;
   /** How long a `mix.preview` lasts without a refresh (default 3 s). */
   mixPreviewTtlMs?: number;
+  /** Stand-ins for the programs and the network that read a record. */
+  recordReader?: RecordReaderOptions;
 }
 
 export interface ExecuteResult {

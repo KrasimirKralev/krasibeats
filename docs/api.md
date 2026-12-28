@@ -285,9 +285,11 @@ from.
 | `drums.quantize` | `{ clipId, grid, strength?, noteIds? }` | `{ moved }` | yes, "Quantize" |
 | `drums.notes` | `{ clipId, start?, end? }` | `{ notes: { id, beat, drum, velocity }[] }` | – |
 | `drums.fromTrack` | `{ sourceTrackId, start?, end?, targetTrackId?, style?, intensity?, fills?, feel?, replace?, newTrack? }` | `{ trackId, clipId, notes, summary }` | yes, "Write drums" |
+| `drums.fromRecord` | `{ link \| path, start?, end?, bpm?, shift?, feel?, tempo?, at?, targetTrackId?, replace?, newTrack?, instead? }` | `{ trackId, clipId, title, notes, bars, bpm, sure, start, seemsIn?, summary }` | yes, "Drums from a record" |
+| `drums.stopReading` | – | `{ stopped }` | – |
 
-Beats in these commands are from the start of the clip, except in `drums.addClip` and
-`drums.fromTrack`. `drum` is `kick`, `snare`, `hatClosed`, `hatOpen`, `tomHigh`, `tomMid`,
+Beats in these commands are from the start of the clip, except in `drums.addClip`,
+`drums.fromTrack` and `drums.fromRecord`. `drum` is `kick`, `snare`, `hatClosed`, `hatOpen`, `tomHigh`, `tomMid`,
 `tomFloor`, `crash` or `ride` ([song-format.md](song-format.md)). `velocity` is 1 to 127, default
 100.
 
@@ -332,6 +334,50 @@ clip over the span heard.
   keeps the last two such hearings, so another style or feel over the same recording needs no new one.
 - The same call again while the first still runs: 400 at once, "These drums are already being
   written: wait a moment".
+
+`drums.fromRecord`: hears the drums in a finished mix and writes them as one drum clip in the bars
+of the song.
+- `link`: a YouTube link, or a text with one in it. Only the id of the video goes on, to the
+  `yt-dlp` of this computer. YouTube turns down some downloads by chance: it is tried up to six
+  times. `path`: any sound file ffmpeg reads, by its full path. One of the two.
+- `start` and `end` in **seconds** of the record read a part of it: at least 1 second, at most 20
+  minutes at once.
+- `bpm`: about how fast it is, when it was counted at half or twice the tempo; one that its hits do not
+  fit is refused (as triplets they fit a third, two thirds and one and a half times the tempo, too).
+  `shift` (-16 to 16): the bar starts so many beats later. Both use what was heard before: the last four
+  records are kept until the program closes, so such a call takes well under a second. `instead`, the
+  `clipId` of the earlier reading: the new clip takes its place, at its start and on its track. When it
+  gets longer and another clip is in the way, it goes to another track.
+- `feel`: `record` (default) puts each drum as early or late as it usually is at that place of the
+  bar, `grid` puts every hit on the nearest line.
+- `tempo`: `record` gives the song the tempo of the record, `song` leaves the song's. Left out, a
+  song with no other clip takes it and one with clips keeps its own. The notes are in beats either
+  way.
+- `at` (beats, default 0) is where bar 1 of the clip goes. The first bar with drums is bar 1.
+- It writes to the first drum track with nothing in that span, else to a new one. With
+  `targetTrackId`, `replace` or `newTrack` as `drums.fromTrack`.
+- The bars are counted in the time signature of the song, 3/4, 6/8 or 7/8 as well. When the kicks and
+  snares do not come back after such a bar, but do after one of 4/4, 3/4, 5/4 or 7/8, the result has
+  it in `seemsIn` ([7, 8]), and the `summary` says to set the song to it (`song.setTimeSig`) and to
+  read the record again. 7/8 and 5/4 are mostly found that way; a waltz mostly is not: two of its bars
+  look like one of 4/4 that swings. Nor is a record in 4/4 when the song is in 3/4 or 5/4.
+- `title` is the video's, or the file's name. `bpm` is what was counted, `start` the second of the
+  record where bar 1 is, below 0 when the record begins in the middle of that bar. `sure` (0 to 1): how
+  sure tempo and start of the bar are; below 0.9 the `summary` says how to correct them.
+- It runs beside the queue: the song can be edited and played meanwhile, and `reading` events say how
+  far it is. One record at a time. `drums.stopReading` ends it; the call that waits gets 400 "Reading
+  the record was stopped".
+- The first reading downloads what it reads with into the settings folder: `drum-reader/adtof.pth`
+  (3.6 MB) hears the drums, `drum-reader/beat-this-small.ckpt` (8.5 MB) helps to find the first beat of
+  the bar. They are not part of KrasiBeats. The authors of the first allow non-commercial use only
+  (CC BY-NC-SA 4.0); the second has the MIT licence, and a record is read without it when it cannot be
+  downloaded: then the `summary` says so, and the next call reads the record again once it is here.
+  The sound itself is deleted as soon as it was heard.
+- 400 "There are no drums in it", "There are too few drums in it to count its bars: read a longer
+  part", "Its drums cannot be counted at N bpm", "Reading a link needs yt-dlp…", "Could not read this
+  link: …", "Could not read this record: …", "Another record is being read: wait until it is done, or
+  stop it first", "Another song was opened meanwhile, so no drums were written", and "Stop recording
+  first" during a take.
 
 ## Bass
 
@@ -682,8 +728,8 @@ Each SSE message has `event:` = type and `data:` = JSON. A ping comes every 15 s
 reads too slowly may miss `meters` and `transport` messages.
 
 - `hello` `{ rev, engine: { connected, driver, deviceOk, device?, sampleRate }, notice? }`: the
-  first message after connect, followed by `song`, and by `recording` while a take runs. `driver` is
-  null until the engine has connected once.
+  first message after connect, followed by `song`, by `recording` while a take runs, and by
+  `reading`. `driver` is null until the engine has connected once.
   - `notice` (plain words) is there when a file could not be read as the core started:
     - `song.json` of the last song: its newest good `versions/` copy was opened and written back as
       `song.json`, with the damaged file kept beside it as `song.damaged-<stamp>.json`; or no
@@ -711,6 +757,9 @@ reads too slowly may miss `meters` and `transport` messages.
 - `recorded` `{ clipIds }`: when it lands. When a take that ran added no clip, it also carries
   `takeNumber` and `nothing`: `'count-in'` (it stopped inside the count-in) or `'empty'` (no audio
   and no pad hit came back). The file of such a take stays in `audio/`.
+
+- `reading` `{ step: 'fetch'|'hear', part }`, or `null` when it is over: what `drums.fromRecord` does
+  now. `part` is how much of the step is done, 0 to 1.
 
 ## Peaks
 

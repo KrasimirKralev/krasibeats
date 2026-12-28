@@ -246,14 +246,15 @@ ipcMain.handle('kb:pickProject', async (event) => {
   return picked.canceled || !picked.filePaths[0] ? '' : picked.filePaths[0];
 });
 
-ipcMain.handle('kb:pickAudio', async (event) => {
-  // As for a project: the page learns the paths the user picks, the core reads the files.
+ipcMain.handle('kb:pickAudio', async (event, one) => {
+  // As for a project: the page learns the paths the user picks, the core reads the files. `one` is
+  // for DRUMS FROM A LINK, which reads one record at a time.
   const frameUrl = event.senderFrame ? event.senderFrame.url : '';
   if (!sameOrigin(frameUrl)) return [];
   const options = {
-    title: 'Import audio',
+    title: one ? 'Drums from a sound file' : 'Import audio',
     defaultPath: app.getPath('music'),
-    properties: ['openFile', 'multiSelections'],
+    properties: one ? ['openFile'] : ['openFile', 'multiSelections'],
     filters: [
       // The desktop's dialog tells .wav from .WAV.
       { name: 'Sound files', extensions: SOUND_FILES.flatMap((e) => [e, e.toUpperCase()]) },

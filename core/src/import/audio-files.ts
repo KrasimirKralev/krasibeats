@@ -54,7 +54,7 @@ export function soundName(path: string): string {
 }
 
 /** Why `path` cannot even be opened, before ffmpeg sees it; a pipe or a device never ends. */
-async function whyNotReadable(path: string): Promise<string | null> {
+export async function whyNotReadable(path: string): Promise<string | null> {
   if (!isAbsolute(path)) return 'its full path is needed';
   try {
     const info = await stat(path);
@@ -68,7 +68,8 @@ async function whyNotReadable(path: string): Promise<string | null> {
   }
 }
 
-function whyNotDecoded(error: unknown): string {
+/** Why ffmpeg made nothing of a file. */
+export function whyNotDecoded(error: unknown): string {
   if (error instanceof FfmpegError) {
     if (/matches no streams/i.test(error.stderr)) return 'there is no sound in it';
     return /no space left on device/i.test(error.stderr) ? DISK_FULL : NOT_SOUND;

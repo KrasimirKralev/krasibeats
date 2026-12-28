@@ -104,6 +104,7 @@ export async function startServer(opts: ServerOptions): Promise<CoreServer> {
   const onAgent = (data: unknown) => hub.broadcast('agent', data);
   const onRecording = (data: unknown) => hub.broadcast('recording', data);
   const onRecorded = (data: unknown) => hub.broadcast('recorded', data);
+  const onReading = (data: unknown) => hub.broadcast('reading', data);
   const onTransport = (data: unknown) => hub.broadcast('transport', data, true);
   const onMeters = (data: unknown) => hub.broadcast('meters', data, true);
   core.on('song', onSong);
@@ -112,6 +113,7 @@ export async function startServer(opts: ServerOptions): Promise<CoreServer> {
   core.on('agent', onAgent);
   core.on('recording', onRecording);
   core.on('recorded', onRecorded);
+  core.on('reading', onReading);
   core.on('transport', onTransport);
   core.on('meters', onMeters);
 
@@ -187,6 +189,7 @@ export async function startServer(opts: ServerOptions): Promise<CoreServer> {
           ['hello', helloEvent()],
           ['song', core.songEvent()],
           ...(take ? ([['recording', take]] as [string, unknown][]) : []),
+          ['reading', core.records.state],
         ]);
         return;
       }
@@ -273,6 +276,7 @@ export async function startServer(opts: ServerOptions): Promise<CoreServer> {
       core.off('agent', onAgent);
       core.off('recording', onRecording);
       core.off('recorded', onRecorded);
+      core.off('reading', onReading);
       core.off('transport', onTransport);
       core.off('meters', onMeters);
       hub.close();

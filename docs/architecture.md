@@ -137,6 +137,7 @@ place.
 | Where the core listens | `~/.config/krasibeats/core.json` (port and process id) |
 | Agent working folder | `~/.config/krasibeats/agent/` |
 | Engine settings | `~/.config/krasibeats/engine/` |
+| What reads the drums of a record | `~/.config/krasibeats/drum-reader/`, two files downloaded for the first one |
 | Engine socket | `$XDG_RUNTIME_DIR/krasibeats/engine.sock` |
 | Program, installed for you only | `~/.local/lib/krasibeats/versions/<version>/`, with `current` pointing at one |
 | Program, from the `.deb` | `/opt/krasibeats/` |
