@@ -1,6 +1,6 @@
 // drums.fromTrack, bass.fromTrack, bass.notes, bass.write through Core.execute, with hand-made
 // hearing behind the seam (core/src/music/hearing.ts): targets, replace, takes, undo, files.
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addAudioClip, startHarness } from '../../test/core-harness.ts';
@@ -46,10 +46,9 @@ function heard(request: ListenRequest, tuningCents = 0) {
     if (last && last.level === level) last.end += 4;
     else sections.push({ start: (from + i) * 4, end: (from + i + 1) * 4, level });
   });
-  return {
-    text: 'made',
-    data: buildListen(specs, { firstBeat: from * 4, sections, tuningCents }),
-  };
+  const { riff, ...data } = buildListen(specs, { firstBeat: from * 4, sections, tuningCents });
+  // Note by note only when it was asked for, as the hearing does.
+  return { text: 'made', data: request.riff ? { ...data, riff } : data };
 }
 
 let h: Harness;
@@ -261,15 +260,19 @@ describe('bass.fromTrack', () => {
       format: 'krasibeats-bass-notes',
       version: 1,
       tempo: 120,
-      sound: 'pluck',
-      source: { trackId: track('GUITAR').id, style: 'follow' },
+      sound: 'both',
     });
+    // No `transpose`: it was not asked for, so the next reading may choose the octave too.
+    expect(notes.source).toEqual({
+      ...{ trackId: track('GUITAR').id, style: 'bassist', feel: 'player' },
+    });
+    expect(requests).toEqual([expect.objectContaining({ riff: true })]);
     expect(notes.notes).toHaveLength(r.notes);
     expect(notes.notes.filter((n) => n.beat + n.length > 32 && n.beat < 40)).toEqual([]);
     expect((await readWavInfo(wav)).frames).toBe(64 * 0.5 * 48000);
     expect(r.summary).toMatch(
       new RegExp(
-        `^Bass for bars 1-16 after GUITAR \\(follow, pluck\\): ${r.notes} notes E1 to B1, ` +
+        `^Bass for bars 1-16 after GUITAR \\(bassist, both\\): ${r.notes} notes [A-G]#?\\d to [A-G]#?\\d, ` +
           'rests in bars 9-10, at the level of GUITAR( \\(clip gain -\\d+(\\.\\d)? dB\\))?\\.$',
       ),
     );
@@ -300,6 +303,86 @@ describe('bass.fromTrack', () => {
     expect(track('BASS').clips).toHaveLength(1);
   });
 
+  it('is a new take also where the clip lies between two thousandths of a beat', async () => {
+    // The hearing gives its span to a thousandth.
+    const r3 = (v: number) => Math.round(v * 1000) / 1000;
+    useHearing(async (request) => {
+      const { data, text } = heard(request);
+      return { text, data: { ...data, start: r3(request.start ?? 0), end: r3(request.end ?? 64) } };
+    });
+    const { clipId } = await h.run<{ clipId: string }>('bass.fromTrack', {
+      sourceTrackId: track('GUITAR').id,
+    });
+    await h.run('song.setTempo', { bpm: 100 });
+    const clip = () => clipOf(clipId) as AudioClip;
+    expect(clip().length).toBeCloseTo(53.3333, 3);
+    // As the window asks for another way.
+    const again = await h.run<{ clipId: string; summary: string }>('bass.fromTrack', {
+      sourceTrackId: track('GUITAR').id,
+      targetTrackId: track('BASS').id,
+      ...{ start: 0, end: clip().length, style: 'riff' },
+    });
+    expect(again.clipId).toBe(clipId);
+    expect(clip().takes).toHaveLength(2);
+  });
+
+  it('adds nothing when the same reading gives the same notes', async () => {
+    const make = (more = {}) =>
+      h.run<{ clipId: string; file: string; summary: string }>('bass.fromTrack', {
+        ...{ sourceTrackId: track('GUITAR').id, ...more },
+      });
+    const { clipId, file } = await make();
+    const before = undoDepth();
+    const same = await make();
+    expect(same).toMatchObject({
+      ...{ clipId, file, summary: 'Nothing new in GUITAR: the bass stays as it is.' },
+    });
+    expect(undoDepth()).toBe(before);
+    const takes = () => (clipOf(clipId) as AudioClip).takes.length;
+    expect(takes()).toBe(1);
+    // Another sound, another way, and the way back from notes changed by hand are all something new.
+    await make({ sound: 'pick' });
+    await make({ sound: 'pick', style: 'riff' });
+    expect(takes()).toBe(3);
+    const { notes } = await h.run<{ notes: BassNote[] }>('bass.notes', { clipId });
+    await h.run('bass.write', { clipId, notes: notes.slice(1) });
+    await make({ sound: 'pick', style: 'riff' });
+    expect(takes()).toBe(5);
+    // The sound of the take is gone from the folder: the same bass again brings it back.
+    const last = (clipOf(clipId) as AudioClip).takes.at(-1)!.file;
+    await unlink(join(h.core.songDir, last));
+    expect((await make({ sound: 'pick', style: 'riff' })).file).not.toBe(last);
+    expect(takes()).toBe(6);
+  });
+
+  it('writes nothing over another take than the one the notes were made from', async () => {
+    const { clipId } = await h.run<{ clipId: string }>('bass.fromTrack', {
+      sourceTrackId: track('GUITAR').id,
+    });
+    const clip = () => clipOf(clipId) as AudioClip;
+    const { id: takeId } = clip().takes[0]!;
+    const { notes } = await h.run<{ notes: BassNote[] }>('bass.notes', { clipId });
+    await h.run('bass.write', { clipId, takeId, notes: notes.slice(1) });
+    const before = undoDepth();
+    await expect(h.run('bass.write', { clipId, takeId, notes })).rejects.toThrow(
+      'This bass plays another take by now: look at its notes again',
+    );
+    expect(clip().takes).toHaveLength(2);
+    expect(undoDepth()).toBe(before);
+  });
+
+  it('says how many notes the bass does not have where they were asked for', async () => {
+    const asked = (transpose: number) =>
+      h.run<{ notes: number; summary: string }>('bass.fromTrack', {
+        ...{ sourceTrackId: track('GUITAR').id, style: 'riff', transpose },
+      });
+    expect((await asked(0)).summary).not.toContain('octave');
+    const low = await asked(-36);
+    expect(low.summary).toContain(
+      `, ${low.notes} of them in another octave than asked for (a bass has A0 to G4)`,
+    );
+  });
+
   it('refuses to write over existing clips on the BASS track unless replace', async () => {
     const { trackId } = await h.run<{ trackId: string }>('track.add', {
       kind: 'audio',
@@ -326,7 +409,8 @@ describe('bass.fromTrack', () => {
   it('round trip: each note of the notes file starts and sounds in the WAV where it says', async () => {
     const r = await h.run<{ file: string }>('bass.fromTrack', {
       sourceTrackId: track('GUITAR').id,
-      style: 'roots',
+      style: 'follow',
+      sound: 'pluck',
     });
     const path = join(h.core.songDir, r.file);
     const { notes } = JSON.parse(await readFile(`${path}.notes.json`, 'utf8')) as BassNotesFile;
@@ -350,6 +434,9 @@ describe('bass.notes and bass.write', () => {
     h.run<{ clipId: string; file: string; trackId: string }>('bass.fromTrack', {
       sourceTrackId: track('GUITAR').id,
       style: 'roots',
+      sound: 'pluck',
+      transpose: -24,
+      feel: 'grid',
     });
 
   it('bass.notes reads them back; a trimmed start moves them; other clips are refused', async () => {
@@ -360,7 +447,13 @@ describe('bass.notes and bass.write', () => {
     const read = await h.run<{ notes: BassNote[]; sound: string; tempo: number }>('bass.notes', {
       clipId,
     });
-    expect(read).toEqual({ notes: onDisk, sound: 'pluck', tempo: 120 });
+    expect(read).toEqual({
+      notes: onDisk,
+      sound: 'pluck',
+      tempo: 120,
+      // What the window shows as chosen when it opens the notes again.
+      source: { trackId: track('GUITAR').id, style: 'roots', transpose: -24, feel: 'grid' },
+    });
     await h.run('clip.trim', { clipId, edge: 'start', to: 4 });
     const trimmed = await h.run<{ notes: BassNote[] }>('bass.notes', { clipId });
     expect(trimmed.notes).toEqual(
@@ -441,8 +534,8 @@ describe('bass.notes and bass.write', () => {
       h.run('bass.write', { notes: [{ beat: 0, length: 1, midi: 28 }] }),
     ).rejects.toThrow('Give start (or the clipId of a written bass)');
     await expect(
-      h.run('bass.write', { start: 0, notes: [{ beat: 0, length: 1, midi: 23 }] }),
-    ).rejects.toThrow(/midi must be between 24 and 67/);
+      h.run('bass.write', { start: 0, notes: [{ beat: 0, length: 1, midi: 20 }] }),
+    ).rejects.toThrow(/midi must be between 21 and 67/);
   });
 });
 
@@ -532,6 +625,7 @@ describe('the bass plays at the guitar tuning (never at A440 beside a guitar tun
       const r = await h.run<{ file: string; summary: string }>('bass.fromTrack', {
         sourceTrackId: track('GUITAR').id,
         style: 'roots',
+        sound: 'pluck',
       });
       const off = await centsOff(r.file);
       expect(off.length).toBe(8);
@@ -547,6 +641,7 @@ describe('the bass plays at the guitar tuning (never at A440 beside a guitar tun
     const r = await h.run<{ file: string; summary: string }>('bass.fromTrack', {
       sourceTrackId: track('GUITAR').id,
       style: 'roots',
+      sound: 'pluck',
     });
     expect(r.summary).not.toMatch(/cents|tuned/);
     expect((await notesFile(r.file)).tuningCents).toBe(6);
@@ -557,6 +652,7 @@ describe('the bass plays at the guitar tuning (never at A440 beside a guitar tun
     const { clipId } = await h.run<{ clipId: string }>('bass.fromTrack', {
       sourceTrackId: track('GUITAR').id,
       style: 'roots',
+      sound: 'pluck',
     });
     const { notes } = await h.run<{ notes: BassNote[] }>('bass.notes', { clipId });
     const changed = notes.map((n, i) => (i === 1 ? { ...n, midi: n.midi + 5 } : n));
@@ -567,6 +663,7 @@ describe('the bass plays at the guitar tuning (never at A440 beside a guitar tun
     await h.run('clip.trim', { clipId, edge: 'end', to: 32 });
     const added = await h.run<{ file: string }>('bass.write', {
       start: 48,
+      sound: 'pluck',
       notes: [{ beat: 0, length: 2, midi: 33 }],
     });
     expect((await notesFile(added.file)).tuningCents).toBe(-33);
@@ -578,6 +675,7 @@ describe('the bass plays at the guitar tuning (never at A440 beside a guitar tun
     const { clipId, file } = await h.run<{ clipId: string; file: string }>('bass.fromTrack', {
       sourceTrackId: track('GUITAR').id,
       style: 'roots',
+      sound: 'pluck',
     });
     const path = join(h.core.songDir, `${file}.notes.json`);
     const { tuningCents: _dropped, ...old } = await notesFile(file);
@@ -590,6 +688,11 @@ describe('the bass plays at the guitar tuning (never at A440 beside a guitar tun
     await writeFile(path, JSON.stringify({ ...old, tuningCents: 'sharp' }));
     await h.run('clip.setTake', { clipId, take: 0 });
     await expect(h.run('bass.notes', { clipId })).rejects.toThrow('is damaged');
+    // The WAV without its notes: it was written by the program, and its name still says so.
+    await unlink(path);
+    await expect(h.run('bass.notes', { clipId })).rejects.toThrow(
+      'The notes of this bass are missing. Make the bass again',
+    );
   });
 });
 
@@ -626,13 +729,14 @@ describe('the bass sits at the level of the guitar it follows', () => {
     });
 
   it('its clip gain puts it at the loud end of the playing plus the track fader, the fader stays 0', async () => {
-    // A real take: about -15 dBFS while playing, fader -5.6, so about -20.6 in the mix.
+    // A real take: about -15 dBFS while playing, fader -8.6, so about -23.6 in the mix; the bass
+    // a decibel over it, as it was picked by ear.
     levelled(-15, -40);
-    await h.run('track.setVolume', { trackId: track('GUITAR').id, db: -5.6 });
+    await h.run('track.setVolume', { trackId: track('GUITAR').id, db: -8.6 });
     const r = await write();
     const clip = clipOf(r.clipId) as AudioClip;
     const inMix = (await notesRms(r.file)) + clip.gain;
-    expect(Math.abs(inMix - -20.6)).toBeLessThan(1);
+    expect(Math.abs(inMix - -22.6)).toBeLessThan(0.3);
     expect(clip.gain).toBeLessThanOrEqual(-3);
     expect(Math.round(clip.gain * 10) / 10).toBe(clip.gain);
     expect(track('BASS').volume).toBe(0);
@@ -651,12 +755,22 @@ describe('the bass sits at the level of the guitar it follows', () => {
     expect(r.summary).not.toContain('clip gain');
   });
 
-  it('a hot guitar never makes the bass louder than its file (gain 0, no level words)', async () => {
+  it('beside a loud guitar the bass goes over its file by what the file has left, and says its level', async () => {
+    // As loud as a distorted guitar is recorded: at the most 0 dB it sat under that guitar.
+    levelled(-14.7);
+    const r = await write();
+    const clip = clipOf(r.clipId) as AudioClip;
+    expect(clip.gain).toBeGreaterThan(0);
+    expect(Math.abs((await notesRms(r.file)) + clip.gain - -13.7)).toBeLessThan(0.3);
+    expect(r.summary).toContain(', at the level of GUITAR.');
+  });
+
+  it('a hot guitar never makes the bass clip (gain 4, no level words)', async () => {
     levelled(-3);
     await h.run('track.setVolume', { trackId: track('GUITAR').id, db: 6 });
     const r = await write();
-    expect((clipOf(r.clipId) as AudioClip).gain).toBe(0);
-    // Clamped at 0 dB the bass sits under the guitar: no claim of its level.
+    expect((clipOf(r.clipId) as AudioClip).gain).toBe(4);
+    // Held at 4 dB the bass sits under the guitar: no claim of its level.
     expect(r.summary).not.toContain('level');
     expect(r.summary).not.toContain('clip gain');
   });
@@ -900,10 +1014,15 @@ describe('bass.write refuses a bass longer than the hearing hears', () => {
 });
 
 describe('a hearing from inside a queued command is bounded', () => {
-  it('drums.fromTrack and bass.fromTrack ask for 20 s at most; its plain words reach the player', async () => {
+  it('to 20 s, or 40 s when it reads every note; its plain words reach the player', async () => {
     await h.run('drums.fromTrack', { sourceTrackId: track('GUITAR').id });
+    await h.run('bass.fromTrack', { sourceTrackId: track('GUITAR').id, style: 'follow' });
     await h.run('bass.fromTrack', { sourceTrackId: track('GUITAR').id });
-    expect(requests.map((r) => r.timeoutMs)).toEqual([20_000, 20_000]);
+    expect(requests.map((r) => [r.riff ?? false, r.timeoutMs])).toEqual([
+      [false, 20_000],
+      [false, 20_000],
+      [true, 40_000],
+    ]);
     useHearing(async () => {
       throw new UserError('Track GUITAR took too long to hear: try a shorter stretch');
     });

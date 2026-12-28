@@ -20,6 +20,7 @@ test('the signs of a track say what they do, the same in its header and in the m
     ['MON', SIGNS.monitor],
     ['M', SIGNS.mute],
     ['S', SIGNS.solo],
+    ['BASS', SIGNS.bass],
   ]);
   const strip = page.getByRole('group', { name: 'RHYTHM channel' });
   expect(await said(strip.locator('.sq'))).toEqual([

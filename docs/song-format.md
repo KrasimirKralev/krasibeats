@@ -25,7 +25,7 @@ My Song/
   audio/                         recordings and other sound files the clips play
     <track>-take-<n>-<time>.wav  a recorded take
     bass-<time>.wav              a written bass line
-    bass-<time>.wav.notes.json   the notes of that bass line
+    bass-<time>.wav.notes.json   the notes of that bass line, and how it was made
     <name>.wav.peaks             waveform cache (made again when missing)
   versions/                      older copies of song.json
   exports/                       MP3 and other exports

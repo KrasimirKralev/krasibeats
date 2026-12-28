@@ -29,7 +29,7 @@ keys are in [one table](#keys).
 terminal: it says what is wrong and what to do.
 
 What it does not have: it hosts no plug-ins (VST3, LV2, CLAP), has no amp simulation, and has no
-instruments besides a drum kit and a written bass. A track records one mono input.
+instruments besides a drum kit and a bass. A track records one mono input.
 
 ## First start and the demo song
 
@@ -224,12 +224,44 @@ bars already, it asks: **ON A NEW TRACK**, **REPLACE** or **CANCEL**.
 
 ## Bass
 
-Right-click the name of your recorded guitar track and press **MAKE BASS FROM THIS**. The bass line
-goes on the **BASS** track, as a clip you can move, trim and split. If **BASS** has other clips in
-those bars, it asks the same question as the drums. Made again over the same bars as one of its own
-bass clips, the new line becomes another take of that clip.
+1. Record a guitar, or import one.
+2. Press **BASS** next to the **M** and **S** of its track. (**MAKE BASS FROM THIS** in the track's
+   menu does the same.)
 
-The window has no bass note editor. To change notes, make the line again or ask the agent.
+KrasiBeats reads the riff note by note and plays it an octave lower on a recorded bass, on the
+**BASS** track. Its notes open under the song. The clip is an ordinary one: move it, trim it, split
+it. If **BASS** has other clips in those bars, it asks the same question as the drums.
+
+Record more on the guitar track and press **BASS** again: only the new part gets a bass. When every
+part has one, the button opens the notes.
+
+![The notes of a bass under the song: the ways BASS PLAYER, SAME RIFF and ROOTS, the timing, the sounds, and the notes on a grid with a key for each row](media/guide/bass-notes.png)
+
+**Have it played another way.** Each choice is a new take of the same clip, so you can go back.
+
+| | |
+| --- | --- |
+| **BASS PLAYER** | Your riff with a small change now and then |
+| **SAME RIFF** | Every note you play, an octave lower (two when you play high on the neck) |
+| **ROOTS** | One long note on each chord |
+| **WITH ME** · **ON THE GRID** | It starts its notes where you do, or on the beats of the song |
+| **FINGERS + PICK** · **FINGERS** · **PICK** · **DIRTY** | The sound. The notes stay as they are |
+
+**Change single notes.** Drag a note to another pitch or place. It moves in sixteenths; hold `Alt` to
+move it freely. `Ctrl` and `Shift` choose more than one. With the keys: `←` `→` go from note to note,
+`↑` `↓` change the pitch, `Shift+↑` `Shift+↓` an octave, `Alt+←` `Alt+→` move it, `Delete` takes it out,
+`Ctrl+Z` steps back and `Ctrl+Y` forward again. A bass plays one note at a time: a note that you put on
+another one takes its place.
+
+Nothing changes in the song until you press **WRITE** (or `Enter`), or choose another sound. Then all
+your changes become one new take. **CLOSE** or `Esc` brings the mixer back; changes that are not
+written yet are still there when you open the notes of that take again, until you close KrasiBeats.
+
+**NOTES** next to the **M** and **S** of the **BASS** track opens them at any time.
+
+It reads one line of single notes and power chords well, clean or distorted. Of a full chord it takes
+the lowest note. Very fast picking is the hardest: check those bars by ear. A guitar tuned lower than
+drop A# is not read right.
 
 ## Mix
 
@@ -381,6 +413,12 @@ Press `?` or `F1` to see the keys in the window.
 | `ALT+↑` `ALT+↓`                   | Move the track up, down                          |
 | `ENTER` `DEL`                     | Go to the marker, remove it                      |
 | `↑` `↓`                           | Turn it up, down · SHIFT: finer                  |
+| **In the notes of a bass**        |                                                  |
+| `←` `→`                           | Choose a note                                    |
+| `↑` `↓`                           | Its pitch · SHIFT: an octave                     |
+| `ALT+←` `ALT+→`                   | Move it by a sixteenth                           |
+| `DEL`                             | Take it out                                      |
+| `ENTER`                           | Write the changes                                |
 | **With the mouse**                |                                                  |
 | `CTRL+WHEEL`                      | Zoom where you point                             |
 | `SHIFT+WHEEL`                     | Along the song                                   |

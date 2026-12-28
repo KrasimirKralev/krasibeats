@@ -260,6 +260,30 @@ for (const style of ['cream', 'night'] as const) {
     expect(low).toEqual([]);
   });
 
+  // The notes of a bass: a chosen note, notes that are not written yet, the ways that wait.
+  test(`${style}: the notes of a bass are readable in every state (AA)`, async ({ page, core }) => {
+    await openApp(page, core, { style });
+    await page.getByRole('button', { name: 'Bass for LEAD' }).click();
+    await expect(page.locator('.bnote')).toHaveCount(16);
+    const low: string[] = [];
+    const panel = page.locator('.bass');
+    low.push(...(await lowIn(page, 'the notes of a bass')));
+    await page.locator('.bnote').first().click();
+    await expect(page.locator('.bnote.on')).toHaveCount(1);
+    low.push(...(await lowIn(page, 'a chosen note')));
+    await page.keyboard.press('ArrowUp');
+    await expect(panel.getByRole('button', { name: 'Write' })).toBeVisible();
+    low.push(...(await lowIn(page, 'a moved note, not written yet')));
+    await panel.getByRole('button', { name: 'Step back' }).click();
+    core.holdCommand('bass.fromTrack', true);
+    await panel.getByRole('button', { name: 'ROOTS' }).click();
+    await expect(panel.locator('.hint')).toHaveText('Listening to LEAD…');
+    low.push(...(await lowIn(page, 'the ways waiting')));
+    core.holdCommand('bass.fromTrack', false);
+    await expect(page.locator('.bnote')).toHaveCount(8);
+    expect(low).toEqual([]);
+  });
+
   test(`${style}: the sync panel is readable in every state (AA)`, async ({ page, core }) => {
     await openApp(page, core, { style });
     const low: string[] = [];

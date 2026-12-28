@@ -1,7 +1,7 @@
 // Drums and bass written to the player's recordings (contract: docs/api.md): hits in bulk,
 // parts made from what the hearing heard, and the bass as a rendered audio clip.
 import { BASS_SOUNDS } from '../audio/parts-types.ts';
-import { BASS_STYLES } from '../music/bass-writer.ts';
+import { BASS_STYLES } from '../music/bass-line.ts';
 import { addDrumNotes, drumNotes, setDrumNotes } from '../music/drum-notes.ts';
 import { DRUM_STYLES } from '../music/drum-writer.ts';
 import { DRUM_FEELS } from '../music/listen-time.ts';
@@ -28,7 +28,7 @@ const DRUM_LIST =
 const bassNote = obj({
   beat: num({ min: 0, max: MAX_BEAT, description: 'Beats from the clip start' }),
   length: num({ min: 1 / 64, max: MAX_BEAT, description: 'Beats' }),
-  midi: int({ min: 24, max: 67, description: 'MIDI note, 24 (C1) to 67 (G4); E1 = 28' }),
+  midi: int({ min: 21, max: 67, description: 'MIDI note, 21 (A0) to 67 (G4); E1 = 28' }),
   velocity: opt(int({ min: 1, max: 127, description: '1-127 (default 100)' })),
 });
 
@@ -121,16 +121,24 @@ export const PARTS_COMMANDS: CommandDef[] = [
   defineCommand({
     name: 'bass.fromTrack',
     description:
-      'Write a whole bass line to a recording in one call: the roots heard in each bar, in ' +
-      'bass range (lower when tuned down), resting in the pauses. style: follow (default, ' +
-      'a note on each played note), roots (one long note per bar), eighths. sound: pluck ' +
-      '(default) or fuzz. Rendered audio on the BASS track (made if missing); the same span ' +
-      'again adds a take; newTrack: true puts it on a new track below.',
+      'Write a whole bass line to a recording in one call; it reads each played note. style: ' +
+      'bassist (default, the riff an octave down with small changes), riff (note for note), ' +
+      'roots (a long note per chord), follow, eighths. sound: both (default: finger and pick), ' +
+      'finger, pick, dirt, pluck, fuzz. feel grid = on the beats. Audio on the BASS track (made ' +
+      'if missing); the same span again adds a take when the notes differ; newTrack: a new track.',
     args: obj({
       ...fromTrack,
       targetTrackId: opt(trackId),
       style: opt(oneOf(BASS_STYLES)),
       sound: opt(oneOf(BASS_SOUNDS)),
+      transpose: opt(
+        int({
+          min: -36,
+          max: 12,
+          description: 'Semitones from the recording (left out: an octave down, a high phrase two)',
+        }),
+      ),
+      feel: opt(oneOf(DRUM_FEELS)),
     }),
     undo: 'yes',
     label: 'Write bass',
@@ -159,6 +167,7 @@ export const PARTS_COMMANDS: CommandDef[] = [
       start: opt(beat()),
       trackId: opt(trackId),
       clipId: opt(clipId),
+      takeId: opt(str({ description: 'Refuse when the clip plays another take than this one' })),
       sound: opt(oneOf(BASS_SOUNDS)),
     }),
     undo: 'yes',

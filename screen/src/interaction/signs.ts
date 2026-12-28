@@ -7,6 +7,8 @@ export const SIGNS = {
   monitor: 'Monitor: hear yourself through this track while you play',
   mute: 'Mute: this track is silent',
   solo: 'Solo: hear only this track, and others with S on',
+  bass: 'The bass to this guitar: makes it, or opens its notes',
+  bassNotes: 'The notes of this bass: move them, or hear it with another sound',
   position: 'Where the song is: bar, beat and sixteenth, and the time from its start',
   tap: 'Tap the beat here, or with T: four taps or more set the tempo',
   timeSig: 'Time signature: the beats in one bar. Click to change',

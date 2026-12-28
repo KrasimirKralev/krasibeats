@@ -3,7 +3,9 @@ import type { Track, TrackInput, TrackSession } from '../../../core/src/model/ty
 import { useKeyBurst } from '../api/key-burst.ts';
 import { useMixPreview } from '../api/preview.ts';
 import { openTrackMenu, removeTrack } from '../actions.ts';
+import { openBass } from '../actions-bass.ts';
 import { run, setUi, ui, useStore } from '../api/store.ts';
+import { bassButton } from '../interaction/bass-roll.ts';
 import { passedThreshold } from '../interaction/drag.ts';
 import { formatDb } from '../interaction/format.ts';
 import { SIGNS } from '../interaction/signs.ts';
@@ -202,6 +204,10 @@ export function TrackHeader({
     OLD_INPUTS[session.input] ??
     session.input.toUpperCase();
   const toggle = (cmd: string, on: boolean) => () => void run(cmd, { trackId: track.id, on });
+  const bass = taking ? null : bassButton(track);
+  const listening = useStore(ui, (s) =>
+    s.jobs.some((j) => j.trackId === track.id && j.action === 'bass'),
+  );
 
   const nameKeys = (e: KeyboardEvent<HTMLElement>) => {
     // Alt+Up/Down moves the track for keyboard users (the mouse drags the name).
@@ -323,6 +329,23 @@ export function TrackHeader({
           >
             S
           </button>
+          {bass && (
+            <button
+              type="button"
+              className="sq"
+              data-bass=""
+              aria-label={bass === 'bass' ? `Bass for ${track.name}` : `Notes of ${track.name}`}
+              title={bass === 'bass' ? SIGNS.bass : SIGNS.bassNotes}
+              aria-disabled={listening}
+              onClick={(e) => {
+                if (listening) return;
+                const { left, bottom } = e.currentTarget.getBoundingClientRect();
+                void openBass(track, { x: left, y: bottom });
+              }}
+            >
+              {bass === 'bass' ? 'BASS' : 'NOTES'}
+            </button>
+          )}
           {taking && (
             <span
               className="recbadge"

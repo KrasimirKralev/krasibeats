@@ -164,7 +164,7 @@ function hasAttack(env: Float32Array, rate: number, t: number): boolean {
 }
 
 /** Mean square over 1 ms, centred, one value per sample. */
-function fineEnvelope(x: Float32Array, rate: number): Float32Array {
+export function fineEnvelope(x: Float32Array, rate: number): Float32Array {
   const w = Math.max(1, Math.round(rate / 1000));
   const half = Math.floor(w / 2);
   const env = new Float32Array(x.length);
@@ -182,7 +182,7 @@ function fineEnvelope(x: Float32Array, rate: number): Float32Array {
  * The attack near a flux peak at `tc`: the steepest rise of the energy within ±25 ms, then the
  * first time the energy passes the dB midpoint between the valley before it and the peak after.
  */
-function refine(env: Float32Array, rate: number, tc: number): number {
+export function refine(env: Float32Array, rate: number, tc: number): number {
   const at = (s: number) => Math.round(s * rate);
   const lag = Math.max(1, at(0.002));
   const from = Math.max(0, at(tc - 0.025));

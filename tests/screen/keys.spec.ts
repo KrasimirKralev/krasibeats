@@ -148,3 +148,48 @@ test('the keys of one control, and the mouse with a key held, do what their rows
   await clips.nth(1).click({ position: { x: 6, y: 40 }, modifiers: ['Shift'] });
   await expect(page.locator('.clip.sel')).toHaveCount(2);
 });
+
+test('the keys in the notes of a bass do what their rows say', async ({ page, core }) => {
+  await openApp(page, core);
+  const words = keyOverview().flatMap((s) => s.rows.map((r) => `${r.keys.join(' ')}: ${r.words}`));
+  await page.getByRole('button', { name: 'Bass for LEAD' }).click();
+  const list = page.getByRole('listbox', { name: /^Bass notes/ });
+  const notes = page.locator('.bnote');
+  await expect(notes).toHaveCount(16);
+  await list.focus();
+
+  expect(words).toContain('← →: Choose a note');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(notes.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowLeft');
+  await expect(notes.nth(0)).toHaveAttribute('aria-selected', 'true');
+  await expect(notes.nth(1)).toHaveAttribute('aria-selected', 'false');
+
+  expect(words).toContain('↑ ↓: Its pitch · SHIFT: an octave');
+  const first = notes.first();
+  await expect(first).toHaveAccessibleName('E1 at 25.1.1');
+  await page.keyboard.press('ArrowUp');
+  await expect(first).toHaveAccessibleName('F1 at 25.1.1');
+  await page.keyboard.press('Shift+ArrowUp');
+  await expect(first).toHaveAccessibleName('F2 at 25.1.1');
+  await page.keyboard.press('ArrowDown');
+  await expect(first).toHaveAccessibleName('E2 at 25.1.1');
+  await page.keyboard.press('Shift+ArrowDown');
+  await expect(first).toHaveAccessibleName('E1 at 25.1.1');
+
+  expect(words).toContain('ALT+← ALT+→: Move it by a sixteenth');
+  await page.keyboard.press('Alt+ArrowRight');
+  await page.keyboard.press('Alt+ArrowRight');
+  await expect(first).toHaveAccessibleName('E1 at 25.1.3');
+  await page.keyboard.press('Alt+ArrowLeft');
+  await expect(first).toHaveAccessibleName('E1 at 25.1.2');
+
+  expect(words).toContain('DEL: Take it out');
+  await page.keyboard.press('Delete');
+  await expect(notes).toHaveCount(15);
+
+  expect(words).toContain('ENTER: Write the changes');
+  await page.keyboard.press('Enter');
+  expect((await core.waitFor('bass.write')).args.notes).toHaveLength(15);
+});

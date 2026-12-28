@@ -18,6 +18,8 @@ import { isWrittenBassFile } from './bass-name.ts';
 export { isWrittenBassFile };
 
 export const NOT_WRITTEN = 'This clip was not written by the bass writer';
+/** For a WAV that carries the name of a written bass. */
+const NOTES_MISSING = 'The notes of this bass are missing. Make the bass again';
 
 export const notesPathOf = (wavPath: string) => `${wavPath}.notes.json`;
 
@@ -119,6 +121,8 @@ export async function writeBassFiles(input: WriteBassInput): Promise<WrittenBass
     log.error(`Could not write the bass ${file}`, error);
     await unlink(temp).catch(() => {});
     await unlink(path).catch(() => {});
+    // The recorded bass sounds are missing, not the disk full: their own words say what to do.
+    if (error instanceof UserError) throw error;
     throw bassFileError(error);
   }
   return { file, rmsDb: levelDb(level) };
@@ -146,7 +150,7 @@ export async function readBassNotesFile(songDir: string, clip: AudioClip): Promi
   try {
     text = await readFile(notesPathOf(takePath(songDir, take.file)), 'utf8');
   } catch {
-    throw new UserError(NOT_WRITTEN);
+    throw new UserError(isWrittenBassFile(take.file) ? NOTES_MISSING : NOT_WRITTEN);
   }
   let raw: Partial<BassNotesFile>;
   try {

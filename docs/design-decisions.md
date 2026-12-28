@@ -153,31 +153,42 @@ that pins it. A test is named by its file name.
 
 ## Drums and bass writers
 
-- **The parts follow the recording.** Both writers default to style `follow`, which takes its rhythm
-  from the player's accents, and write nothing in rests and breaks. `core/src/music/drum-writer.ts`,
-  `bass-writer.ts` · `drum-writer.test.ts`, `bass-writer.test.ts`
+- **The parts follow the recording.** The drums take their rhythm from the player's accents, the
+  bass its notes from the riff, and both write nothing in rests and breaks.
+  `core/src/music/drum-writer.ts`, `bass-line.ts` · `drum-writer.test.ts`, `bass-line.test.ts`
 - **Notes snap to sixteenths of the beats the stretch plays to** (the song's or the player's own),
   because a part that copies hand timing flams against it. Stretches with no pulse keep exact times;
   `feel: 'player'` puts drum hits on the playing. `core/src/music/listen-time.ts`
-- **The bass plays only heard roots**, one voice and no passing notes, so that it claims nothing the
-  recording does not hold. Its floor is E1, lower only for a down-tuned guitar and never under C1.
-  `core/src/music/bass-writer.ts` · `bass-writer.test.ts`
+- **The bass plays the riff that was read**, one voice, an octave down. `bassist` adds a few notes of
+  its own, seldom and only where a rule allows one, the same ones each time; `riff` adds none.
+  `core/src/audio/dsp/riff.ts`, `core/src/music/riff-bass.ts` · `listen.riff.test.ts`,
+  `bass-line.test.ts`
+- **`follow` and `eighths` play only heard roots**, so that they claim nothing the recording does not
+  hold. Their floor is E1, lower only for a down-tuned guitar. `core/src/music/bass-writer.ts` ·
+  `bass-writer.test.ts`
+- **The bass is made of recorded notes** (CC0, `share/bass`), because a computed string did not pass
+  for a bass beside a real guitar. Every third note is kept, tuned over its first half second.
+  `both` splits at 150 Hz, since two recordings of one low note cancel each other.
+  `core/src/audio/bass-sampler.ts`, `scripts/make-bass-kit.ts` · `bass-sampler.test.ts`
+- **Moved notes stay in the window until WRITE.** Every rewrite is a new sound file, so a dragged note
+  does not make one. `screen/src/components/BassRoll.tsx` · `tests/screen/bass.spec.ts`
 - **Written bass is audio with its notes beside it.** A WAV and `.wav.notes.json` make an ordinary
   take, so the song format stays unchanged. Files are never written over, and undo leaves them for
   redo. `core/src/music/bass-files.ts` · `bass-files.test.ts`
 - **Written bass matches the guitar's tuning and level.** The tuning (within ±50 cents) is kept
-  through rewrites; the clip gain, never a boost, sets the level, and the BASS fader stays the
-  player's. `core/src/music/parts.ts` · `parts-commands.test.ts`
+  through rewrites; the clip gain sets the level, 1 dB over the guitar as picked by ear, and the BASS
+  fader stays the player's. `core/src/music/parts.ts` · `parts-commands.test.ts`
 - **The player's clips are never written over unasked.** A taken span is refused and its bars named;
   `replace` writes over, `newTrack` adds `DRUMS 2` or `BASS 2`, and the window asks which.
   `core/src/music/parts.ts` · `parts-commands.test.ts`
 - **Writers answer with a note count, not the notes**, because every character a tool returns is
   paid again on each later turn; `drums.notes` and `bass.notes` read them.
   `core/src/commands/parts-defs.ts`
-- **A writer's hearing has 20 s, waiting included**, because it runs inside the edit queue where
-  stop and record wait behind it. `core/src/music/parts.ts` · `parts-commands.test.ts`
-- **The demo song is written and played by code**, so that no sound file ships but the drum kit. Its
-  score is rows of text, its guitars are the string of the written bass through a small amp, and its
+- **A writer's hearing has 20 s (40 s where every note is read), waiting included**, because it runs
+  inside the edit queue where stop and record wait behind it. `core/src/music/parts.ts` ·
+  `parts-commands.test.ts`
+- **The demo song is written and played by code**, so that no recording of a song ships. Its score
+  is rows of text, its guitars and its bass are a computed string (sound `pluck`), and its
   levels come from measuring: no peak over -1 dB, between -18 and -12 LUFS.
   `core/src/demo/score.ts` · `demo.test.ts`, `tests/acceptance/demo.spec.ts`
 
@@ -413,7 +424,9 @@ that pins it. A test is named by its file name.
 - The first play of a longer delay time can drop out.
 - A paste across several tracks makes one undo step per track.
 - There is no play-range command: Space on a selection plays on past its end.
-- A written bass note sounds for at most 16 s.
+- A written bass note sounds for up to 4.4 s with the recorded sounds, and for up to 16 s with the
+  computed ones. The grid draws its whole length.
+- Moved notes of a bass that are not written yet are kept in the window: they are gone when it closes.
 - Track and clip names cannot be copied from the window with the mouse.
 - Agent sessions start afresh after a core restart.
 - No stereo input pair: `in12` is refused, but still read so old songs open (they record IN 1).

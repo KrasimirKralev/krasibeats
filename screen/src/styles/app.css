@@ -220,10 +220,11 @@ button:disabled { cursor: default; }
   background: var(--play); border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink);
   z-index: 9; pointer-events: none; }
 
-/* Track headers */
+/* Track headers. A track is dragged by any free part of its header: right of the buttons at least 24px
+   stay free, also beside NOTES and a level like -10.5 dB. */
 .hcell { height: var(--lane-h); padding: 7px 8px 7px 8px; }
 .hcell.dragging { opacity: .45; }
-.hd { position: relative; height: 100%; overflow: hidden; padding: 8px 34px 8px 22px; display: flex;
+.hd { position: relative; height: 100%; overflow: hidden; padding: 8px 30px 8px 18px; display: flex;
   flex-direction: column; gap: 6px; cursor: grab; }
 .headcol.reordering, .headcol.reordering * { cursor: grabbing; }
 .hd.selected { box-shadow: 4px 4px 0 var(--play); }
@@ -234,10 +235,12 @@ button:disabled { cursor: default; }
 .hname:active { cursor: grabbing; }
 .hname-edit { font: 900 19px var(--font-display); width: 150px; border: 2px solid var(--ink);
   background: var(--bg); padding: 0 3px; line-height: 1; }
-.hrow { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.hrow { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.hrow .sq { padding: 0 3px; }
 .sq { display: inline-flex; align-items: center; justify-content: center; min-width: 26px;
   height: 26px; padding: 0 4px; border: 3px solid var(--ink); background: var(--panel);
   font: 900 11px var(--font-ui); color: var(--text); flex: none; }
+.sq[aria-disabled='true'] { opacity: .5; cursor: default; }
 .sq.on-rec { background: var(--rec); color: var(--on); }
 .sq.on-mon { background: var(--accent); color: var(--on); }
 .sq.on-mute { background: var(--ink); color: var(--bg); }
@@ -347,7 +350,7 @@ button:disabled { cursor: default; }
 .fxed .facts { display: flex; gap: 8px; padding: 0 10px 10px; }
 .mini { font: 800 11px var(--font-ui); padding: 4px 8px; border: 3px solid var(--ink);
   background: var(--bg); text-transform: uppercase; white-space: nowrap; }
-.mini:disabled { opacity: .45; }
+.mini:disabled, .mini[aria-disabled='true'] { opacity: .45; cursor: default; }
 .mini.danger { background: var(--rec); color: var(--on); }
 .menu { min-width: 220px; display: flex; flex-direction: column; padding: 6px 0; }
 .menu .item { display: flex; align-items: center; gap: 8px; padding: 7px 12px;
@@ -401,6 +404,25 @@ button:disabled { cursor: default; }
 .dcell.focus { outline: 3px dashed var(--ink); outline-offset: -4px; }
 .dhit { position: absolute; left: 2px; right: 2px; bottom: 2px; background: var(--c-green);
   border: 2px solid var(--ink); pointer-events: none; }
+
+/* The notes of a written bass (replaces the mixer): a row per semitone, the names stay in sight */
+.bgroup { display: flex; }
+.bgroup .mini + .mini { margin-left: -3px; }
+.drums .ptitle .mini.go { background: var(--c-green); color: var(--on); }
+.broll { position: relative; min-width: 100%; }
+.brow { display: flex; height: var(--row-h); background: var(--panel);
+  border-bottom: 1px solid var(--grid); }
+.brow.sharp { background: var(--lane); }
+.brow.c { border-bottom: 1px solid var(--gridbar); }
+.brow .dlabel { width: 52px; border-bottom: 0; }
+.bnotes { position: absolute; top: 0; bottom: 0; right: 0; touch-action: none; cursor: default;
+  background:
+    repeating-linear-gradient(90deg, var(--ink) 0 2px, transparent 2px var(--bar-w)) var(--from-bar) 0,
+    repeating-linear-gradient(90deg, var(--gridbar) 0 1px, transparent 1px var(--beat-w)) var(--from-beat) 0; }
+.bnotes:focus-visible { outline: 3px dashed var(--ink); outline-offset: -4px; }
+.bnote { position: absolute; height: calc(var(--row-h) - 1px); background: var(--c-green);
+  border: 2px solid var(--ink); cursor: grab; }
+.bnote.on { background: var(--accent); }
 
 /* Agent */
 .agent { display: flex; flex-direction: column; overflow: hidden; }

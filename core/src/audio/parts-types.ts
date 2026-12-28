@@ -7,13 +7,14 @@ export interface BassNote {
   /** Beats from the clip start. */
   beat: Beats;
   length: Beats;
-  /** MIDI note, 24 (C1) .. 67 (G4). */
+  /** MIDI note, 21 (A0) .. 67 (G4). */
   midi: number;
   /** 1..127, default 100. */
   velocity?: number;
 }
 
-export const BASS_SOUNDS = ['pluck', 'fuzz'] as const;
+/** both, finger, pick, dirt: recorded notes of real basses. pluck, fuzz: a computed string. */
+export const BASS_SOUNDS = ['both', 'finger', 'pick', 'dirt', 'pluck', 'fuzz'] as const;
 export type BassSound = (typeof BASS_SOUNDS)[number];
 
 /** `<take file>.notes.json` beside a written bass WAV: what the WAV plays, so it can be rewritten. */
@@ -24,8 +25,11 @@ export interface BassNotesFile {
   tempo: number;
   sound: BassSound;
   notes: BassNote[];
-  /** The recording the part was written to, when it came from bass.fromTrack. */
-  source?: { trackId: string; style: string };
+  /**
+   * The recording the part was written to, when it came from bass.fromTrack, and how: files from
+   * before 1.1 say only the style.
+   */
+  source?: { trackId: string; style: string; transpose?: number; feel?: string };
   /**
    * Cents off A = 440 the WAV was rendered at: the guitar's tuning as the hearing measured it, so
    * the bass is in tune with it (-50..50). A file without it was rendered at A = 440.

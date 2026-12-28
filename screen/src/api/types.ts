@@ -1,5 +1,9 @@
 // Shapes of the core's events and results (docs/api.md).
-import type { SyncReading, SyncVerdict } from '../../../core/src/audio/parts-types.ts';
+import type {
+  BassNotesFile,
+  SyncReading,
+  SyncVerdict,
+} from '../../../core/src/audio/parts-types.ts';
 import type { Beats, Clip, Song } from '../../../core/src/model/types.ts';
 
 export interface HelloEvent {
@@ -140,6 +144,12 @@ export interface PartResult {
   summary: string;
   /** `bass.fromTrack` only: the WAV it rendered (relative to the song folder). */
   file?: string;
+}
+
+/** `bass.notes`: what the written bass in a clip plays, in beats from the clip's start. */
+export interface BassNotes extends Pick<BassNotesFile, 'notes' | 'sound' | 'source'> {
+  /** The tempo its sound was made at. */
+  tempo: number;
 }
 
 export interface SyncCheckResult {

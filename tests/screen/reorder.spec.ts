@@ -56,7 +56,9 @@ test('drag a track by any free part of its header, not only its name', async ({ 
   const head = await page.locator('.headcol').boundingBox();
   if (!hd || !head) throw new Error('no header');
   // Free header surface, between the buttons and the dB readout.
-  const from: [number, number] = [hd.x + 170, hd.y + 50];
+  const last = await page.getByRole('button', { name: 'Bass for RHYTHM' }).boundingBox();
+  if (!last) throw new Error('no BASS button');
+  const from: [number, number] = [last.x + last.width + 5, hd.y + 50];
   await page.mouse.move(...from);
   await page.mouse.down();
   for (let i = 1; i <= 10; i++)

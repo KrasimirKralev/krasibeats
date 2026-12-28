@@ -11,7 +11,8 @@ import { trackMoveIndex } from '../api/contract.ts';
 import { addPainter, interpolateBeat, live, shownBeat } from '../api/live.ts';
 import { commitPreview, run, server, setUi, ui, useStore, type Preview } from '../api/store.ts';
 import { liveTake } from '../api/take.ts';
-import { addTrack, chooseLater, scrollByPx, zoom } from '../actions.ts';
+import { addTrack, bassOpen, chooseLater, scrollByPx, zoom } from '../actions.ts';
+import { isWrittenBass } from '../interaction/bass-roll.ts';
 import { rightClickPatch } from '../interaction/context-menu.ts';
 import { beatToX, follow, xToBeat, type View } from '../interaction/coords.ts';
 import {
@@ -677,7 +678,8 @@ export function Timeline({ song }: { song: Song }) {
     if (clipEl) {
       const ref = findClip(song, clipEl.dataset.clipId ?? '');
       if (ref?.clip.kind === 'drums')
-        setUi({ drumClipId: ref.clip.id, selectedClips: [ref.clip.id] });
+        setUi({ drumClipId: ref.clip.id, bassClipId: null, selectedClips: [ref.clip.id] });
+      else if (ref && isWrittenBass(ref.clip)) setUi(bassOpen(ref.clip.id));
       return;
     }
     const { x, y } = pointerPos(e);
@@ -691,7 +693,12 @@ export function Timeline({ song }: { song: Song }) {
     void run<{ clipId: string }>('drums.addClip', { trackId: track.id, ...span }).then((res) => {
       if (!res?.result?.clipId) return;
       const clipId = res.result.clipId;
-      choose({ drumClipId: clipId, drumWait: { clipId, rev: res.rev }, selectedClips: [clipId] });
+      choose({
+        drumClipId: clipId,
+        bassClipId: null,
+        clipWait: { clipId, rev: res.rev },
+        selectedClips: [clipId],
+      });
     });
   };
 

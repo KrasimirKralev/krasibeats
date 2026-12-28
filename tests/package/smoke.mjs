@@ -196,6 +196,22 @@ await check('an edit and its undo', () => {
   must(call('song.get').song.tracks[0].name === track.name, 'undo did not bring the name back');
 });
 
+await check('a bass from the guitar, with the recorded notes', () => {
+  const guitar = song.tracks.find((t) => t.name === 'GUITAR');
+  must(guitar, 'the demo song has no guitar');
+  // In place of the one the demo song has there.
+  const made = call('bass.fromTrack', {
+    ...{ sourceTrackId: guitar.id, start: 0, end: 16, replace: true },
+  });
+  must(made.notes > 10, `only ${made.notes} notes`);
+  const { notes, sound } = call('bass.notes', { clipId: made.clipId });
+  must(notes.length === made.notes, `${notes.length} notes to read, ${made.notes} written`);
+  const { songDir } = call('song.get');
+  const heard = sounds(join(songDir, made.file), 'the bass');
+  call('undo');
+  return `${made.notes} notes, ${sound}, ${heard}`;
+});
+
 await check('the tool server answers an agent', async () => {
   const lines = [
     {

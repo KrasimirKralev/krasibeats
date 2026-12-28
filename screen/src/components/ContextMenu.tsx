@@ -5,7 +5,7 @@ import { server, setUi, ui, useStore } from '../api/store.ts';
 import { clipRows } from '../interaction/clip-edit.ts';
 import { menuItems, type MenuItem } from '../interaction/context-menu.ts';
 import { keysToFocus } from '../interaction/keyboard.ts';
-import { clipRefs } from '../interaction/selection.ts';
+import { clipRefs, findClip } from '../interaction/selection.ts';
 import { ClipPart } from './ClipPart.tsx';
 import { MenuShell } from './MenuShell.tsx';
 
@@ -60,10 +60,10 @@ export function ContextMenu() {
   const selection = useStore(ui, (s) => s.selection);
   const selectedClips = useStore(ui, (s) => s.selectedClips);
   const clipboard = useStore(ui, (s) => s.clipboard);
-  const drumClipId = useStore(ui, (s) => s.drumClipId);
+  const openClipId = useStore(ui, (s) => s.drumClipId ?? s.bassClipId);
   const song = useStore(server, (s) => s.song);
   useMenuKey();
-  const items = at ? menuItems({ selection, selectedClips, clipboard, drumClipId }) : [];
+  const items = at ? menuItems({ selection, selectedClips, clipboard, openClipId }) : [];
   const last = items.at(-1);
   const rows = at && song ? clipRows(clipRefs(song, selectedClips)) : null;
 
@@ -80,7 +80,9 @@ export function ContextMenu() {
       {last && <Row item={last} />}
       {last?.stays && (
         <div className="why" id="why-stays">
-          Open in the drum grid: close the grid first
+          {song && openClipId && findClip(song, openClipId)?.clip.kind === 'audio'
+            ? 'Its notes are open: close them first'
+            : 'Open in the drum grid: close the grid first'}
         </div>
       )}
     </MenuShell>

@@ -230,11 +230,12 @@ export function menuPlace(
 }
 
 /** The styles a part gets when none is asked for: the toast does not name them. */
-const DEFAULT_STYLE_WORDS = new Set(['follow', 'pluck']);
+const DEFAULT_STYLE_WORDS = new Set(['follow', 'bassist', 'both']);
 
 /**
  * The toast after MAKE DRUMS / MAKE BASS: the core's summary without its closing stop (". ·" read
- * twice) and without the default style words ("(follow, pluck)"), then the undo key.
+ * twice) and without the default style words ("(bassist, both)"), then the undo key when there is
+ * something to undo.
  */
 export function partToast(summary: string): string {
   const words = summary
@@ -244,5 +245,5 @@ export function partToast(summary: string): string {
       const kept = inner.split(', ').filter((w) => !DEFAULT_STYLE_WORDS.has(w));
       return kept.length ? ` (${kept.join(', ')}):` : ':';
     });
-  return `${words} · CTRL+Z undoes it`;
+  return words.startsWith('Nothing new in ') ? words : `${words} · CTRL+Z undoes it`;
 }

@@ -232,16 +232,23 @@ export async function join(): Promise<void> {
   if (res?.result?.clipId) choose({ selectedClips: [res.result.clipId] });
 }
 
-/** The clip open in the drum grid stays: opening it chose it, and Delete in there is for a hit. */
-const leaving = (u: UiState) => selectedClips(u).filter((id) => id !== u.drumClipId);
+/** The clip open under the song stays: opening it chose it, and Delete in there is for a note. */
+const openClip = (u: UiState) => u.drumClipId ?? u.bassClipId;
+const leaving = (u: UiState) => selectedClips(u).filter((id) => id !== openClip(u));
 
 /** What is chosen goes, or was when `u` was the window's state. */
 export function remove(u = ui.get()): void {
   const selected = selectedClips(u);
   const clipIds = leaving(u);
   const s = song();
-  const open = clipIds.length < selected.length && s && findClip(s, u.drumClipId ?? '');
-  if (open) notify(`${open.clip.name} stays: it is open in the drum grid · ESC closes it`);
+  const open = clipIds.length < selected.length && s && findClip(s, openClip(u) ?? '');
+  if (open) {
+    const drums = open.clip.kind === 'drums';
+    const why = drums
+      ? 'it is open in the drum grid · ESC closes it'
+      : 'its notes are open · ESC closes them';
+    notify(`${open.clip.name} stays: ${why}`);
+  }
   if (clipIds.length > 0) {
     void run('clip.delete', { clipIds });
     if (ui.get().selectedClips === u.selectedClips) setUi({ selectedClips: [] });
@@ -443,19 +450,20 @@ export async function removeTrack(track: { id: string; name: string }): Promise<
  * MAKE DRUMS FROM THIS, MAKE BASS FROM THIS: the core hears the track and writes the part in one
  * undo step (`drums.fromTrack` / `bass.fromTrack`, docs/api.md). That takes seconds,
  * so the track says LISTENING… meanwhile and the same part cannot be started twice; the rest of
- * the window goes on. Then a toast says what was written, in the core's own sentence, and the
- * track it landed on comes into view. A span that already holds clips is a question (REPLACE
+ * the window goes on. Then a toast says what was written, in the core's own sentence, the track it
+ * landed on comes into view, and a bass shows its notes. A span that already holds clips is a question (REPLACE
  * sends `replace: true`), any other refusal the core's sentence as a problem toast.
  */
 export async function makePart(
   kind: 'drums' | 'bass',
   track: { id: string; name: string },
   at: { x: number; y: number },
-  how: { replace?: true; newTrack?: true } = {},
+  how: { replace?: true; newTrack?: true; start?: number; end?: number } = {},
 ): Promise<void> {
   const job = startJob(track.id, kind);
   if (job === null) return;
-  let res: { result: PartResult };
+  const choose = chooseLater();
+  let res: { result: PartResult; rev: number };
   try {
     res = await call<PartResult>(`${kind}.fromTrack`, { sourceTrackId: track.id, ...how });
   } catch (err) {
@@ -483,13 +491,25 @@ export async function makePart(
       ...at,
       trackId: track.id,
     });
-    if (answer === 'other') await makePart(kind, track, at, { newTrack: true });
-    else if (answer) await makePart(kind, track, at, { replace: true });
+    if (answer === 'other') await makePart(kind, track, at, { ...how, newTrack: true });
+    else if (answer) await makePart(kind, track, at, { ...how, replace: true });
     return;
   }
   endJob(job);
   toastDone(partToast(res.result.summary));
   setUi({ revealTrack: res.result.trackId });
+  // What the bass plays, to look over and to change, unless the hand went on to something else.
+  if (kind === 'bass') choose(bassOpen(res.result.clipId, res.rev));
+}
+
+/** The notes of a written bass, in place of the mixer or the drum grid. */
+export function bassOpen(clipId: string, rev = -1): Partial<UiState> {
+  return {
+    bassClipId: clipId,
+    drumClipId: null,
+    clipWait: rev < 0 ? null : { clipId, rev },
+    selectedClips: [clipId],
+  };
 }
 
 /** The track the core writes a part on when none is named (as the core picks it), by name. */
@@ -555,7 +575,7 @@ export function escape(): void {
   else if (u.addFx) setUi({ addFx: null });
   else if (u.songMenu) setUi({ songMenu: false });
   else if (u.agentOpen) setUi({ agentOpen: false });
-  else if (u.drumClipId) setUi({ drumClipId: null });
+  else if (u.drumClipId || u.bassClipId) setUi({ drumClipId: null, bassClipId: null });
   else if (u.drag) setUi({ drag: null });
   else setUi({ selection: null, selectedClips: [] });
 }

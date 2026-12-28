@@ -6,6 +6,7 @@ import type {
   ListenGrid,
   ListenNote,
   ListenRegion,
+  ListenRiffNote,
   Loudness,
 } from '../src/audio/listen-types.ts';
 
@@ -76,6 +77,7 @@ export function buildListen(specs: BarSpec[], opts: BuildOptions = {}): ListenDa
   const bars: ListenBar[] = [];
   const onsets: ListenData['onsets'] = [];
   const notes: ListenNote[] = [];
+  const riff: ListenRiffNote[] = [];
   const pauses: ListenData['pauses'] = [];
   specs.forEach((spec, i) => {
     const start = first + i * perBar;
@@ -100,6 +102,16 @@ export function buildListen(specs: BarSpec[], opts: BuildOptions = {}): ListenDa
       else pauses.push({ start, end: start + perBar });
     }
     if (!silent && spec.root !== null) {
+      own.forEach(([b, strength], k) => {
+        const change = [...(spec.changes ?? [])].reverse().find(([at]) => at <= b + 1e-9);
+        riff.push({
+          beat: start + b + shift,
+          length: (own[k + 1]?.[0] ?? perBar) - b,
+          midi: change?.[1] ?? spec.root!,
+          strength,
+          db: LEVEL_DB[level],
+        });
+      });
       const points: [number, number][] = [[start + shift, spec.root]];
       for (const r of roots) points.push([r.beat, r.midi]);
       points.forEach(([beat, midi], k) => {
@@ -138,6 +150,7 @@ export function buildListen(specs: BarSpec[], opts: BuildOptions = {}): ListenDa
     sections: opts.sections ?? [{ start: first, end, level: 'medium' }],
     onsets: onsets.filter((o) => o.beat >= first && o.beat < end),
     notes,
+    riff: riff.filter((n) => n.length > 0),
   };
 }
 

@@ -26,7 +26,7 @@ import {
 } from '../interaction/drum-grid.ts';
 import { passedThreshold } from '../interaction/drag.ts';
 import { findClip } from '../interaction/selection.ts';
-import { DrumPlayLine } from './DrumPlayLine.tsx';
+import { GridPlayLine } from './GridPlayLine.tsx';
 import { QuantizeMenu } from './QuantizeMenu.tsx';
 import { useEscape } from './use-held.ts';
 
@@ -46,7 +46,7 @@ type Press = {
 /** The clip's hits on a grid: click adds or removes, drag a hit up/down for velocity. */
 export function DrumGrid({ song }: { song: Song }) {
   const clipId = useStore(ui, (s) => s.drumClipId);
-  const wait = useStore(ui, (s) => s.drumWait);
+  const wait = useStore(ui, (s) => s.clipWait);
   const rev = useStore(server, (s) => s.rev);
   const res = useStore(ui, (s) => s.drumRes);
   const scroll = useRef<HTMLDivElement>(null);
@@ -257,7 +257,7 @@ export function DrumGrid({ song }: { song: Song }) {
               })}
             </div>
           ))}
-          <DrumPlayLine
+          <GridPlayLine
             clip={clip}
             step={step}
             cellW={cellW}

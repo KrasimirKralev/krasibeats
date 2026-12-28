@@ -22,15 +22,15 @@ of them did.
 **Ubuntu 24.04 or newer, Debian 13 or newer**
 
 ```bash
-curl -LO https://github.com/KrasimirKralev/krasibeats/releases/download/v1.0.0/krasibeats_1.0.0_amd64.deb
-sudo apt install ./krasibeats_1.0.0_amd64.deb
+curl -LO https://github.com/KrasimirKralev/krasibeats/releases/download/v1.1.0/krasibeats_1.1.0_amd64.deb
+sudo apt install ./krasibeats_1.1.0_amd64.deb
 ```
 
 **Fedora, Arch and others, or without root**
 
 ```bash
-curl -L https://github.com/KrasimirKralev/krasibeats/releases/download/v1.0.0/krasibeats-1.0.0-linux-x64.tar.xz | tar -xJ
-krasibeats-1.0.0-linux-x64/install.sh
+curl -L https://github.com/KrasimirKralev/krasibeats/releases/download/v1.1.0/krasibeats-1.1.0-linux-x64.tar.xz | tar -xJ
+krasibeats-1.1.0-linux-x64/install.sh
 ```
 
 Then open **KrasiBeats** from your app menu and choose **OPEN THE DEMO SONG**. You need a 64-bit
@@ -64,7 +64,7 @@ an agent.
 | **Record** | Any audio interface or microphone. Count-in, click, loop recording with one take per pass, double tracking, a warning when a take clipped. A crash of the window never stops a take, and a crash of the sound engine leaves it on disk. |
 | **Edit** | Split, trim, join, duplicate, fade and move clips on a grid, or import audio by dropping files on the song. Takes stay switchable. Undo reaches back over everything, and earlier versions of the song are kept. |
 | **Mix** | Volume, pan, mute, solo and a reverb send on every track. Gate, EQ, compressor, delay, reverb and limiter in any order, on tracks, on the reverb bus and on the master. |
-| **Write** | A drum grid with a sampled kit. **MAKE DRUMS FROM THIS** and **MAKE BASS FROM THIS** listen to a recorded guitar, find its tempo, accents and key, and write the part to your playing. |
+| **Write** | A drum grid with a sampled kit, and **MAKE DRUMS FROM THIS**, which writes a part to your accents. Press **BASS** on a recorded guitar: it reads the riff note by note and plays it an octave lower on a real bass; every note can be moved. |
 | **Export** | MP3 and 24-bit WAV, as mixed or at streaming loudness, and one stem per track. |
 
 ## Drive it from a script
@@ -81,7 +81,7 @@ All commands, their arguments and events are in the [command reference](docs/api
 ## What it is not
 
 - It hosts no plug-ins (VST3, LV2, CLAP), has no amp simulation, and no instruments besides the drum
-  kit and the written bass.
+  kit and the bass.
 - It records one mono input per track, on Linux with PipeWire, on 64-bit Intel and AMD computers.
 - For orchestral scores, surround or film work, look at [Ardour](https://ardour.org) or
   [Qtractor](https://qtractor.org).
@@ -107,5 +107,6 @@ Ubuntu, Debian, Fedora and Arch containers before it is published.
 
 KrasiBeats is free software under the [GNU AGPL 3.0 or later](LICENSE). The sound engine is built on
 [Tracktion Engine](https://github.com/Tracktion/tracktion_engine) and [JUCE](https://juce.com); the drum kit
-is Glen MacArthur's and Sebastian Moors' GMRockKit (GPL); the letters are [Inter](https://rsms.me/inter/). The notices of
-everything inside ship with each package in `THIRD-PARTY-NOTICES.txt`.
+is Glen MacArthur's and Sebastian Moors' GMRockKit (GPL); the bass is
+[Black And Blue Basses](https://github.com/sfzinstruments/karoryfer.black-and-blue-basses) by Karoryfer
+Samples (CC0); the letters are [Inter](https://rsms.me/inter/). The notices of everything inside ship with each package in `THIRD-PARTY-NOTICES.txt`.

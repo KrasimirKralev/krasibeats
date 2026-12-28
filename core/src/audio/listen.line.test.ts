@@ -1,6 +1,9 @@
 // The hearing's line around a worker the test drives by hand: what a caller hears when the time
 // went waiting, and that a place in the line is free as soon as the hearing before is answered.
 // The clock is the test's own, so nothing here waits for real.
+import { utimes } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildListen } from '../../test/listen-builders.ts';
 import { hearingsInLine, listen, stopHearing } from './listen.ts';
@@ -106,6 +109,54 @@ describe('the time limit covers the wait in line, and its words name the cause',
     await vi.advanceTimersByTimeAsync(18_000);
     expect(await first).toBe('heard');
     expect(await second).toBe('Track GUITAR took too long to hear');
+  });
+});
+
+describe('a recording read note by note is heard once', () => {
+  const read = (more = {}) =>
+    listen({ song: made.song, songDir: made.songDir, trackId: made.trackId, riff: true, ...more });
+  /** What `ask` gives, and how many workers it took. */
+  const cost = async (ask: () => Promise<{ data: { start: number } }>) => {
+    const before = threads.made.length;
+    let known = false;
+    const heard = ask().finally(() => {
+      known = true;
+    });
+    await until(() => known || threads.made.length > before);
+    threads.made[before]?.answer();
+    const { data } = await heard;
+    await until(() => line() === '0 runs, 0 wait');
+    return { data, workers: threads.made.length - before };
+  };
+
+  it('until the song or the file is another one; nobody can change what is kept', async () => {
+    const first = await cost(read);
+    expect(first.workers).toBe(1);
+    first.data.start = 99;
+    const again = await cost(read);
+    expect(again.workers).toBe(0);
+    expect(again.data.start).toBe(0);
+    // A stretch, another tempo, and a file changed behind the program's back are new questions.
+    expect((await cost(() => read({ end: 2 }))).workers).toBe(1);
+    const { tempo } = made.song;
+    made.song.tempo = 90;
+    expect((await cost(read)).workers).toBe(1);
+    made.song.tempo = tempo;
+    const take = made.song.tracks[0]!.clips[0]!;
+    const file = join(made.songDir, take.kind === 'audio' ? take.takes[0]!.file : '');
+    await cost(read);
+    expect((await cost(read)).workers).toBe(0);
+    await utimes(file, new Date(2026, 0, 1), new Date(2026, 0, 1));
+    expect((await cost(read)).workers).toBe(1);
+    // Put back with its old time, as a backup does; the clock of a folder ticks every few ms.
+    await sleep(30);
+    await utimes(file, new Date(2026, 0, 1), new Date(2026, 0, 1));
+    expect((await cost(read)).workers).toBe(1);
+  });
+
+  it('without its notes it is heard each time, as before', async () => {
+    expect((await cost(() => hearing() as never)).workers).toBe(1);
+    expect((await cost(() => hearing() as never)).workers).toBe(1);
   });
 });
 

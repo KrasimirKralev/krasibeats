@@ -7,8 +7,12 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
+import type { BassNote, BassNotesFile } from '../../core/src/audio/parts-types.ts';
 import { takesLostByJoin } from '../../core/src/model/clip-ops.ts';
 import { defaultParams, sanitizeParams } from '../../core/src/model/effects.ts';
+import { fitted, notesInClip } from '../../core/src/music/bass-clip.ts';
+import { isWrittenBassFile } from '../../core/src/music/bass-name.ts';
 import { prerollBeats } from '../../core/src/recorder.ts';
 import { SCREEN_CSP } from '../../core/src/server/static.ts';
 import type {
@@ -90,6 +94,7 @@ const READS = new Set([
   'sync.check',
   'app.info',
   'audio.devices',
+  'bass.notes',
 ]);
 
 /** What `sync.check` finds for a clip against one reference (the mock decides the verdict). */
@@ -423,6 +428,39 @@ export async function startMockCore(opts: MockOptions = {}): Promise<MockCore> {
     while (taken.has(`${base} ${n}`)) n++;
     return `${base} ${n}`;
   };
+  // The written basses by their file, as the notes file beside each WAV. The mock reads a guitar as
+  // a note on every second beat, going E1 G1 A1 E2; ROOTS is one long note per bar.
+  const basses = new Map<string, Omit<BassNotesFile, 'format' | 'version'>>();
+  const bassFile = (bass: Omit<BassNotesFile, 'format' | 'version'>) => {
+    const file = `audio/bass-20261228-${String(++ids).padStart(6, '0')}.wav`;
+    basses.set(file, bass);
+    return file;
+  };
+  const bassLine = (beats: number, style: string) => {
+    const every = style === 'roots' ? 4 : 2;
+    return Array.from({ length: Math.round(beats / every) }, (_, i) => ({
+      beat: i * every,
+      length: every - 0.5,
+      midi: [28, 31, 33, 40][i % 4]!,
+    }));
+  };
+  const writtenBass = (clipId: string) => {
+    const { clip } = clipRef(core.song, clipId);
+    const file = clip.kind === 'audio' ? (clip.takes[clip.activeTake]?.file ?? '') : '';
+    const bass = basses.get(file);
+    if (!bass)
+      throw new Error(
+        isWrittenBassFile(file)
+          ? 'The notes of this bass are missing. Make the bass again'
+          : 'This clip was not written by the bass writer',
+      );
+    return { clip: clip as AudioClip, bass };
+  };
+  const bassClip = (id: string, start: number, length: number, file: string): AudioClip => ({
+    ...{ id, kind: 'audio', name: 'BASS', start, length, gain: 0, fadeIn: 0, fadeOut: 0 },
+    takes: [{ id: newId('k'), file, offset: 0 }],
+    activeTake: 0,
+  });
   const newTrack = (s: Song, id: string, kind: 'audio' | 'drums', name: string) => {
     s.tracks.push({
       id,
@@ -841,18 +879,37 @@ export async function startMockCore(opts: MockOptions = {}): Promise<MockCore> {
       const same = taken.find(
         (c) =>
           c.kind === 'audio' &&
-          c.takes.some((k) => k.file.startsWith('audio/bass-')) &&
-          Math.abs(c.start - span.start) < 1e-6 &&
-          Math.abs(c.start + c.length - span.end) < 1e-6,
-      );
+          c.takes.some((k) => isWrittenBassFile(k.file)) &&
+          Math.abs(c.start - span.start) < 1e-3 &&
+          Math.abs(c.start + c.length - span.end) < 1e-3,
+      ) as AudioClip | undefined;
       if (taken.length > 0 && !same && !a.replace)
         throw new Error(
           `${target!.name} already has clips in ${takenWords(taken, span)}. Pass replace: true to write over them`,
         );
       const trackId = target?.id ?? newId('t');
       const clipId = same?.id ?? newId('c');
-      const file = `audio/bass-${++ids}.wav`;
-      const count = Math.round((span.end - span.start) / 2);
+      const style = a.style ?? 'bassist';
+      const sound = a.sound ?? 'both';
+      const notes = bassLine(span.end - span.start, style);
+      const count = notes.length;
+      const made = {
+        tempo: core.song.tempo,
+        sound,
+        notes,
+        source: {
+          ...{ trackId: src.id, style, feel: a.feel ?? 'player' },
+          ...(a.transpose === undefined ? {} : { transpose: a.transpose }),
+        },
+      };
+      // Read again, and the same comes out: no take, so no undo step.
+      const now = same?.takes[same.activeTake];
+      if (now && now.offset === 0 && isDeepStrictEqual(basses.get(now.file), made))
+        return {
+          ...{ trackId, clipId, file: now.file, notes: count },
+          summary: `Nothing new in ${src.name}: the bass stays as it is.`,
+        };
+      const file = bassFile(made);
       edit(`Bass from ${src.name}`, (s) => {
         if (!target) newTrack(s, trackId, 'audio', a.newTrack ? freeName('BASS') : 'BASS');
         const t = track(s, trackId);
@@ -863,26 +920,49 @@ export async function startMockCore(opts: MockOptions = {}): Promise<MockCore> {
           return;
         }
         t.clips = t.clips.filter((c) => !taken.some((x) => x.id === c.id));
-        t.clips.push({
-          id: clipId,
-          kind: 'audio',
-          name: 'BASS',
-          start: span.start,
-          length: span.end - span.start,
-          gain: 0,
-          fadeIn: 0,
-          fadeOut: 0,
-          takes: [{ id: newId('k'), file, offset: 0 }],
-          activeTake: 0,
-        });
+        t.clips.push(bassClip(clipId, span.start, span.end - span.start, file));
       });
       return {
         trackId,
         clipId,
         file,
         notes: count,
-        summary: `Bass for ${bars(span)} after ${src.name} (${a.style ?? 'follow'}, ${a.sound ?? 'pluck'}): ${count} notes A1 to E2${a.newTrack ? `, on a new track ${track(core.song, trackId).name}` : ''}.`,
+        summary: `Bass for ${bars(span)} after ${src.name} (${style}, ${sound}): ${count} notes E1 to E2${a.newTrack ? `, on a new track ${track(core.song, trackId).name}` : ''}.`,
       };
+    },
+    'bass.notes': (a) => {
+      const { clip, bass } = writtenBass(a.clipId);
+      return clone({ ...bass, notes: notesInClip(bass, clip, core.song.tempo) });
+    },
+    'bass.write': (a) => {
+      const sent = [...(a.notes as BassNote[])].sort((x, y) => x.beat - y.beat);
+      const { tempo } = core.song;
+      if (a.clipId === undefined) {
+        // On a track of its own, read from no guitar: whole bars from `start`.
+        const length = Math.ceil(Math.max(...sent.map((n) => n.beat + n.length)) / 4) * 4;
+        const notes = fitted(sent, length);
+        const file = bassFile({ tempo, sound: a.sound ?? 'both', notes });
+        const [trackId, clipId] = [newId('t'), newId('c')];
+        edit('Write bass', (s) => {
+          newTrack(s, trackId, 'audio', 'BASS');
+          track(s, trackId).clips.push(bassClip(clipId, a.start, length, file));
+        });
+        return { trackId, clipId, file, notes: notes.length };
+      }
+      const { clip, bass } = writtenBass(a.clipId);
+      const late = sent.find((n) => n.beat >= clip.length - 1e-6);
+      if (late)
+        throw new Error(
+          `A note at beat ${late.beat} starts after the clip's end (${clip.length} beats)`,
+        );
+      const notes = fitted(sent, clip.length);
+      const file = bassFile({ ...bass, tempo, notes, sound: a.sound ?? bass.sound });
+      edit('Change bass', (s) => {
+        const c = clipRef(s, clip.id).clip as AudioClip;
+        c.takes.push({ id: newId('k'), file, offset: 0 });
+        c.activeTake = c.takes.length - 1;
+      });
+      return { clipId: clip.id, file, notes: notes.length };
     },
     'sync.check': (a) => {
       if (transport.recording) throw new Error('Stop recording first, then check sync');

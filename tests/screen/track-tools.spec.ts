@@ -111,9 +111,9 @@ test('MAKE BASS FROM THIS writes the bass on a new BASS track and shows it', asy
   await expect(page.locator('.hd')).toHaveCount(6);
   await expect(page.locator('[data-track-name]').last()).toHaveText('BASS');
   await expect(page.locator('.toast')).toContainText(
-    'Bass for bars 25-32 after LEAD: 16 notes A1 to E2 · CTRL+Z undoes it',
+    'Bass for bars 25-32 after LEAD: 16 notes E1 to E2 · CTRL+Z undoes it',
   );
-  await expect(page.locator('.toast')).not.toContainText('pluck');
+  await expect(page.locator('.toast')).not.toContainText('both');
 });
 
 test('CONSOLIDATE CLIPS joins every clip of the track in one step, in time order', async ({

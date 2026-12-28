@@ -239,15 +239,19 @@ describe('the toast after MAKE DRUMS / MAKE BASS', () => {
     expect(
       partToast('Drums for bars 17-36 after RHYTHM (follow): 212 hits, a fill before bar 25.'),
     ).toBe('Drums for bars 17-36 after RHYTHM: 212 hits, a fill before bar 25 · CTRL+Z undoes it');
-    expect(partToast('Bass for bars 3-10 after GUITAR (follow, pluck): 32 notes A1 to E2.')).toBe(
+    expect(partToast('Bass for bars 3-10 after GUITAR (bassist, both): 32 notes A1 to E2.')).toBe(
       'Bass for bars 3-10 after GUITAR: 32 notes A1 to E2 · CTRL+Z undoes it',
     );
     // A chosen style stays.
     expect(partToast('Drums for bar 3 after GUITAR (rock): 9 hits.')).toBe(
       'Drums for bar 3 after GUITAR (rock): 9 hits · CTRL+Z undoes it',
     );
-    expect(partToast('Bass for bar 3 after GUITAR (follow, round): 4 notes.')).toBe(
-      'Bass for bar 3 after GUITAR (round): 4 notes · CTRL+Z undoes it',
+    expect(partToast('Bass for bar 3 after GUITAR (bassist, pick): 4 notes.')).toBe(
+      'Bass for bar 3 after GUITAR (pick): 4 notes · CTRL+Z undoes it',
+    );
+    // No new take, so no step to take back: CTRL+Z would undo the one before.
+    expect(partToast('Nothing new in GUITAR: the bass stays as it is.')).toBe(
+      'Nothing new in GUITAR: the bass stays as it is',
     );
   });
 });
