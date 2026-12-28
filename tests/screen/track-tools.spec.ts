@@ -59,7 +59,7 @@ test('an audio track has MAKE DRUMS, MAKE BASS, CONSOLIDATE and CHECK SYNC… un
   expect(core.edits()).toEqual([]);
 });
 
-test('a drum track gets none of them', async ({ page, core }) => {
+test('a drum track gets none of them, but the drums of a record', async ({ page, core }) => {
   await openApp(page, core);
   await rightClickTrack(page, 't5');
   await expect(menu(page)).toHaveAccessibleName('Track DRUMS');
@@ -70,7 +70,11 @@ test('a drum track gets none of them', async ({ page, core }) => {
     /^DUPLICATE TRACK$/,
     /^DOUBLE TRACK$/,
     /^DELETE TRACK$/,
+    /^DRUMS FROM A LINK…$/,
   ]);
+  await item(page, 'DRUMS FROM A LINK…').click();
+  await expect(menu(page)).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Drums from a link' })).toBeVisible();
 });
 
 test.describe('with the drum track empty', () => {

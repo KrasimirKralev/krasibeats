@@ -1,6 +1,7 @@
 import { Fragment, useEffect } from 'react';
 import { TRACK_COLORS } from '../../../core/src/model/types.ts';
 import { doubleTrack, duplicateTrack } from '../actions-arrange.ts';
+import { openRecord } from '../actions-record.ts';
 import { consolidate, makePart, removeTrack } from '../actions.ts';
 import { run, server, setUi, ui, useStore } from '../api/store.ts';
 import {
@@ -50,6 +51,7 @@ export function TrackMenu() {
   const make = (action: MusicAction) => {
     close();
     if (action === 'sync') setUi({ syncPanel: { trackId, ...place } });
+    else if (action === 'record') openRecord(trackId);
     else if (action === 'consolidate') void consolidate(trackId, place);
     else void makePart(action, track, place);
   };

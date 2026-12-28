@@ -13,6 +13,7 @@ keys are in [one table](#keys).
 - [Markers and the loop](#markers-and-the-loop)
 - [Import a sound file](#import-a-sound-file)
 - [Drums](#drums)
+- [Drums from a link](#drums-from-a-link)
 - [Bass](#bass)
 - [Mix](#mix)
 - [Check the timing of two recordings](#check-the-timing-of-two-recordings)
@@ -36,7 +37,7 @@ instruments besides a drum kit and a bass. A track records one mono input.
 Open **KrasiBeats** from your app menu. The first time, you get an empty song called **NEW SONG**
 with three tracks: **GUITAR**, **VOCALS** and **DRUMS**. A card on the song says how to begin.
 
-![A new song: the top bar, the tracks GUITAR, VOCALS and DRUMS, and a card with OPEN THE DEMO SONG, IMPORT AUDIO and AUDIO SETTINGS](media/guide/start-card.png)
+![A new song: the top bar, the tracks GUITAR, VOCALS and DRUMS, and a card with OPEN THE DEMO SONG, IMPORT AUDIO, DRUMS FROM A LINK and AUDIO SETTINGS](media/guide/start-card.png)
 
 1. Press **OPEN THE DEMO SONG** on the card. It opens as a song of its own, **DEMO SONG**: sixteen
    bars of two guitars, bass and drums, with the markers **VERSE** and **CHORUS**.
@@ -222,6 +223,88 @@ it and press `F9`.
 DRUMS FROM THIS**. It listens to the recording and writes drums to it. If there are clips in those
 bars already, it asks: **ON A NEW TRACK**, **REPLACE** or **CANCEL**.
 
+## Drums from a link
+
+KrasiBeats listens to a finished record and writes its drums as hits on a drum track, which you can
+play to, change and mix like any other.
+
+1. Copy the link of a YouTube video, click your song and press `Ctrl+V`. (Or drag the link from the
+   browser onto the song. Or choose **DRUMS FROM A LINK…** in the song menu, which also takes a sound
+   file.)
+2. Press `Enter`, or **WRITE DRUMS**.
+
+A song of four minutes takes about ten seconds, with the download of its sound. Go on playing and
+editing meanwhile, and close the panel if you like: the status bar shows how far it is. **STOP** ends
+it. **DRUMS FROM A LINK…** in the song menu brings the panel back, also when the drums are written.
+
+![The panel DRUMS FROM A LINK over the song: the link, what was written, and the buttons to correct the tempo, the start of the bar and the timing](media/guide/drums-from-a-link.png)
+
+The drums start at bar 1, on a drum track with nothing in those bars, or on a new one. (To say which
+track, right-click the name of an empty drum track and press **DRUMS FROM A LINK…** there.) A song with
+nothing in it takes the tempo of the record. Any other keeps its own, and the drums follow it.
+`Ctrl+Z` takes them out again.
+
+**Put it right first, then change hits.** It counts the bars by ear, like you would, and is sometimes
+wrong. Each of these takes a second. It writes the clip anew, without what you changed in it by hand;
+`Ctrl+Z` brings that back.
+
+| What is wrong | What to press |
+| --- | --- |
+| The bars go by twice as fast as the music, or the drums play at half speed | **TEMPO** · **HALF** |
+| The bars go by half as fast as the music, or the drums play at double speed | **TEMPO** · **DOUBLE** |
+| The bar starts on the wrong beat | **BAR STARTS** · **A BEAT EARLIER** or **A BEAT LATER** |
+| The hits lie a little beside the lines of the grid, and you want them on it | **TIMING** · **ON THE GRID** |
+
+**AS ON THE RECORD** puts each drum back to where it usually is on the record, a little early or late.
+After **DOUBLE** the clip has twice as many bars: where another clip is in its way, it goes to another
+drum track.
+
+The buttons are about the record you wrote last, until you open another song or close KrasiBeats. When
+it is not sure of the bars, the panel says so.
+
+**Another time signature.** The bars are counted in the time signature of your song. When the kicks and
+snares of a record fit bars of 7/8, 5/4 or 3/4 and not those of your song, the panel says so and offers
+to set the song to it: **SET THE SONG TO 7/8** also writes the clip anew, in the right bars. (`Ctrl+Z`
+takes back the clip first, then the time signature.) A waltz in 3/4 it often does not notice, and 6/8
+never: set the time of those yourself at the top, best before you read them. Forgotten? Set it, and
+press **WRITE DRUMS** again.
+
+**How long.** A record of up to 20 minutes is read at once. Of a longer one, a concert or an album, the
+agent can read a part: tell it "write the drums of", the link, and "from 1:20 to 4:00".
+
+**How well it hears.** Held against 23 songs whose drums people wrote down by hand
+([MDB Drums](https://github.com/CarlSouthall/MDBDrums), from metal to jazz), where 100 is perfect:
+
+| | |
+| --- | --- |
+| Beats · first beats of the bar | 94 · 90 |
+| Kick · snare · hi-hats | 82 · 77 · 84 |
+| Crash and ride | 85 |
+| Toms | 55, and which of the three it was is wrong every other time |
+
+Rock, metal and disco come out best, fast and soft jazz worst. Expect a little less from other records:
+some settings were chosen with these songs. What it leaves out or gets wrong you put right in the drum
+grid.
+
+**What it needs.** To fetch the sound: [yt-dlp](https://github.com/yt-dlp/yt-dlp) and ffmpeg. The
+yt-dlp of your system's packages is often too old for YouTube. So install `pipx` from your system's
+packages (`sudo apt install pipx` on Ubuntu), and yt-dlp with it. When links stop working, update it
+with `pipx upgrade yt-dlp`.
+
+```bash
+pipx install "yt-dlp[default]"
+```
+
+The first time, KrasiBeats downloads two files from their makers' pages. The drum reader (3.6 MB) is
+[ADTOF](https://github.com/MZehren/ADTOF), made at Umeå University: its licence,
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), allows non-commercial use only.
+The helper that finds the first beat of the bar (8.5 MB) is
+[Beat This!](https://github.com/CPJKU/beat_this), with the MIT licence. After that, only the number of the
+video goes out, to YouTube. The sound is deleted as soon as it was heard.
+
+YouTube's terms allow a download only where YouTube or the owner of the music does, and the drums of a
+record can be protected like its melody. Use music that you may use this way.
+
 ## Bass
 
 1. Record a guitar, or import one.
@@ -402,7 +485,7 @@ Press `?` or `F1` to see the keys in the window.
 | `CTRL+Y` `CTRL+SHIFT+Z`           | Redo                                             |
 | `CTRL+X`                          | Cut                                              |
 | `CTRL+C`                          | Copy                                             |
-| `CTRL+V`                          | Paste at the cursor                              |
+| `CTRL+V`                          | Paste at the cursor · a link: its drums          |
 | `CTRL+D`                          | Duplicate                                        |
 | `DEL` `BACKSPACE`                 | Delete the selection                             |
 | `CTRL+E`                          | Split at the cursor                              |
@@ -421,6 +504,11 @@ Press `?` or `F1` to see the keys in the window.
 | `ALT+↑` `ALT+↓`                   | Move the track up, down                          |
 | `ENTER` `DEL`                     | Go to the marker, remove it                      |
 | `↑` `↓`                           | Turn it up, down · SHIFT: finer                  |
+| **In the drum grid**              |                                                  |
+| `←` `→` `↑` `↓`                   | Choose a place                                   |
+| `PAGE UP` `PAGE DOWN`             | A bar back, a bar on                             |
+| `HOME` `END`                      | To the start, to the end                         |
+| `ENTER` `DEL`                     | Add a hit, take it out                           |
 | **In the notes of a bass**        |                                                  |
 | `←` `→`                           | Choose a note                                    |
 | `↑` `↓`                           | Its pitch · SHIFT: an octave                     |

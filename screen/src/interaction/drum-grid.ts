@@ -40,6 +40,71 @@ export function notesInCell(
   return notes.filter((n) => n.drum === drum && cellOf(n.beat, step, cols) === col);
 }
 
+/** Columns drawn beside the ones in sight, and how far a grid is scrolled before more are drawn. */
+const MARGIN = 48;
+
+/**
+ * The columns to draw, `[from, to)`: a clip of a whole song has thousands, far too many to keep in
+ * the page. They change only every MARGIN columns, not with every pixel that is scrolled.
+ */
+export function drawnColumns(
+  left: number,
+  shown: number,
+  cellW: number,
+  cols: number,
+): { from: number; to: number } {
+  const page = Math.floor(Math.max(0, left) / cellW / MARGIN) * MARGIN;
+  const wide = Math.ceil(shown / cellW);
+  return { from: Math.max(0, page - MARGIN), to: Math.min(cols, page + wide + 2 * MARGIN) };
+}
+
+/** A bar of the song as it lies over the columns `[from, to)` of a clip. */
+export interface BarOver {
+  /** Its number, as in the ruler of the song. */
+  bar: number;
+  from: number;
+  to: number;
+}
+
+/** The bars of `barBeats` over the columns `[from, to)` of a clip that starts at `start`. */
+export function barsOver(
+  { start, step, barBeats }: { start: Beats; step: Beats; barBeats: Beats },
+  from: number,
+  to: number,
+): BarOver[] {
+  // The clip can start within a bar, and off the columns by a few ms.
+  const first = (bar: number) => Math.round(((bar - 1) * barBeats - start) / step);
+  const bars: BarOver[] = [];
+  let bar = 1 + Math.floor((start + from * step) / barBeats + 1e-6);
+  for (; first(bar) < to; bar++) {
+    const begin = Math.max(0, first(bar));
+    const end = Math.min(to, first(bar + 1));
+    if (end > from && end > begin) bars.push({ bar, from: begin, to: end });
+  }
+  return bars;
+}
+
+/** Where a key of the grid leads from column `col`; null for a key that leads nowhere. */
+export function columnByKey(key: string, col: number, perBar: number, cols: number): number | null {
+  const to = {
+    ArrowLeft: col - 1,
+    ArrowRight: col + 1,
+    // The same place in the bar before and in the next one.
+    PageUp: col - Math.round(perBar),
+    PageDown: col + Math.round(perBar),
+    Home: 0,
+    End: cols - 1,
+  }[key];
+  return to === undefined ? null : Math.min(cols - 1, Math.max(0, to));
+}
+
+/** Where a grid has to be scrolled to so that column `col` is in sight; `left` when it is. */
+export function columnInSight(col: number, left: number, shown: number, cellW: number): number {
+  const x = col * cellW;
+  if (x < left) return x;
+  return x + cellW > left + shown ? x + cellW - shown : left;
+}
+
 /** Strongest hit per cell for drawing: key `${drum}:${col}`. */
 export function cellMap(
   notes: readonly DrumNote[],

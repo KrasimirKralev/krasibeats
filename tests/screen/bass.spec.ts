@@ -42,7 +42,7 @@ test('BASS makes the bass to that guitar and opens its notes; pressed again it o
   await expect(page.locator('[data-track-name]').last()).toHaveText('BASS');
   await expect(panel(page)).toHaveAccessibleName('Notes of BASS');
   await expect(page.locator('.mixer')).toHaveCount(0);
-  expect((await midis(page)).slice(0, 4)).toEqual([28, 31, 33, 40]);
+  await expect.poll(async () => (await midis(page)).slice(0, 4)).toEqual([28, 31, 33, 40]);
   // How it was made is what is pressed.
   for (const name of ['BASS PLAYER', 'WITH ME', 'FINGERS + PICK'])
     await expect(button(page, name)).toHaveAttribute('aria-pressed', 'true');
@@ -102,7 +102,7 @@ test('a note dragged to another pitch and time is written with WRITE, all in one
   // Two semitones up, half a beat later.
   await page.mouse.move(from.x + beat / 8, from.y - from.height, { steps: 3 });
   await page.mouse.move(from.x + beat / 4, from.y - 2 * from.height, { steps: 3 });
-  expect((await midis(page))[1]).toBe(33);
+  await expect.poll(async () => (await midis(page))[1]).toBe(33);
   await page.mouse.up();
   await expect(notes(page).nth(1)).toHaveAccessibleName('A1 at 25.3.3');
   await expect(notes(page).nth(1)).toHaveAttribute('aria-selected', 'true');
@@ -202,14 +202,14 @@ test('moved notes that the clip does not play any more: it says where they are',
   await expect(said(page, 'The notes you moved are in take 1')).toBeVisible();
   await meanwhile(core, 'clip.setTake', { clipId: id, take: 0 });
   await expect(notes(page)).toHaveCount(16);
-  expect((await midis(page))[0]).toBe(29);
+  await expect.poll(async () => (await midis(page))[0]).toBe(29);
   await expect(button(page, 'Write')).toBeVisible();
   await meanwhile(core, 'clip.split', { clipIds: [id], at: START + 16 });
   await expect(notes(page)).toHaveCount(8);
   await expect(said(page, 'Undo goes back there')).toBeVisible();
   await page.keyboard.press('Control+z');
   await expect(notes(page)).toHaveCount(16);
-  expect((await midis(page))[0]).toBe(29);
+  await expect.poll(async () => (await midis(page))[0]).toBe(29);
 });
 
 test('a note moved while the last write still runs is not lost with it', async ({ page, core }) => {
@@ -225,7 +225,7 @@ test('a note moved while the last write still runs is not lost with it', async (
   await expect(notes(page)).toHaveCount(16);
   await notes(page).nth(1).click();
   await page.keyboard.press('ArrowUp');
-  expect((await midis(page)).slice(0, 2)).toEqual([29, 32]);
+  await expect.poll(async () => (await midis(page)).slice(0, 2)).toEqual([29, 32]);
   core.holdCommand('bass.write', false);
   await expect.poll(async () => (await midis(page)).slice(0, 2)).toEqual([29, 31]);
   await expect(said(page, 'The notes you moved are in take 1')).toBeVisible();
@@ -243,7 +243,7 @@ test('a note moved onto another one is the one that stays, and it says one was l
   await page.keyboard.press('Enter');
   await core.waitFor('bass.write');
   await expect(notes(page)).toHaveCount(15);
-  expect((await midis(page)).slice(0, 2)).toEqual([28, 33]);
+  await expect.poll(async () => (await midis(page)).slice(0, 2)).toEqual([28, 33]);
   await expect(said(page, '1 note left out: a bass plays one note at a time')).toBeVisible();
 });
 
@@ -366,7 +366,7 @@ test('the keys choose, move and take out notes, and step back, without touching 
   // Four steps, four times back; the song's own undo is not one of them.
   for (let i = 0; i < 4; i++) await page.keyboard.press('Control+z');
   await expect(notes(page)).toHaveCount(16);
-  expect((await midis(page))[1]).toBe(31);
+  await expect.poll(async () => (await midis(page))[1]).toBe(31);
   expect(core.edits()).toHaveLength(before);
   await expect(button(page, 'Write')).toHaveCount(0);
 
@@ -388,9 +388,9 @@ test('notes that are not written yet are still there when the panel opens again'
   await page.keyboard.press('Escape');
   await expect(panel(page)).toHaveCount(0);
   await page.getByRole('button', { name: 'Bass for LEAD' }).click();
-  expect((await midis(page))[0]).toBe(29);
+  await expect.poll(async () => (await midis(page))[0]).toBe(29);
   await button(page, 'Step back').click();
-  expect((await midis(page))[0]).toBe(28);
+  await expect.poll(async () => (await midis(page))[0]).toBe(28);
 });
 
 test('another way reads the guitar again into a new take of the same clip', async ({

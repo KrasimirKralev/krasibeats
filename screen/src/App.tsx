@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
+import { linkIn } from '../../core/src/import/video-in.ts';
 import type { Song } from '../../core/src/model/types.ts';
 import { perform } from './actions.ts';
+import { takeLink } from './actions-record.ts';
 import { getToken, tokenSource } from './api/client.ts';
 import { live } from './api/live.ts';
 import {
@@ -10,6 +12,7 @@ import {
   run,
   server,
   setUi,
+  toast,
   ui,
   useStore,
   writePlace,
@@ -30,6 +33,8 @@ import { Timeline } from './components/Timeline.tsx';
 import { TopBar } from './components/TopBar.tsx';
 import { clampView, fitRange, songEnd } from './interaction/coords.ts';
 import { actionFor, isField, keysToFocus, repeats } from './interaction/keyboard.ts';
+import { inAnotherSong } from './interaction/record-job.ts';
+import { NOT_A_LINK } from './interaction/record-panel.ts';
 import { pruneSelection } from './interaction/selection.ts';
 
 /** The style class sits on <body> so pop-ups and the page edge share the palette. */
@@ -61,6 +66,8 @@ function useKeyboard(): void {
       const chord = e.ctrlKey || e.metaKey || e.altKey;
       const action = read(e, keysToFocus(document.activeElement, e.code, chord));
       if (!action) return;
+      // What was copied last only comes with the browser's own paste, which this key brings on.
+      if (action === 'paste' && !e.repeat) return expectPaste();
       // Also stops Space from pressing a focused button: Space is play/stop everywhere.
       e.preventDefault();
       if (e.repeat && !repeats(action)) return;
@@ -68,6 +75,36 @@ function useKeyboard(): void {
     };
     const rest = (e: KeyboardEvent) => {
       if (e.code !== 'F9') onKey(e);
+    };
+
+    // The key goes by its place on the keyboard, the browser's paste by its letter: where these are
+    // two keys no paste comes, and the clips do not wait for one.
+    let pasteKey: ReturnType<typeof setTimeout> | null = null;
+    const expectPaste = () => {
+      if (pasteKey) clearTimeout(pasteKey);
+      pasteKey = setTimeout(() => {
+        pasteKey = null;
+        if (!inRecordPanel()) perform('paste');
+      }, 100);
+    };
+    const inRecordPanel = () => hand?.isConnected === true && hand.classList.contains('recordp');
+    /**
+     * What was copied last is pasted: a link to a video opens DRUMS FROM A LINK, clips go on the
+     * song. In that panel it is always a link that is meant.
+     */
+    const paste = (e: ClipboardEvent) => {
+      const byKey = pasteKey !== null;
+      if (pasteKey) clearTimeout(pasteKey);
+      pasteKey = null;
+      const inField = isField(document.activeElement);
+      if (inField && !document.activeElement?.closest('.recordp')) return;
+      const text = e.clipboardData?.getData('text/plain') ?? '';
+      const { clipboard, clipboardTold } = ui.get();
+      const linkWins = inField || inRecordPanel() || !clipboard || clipboardTold;
+      if (linkWins && linkIn(text)) {
+        e.preventDefault();
+        takeLink(text);
+      } else if (byKey && !inField && !inRecordPanel()) perform('paste');
     };
 
     // Where the hand was last. The focus alone does not tell: it falls to the page when a panel's
@@ -94,11 +131,45 @@ function useKeyboard(): void {
     window.addEventListener('pointerdown', follow, true);
     window.addEventListener('keydown', first, true);
     window.addEventListener('keydown', rest);
+    window.addEventListener('paste', paste);
     return () => {
+      if (pasteKey) clearTimeout(pasteKey);
+      window.removeEventListener('paste', paste);
       window.removeEventListener('focusin', follow);
       window.removeEventListener('pointerdown', follow, true);
       window.removeEventListener('keydown', first, true);
       window.removeEventListener('keydown', rest);
+    };
+  }, []);
+}
+
+/**
+ * A link to a video that is dragged here from the browser opens DRUMS FROM A LINK. One that nobody
+ * took would open in place of the program; a field takes it as text, but for the panel's own.
+ */
+function useDroppedLinks(): void {
+  useEffect(() => {
+    const isLink = (e: DragEvent) => {
+      const types = e.dataTransfer?.types ?? [];
+      if (!types.includes('text/uri-list') || types.includes('Files')) return false;
+      const on = e.target instanceof Element ? e.target : null;
+      return !isField(on) || on!.closest('.recordp') !== null;
+    };
+    const over = (e: DragEvent) => {
+      if (!isLink(e)) return;
+      e.preventDefault();
+      e.dataTransfer!.dropEffect = 'copy';
+    };
+    const drop = (e: DragEvent) => {
+      if (!isLink(e)) return;
+      e.preventDefault();
+      if (!takeLink(e.dataTransfer!.getData('text/uri-list'))) toast(NOT_A_LINK);
+    };
+    window.addEventListener('dragover', over);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('drop', drop);
     };
   }, []);
 }
@@ -179,6 +250,8 @@ function useSongPlace(song: Song | null): void {
       revealTrack: null,
       syncPanel: null,
       songPanel: null,
+      recordTrack: null,
+      records: inAnotherSong(ui.get().records),
     });
     let timer: ReturnType<typeof setTimeout> | null = null;
     let last = ui.get();
@@ -222,6 +295,7 @@ export function App() {
   useBodyStyle();
   useKeyboard();
   useNoNativeDrag();
+  useDroppedLinks();
   useSongPlace(song);
 
   if (!song) {

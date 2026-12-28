@@ -18,6 +18,7 @@ test('every line in its place, the version of the program at the foot', async ({
     /^Export…\s*CTRL\+SHIFT\+E$/,
     // The key stands there once the key table has it.
     /^Import audio…\s*(CTRL\+I)?$/,
+    /^Drums from a link…$/,
     /^Import MAGDA project…$/,
     /^Audio settings…$/,
     /^Keys…\s*\?$/,
@@ -34,7 +35,14 @@ test('a core that does not say its version leaves the name alone there', async (
   await expect(page.locator('.toast')).toHaveCount(0);
 });
 
-for (const name of ['Import audio…', 'Audio settings…', 'Keys…', 'Export…', 'Earlier versions…'])
+for (const name of [
+  'Import audio…',
+  'Drums from a link…',
+  'Audio settings…',
+  'Keys…',
+  'Export…',
+  'Earlier versions…',
+])
   test(`${name} takes the menu away`, async ({ page, core }) => {
     await openApp(page, core);
     await page.locator('.songname').click();

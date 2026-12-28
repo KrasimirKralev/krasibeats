@@ -10,8 +10,11 @@ export interface KbShell {
   showItem?: (path: string) => void;
   /** Asks for a MAGDA project (.mgd) with the desktop's file dialog; '' if cancelled. */
   pickProject?: () => Promise<string>;
-  /** Asks for sound files with the desktop's file dialog: their full paths, none if cancelled. */
-  pickAudio?: () => Promise<string[]>;
+  /**
+   * Asks for sound files with the desktop's file dialog, or for `one` whose drums are read: their
+   * full paths, none if cancelled.
+   */
+  pickAudio?: (one?: boolean) => Promise<string[]>;
   /** The full path of a file dropped on the window; '' for one that is not on the disk. */
   pathForFile?: (file: File) => string;
 }

@@ -149,6 +149,49 @@ test('the keys of one control, and the mouse with a key held, do what their rows
   await expect(page.locator('.clip.sel')).toHaveCount(2);
 });
 
+test('the keys in the drum grid do what their rows say', async ({ page, core }) => {
+  await openApp(page, core);
+  const words = keyOverview().flatMap((s) => s.rows.map((r) => `${r.keys.join(' ')}: ${r.words}`));
+  await page.mouse.dblclick(await beatX(page, 70), await laneY(page, 3, 50));
+  const grid = page.getByRole('grid', { name: /^Drum hits/ });
+  await grid.focus();
+  const at = (drum: string, col: number) =>
+    expect(page.locator('.dcell.focus'))
+      .toHaveAttribute('data-col', String(col))
+      .then(() => expect(page.locator('.dcell.focus')).toHaveAttribute('data-drum', drum));
+  await at('kick', 0);
+
+  expect(words).toContain('← → ↑ ↓: Choose a place');
+  for (const key of ['ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowDown', 'ArrowUp'])
+    await page.keyboard.press(key);
+  await at('snare', 1);
+
+  // The same place in the bar, on and back. Bars of 16 columns, four of them.
+  expect(words).toContain('PAGE UP PAGE DOWN: A bar back, a bar on');
+  await page.keyboard.press('PageDown');
+  await page.keyboard.press('PageDown');
+  await at('snare', 33);
+  await page.keyboard.press('PageUp');
+  await at('snare', 17);
+
+  expect(words).toContain('HOME END: To the start, to the end');
+  await page.keyboard.press('End');
+  await at('snare', 63);
+  await page.keyboard.press('Home');
+  await at('snare', 0);
+  // The song above has not moved: these keys were for the grid.
+  await expect(page.locator('.t-pos b')).toHaveText('18.3.1');
+
+  expect(words).toContain('ENTER DEL: Add a hit, take it out');
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowDown');
+  await at('tomFloor', 0);
+  await page.keyboard.press('Enter');
+  expect((await core.waitFor('drums.addNote')).args).toMatchObject({ beat: 0, drum: 'tomFloor' });
+  await expect(page.locator('.dcell.focus')).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Delete');
+  await core.waitFor('drums.removeNote');
+});
+
 test('the keys in the notes of a bass do what their rows say', async ({ page, core }) => {
   await openApp(page, core);
   const words = keyOverview().flatMap((s) => s.rows.map((r) => `${r.keys.join(' ')}: ${r.words}`));

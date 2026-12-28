@@ -138,6 +138,15 @@ describe('server state', () => {
     expect(s.canRedo).toBe(true);
   });
 
+  it('knows how far a record is read, and when that is over', () => {
+    expect(initialServerState.reading).toBeNull();
+    let s = run({ type: 'reading', data: { step: 'fetch', part: 0.4 } });
+    expect(s.reading).toEqual({ step: 'fetch', part: 0.4 });
+    s = reduce(s, { type: 'reading', data: { step: 'hear', part: 0 } });
+    expect(s.reading).toEqual({ step: 'hear', part: 0 });
+    expect(reduce(s, { type: 'reading', data: null }).reading).toBeNull();
+  });
+
   it('tracks recording takes and clears them when the transport stops', () => {
     let s = run({ type: 'recording', data: { takeNumber: 4, tracks: ['t1'] } });
     expect(s.lastTake).toBe(4);

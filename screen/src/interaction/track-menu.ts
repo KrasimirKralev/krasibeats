@@ -40,8 +40,11 @@ export function trackMenuItems(at: {
   ];
 }
 
-/** The rows under DELETE TRACK on an audio track: what can be made from its recording. */
-export type MusicAction = 'drums' | 'bass' | 'consolidate' | 'sync';
+/**
+ * The rows under DELETE TRACK: on an audio track what can be made from its recording, on a drum
+ * track the drums of a record.
+ */
+export type MusicAction = 'drums' | 'bass' | 'consolidate' | 'sync' | 'record';
 
 export interface MusicItem {
   action: MusicAction;
@@ -60,7 +63,7 @@ const MUSIC: { action: MusicAction; label: string; working: string }[] = [
 ];
 
 /**
- * A drum track gets none: drums and bass follow a recording, and joining drum clips is Ctrl+J.
+ * A drum track gets one: drums and bass follow a recording, and joining drum clips is Ctrl+J.
  * A row whose command is still working says so and cannot start it a second time; the others
  * stay usable. With nothing recorded every row is greyed and one line says why.
  */
@@ -68,7 +71,11 @@ export function musicItems(
   track: { kind: 'audio' | 'drums'; clips: number },
   working: readonly MusicAction[],
 ): { items: MusicItem[]; note: string | null } {
-  if (track.kind !== 'audio') return { items: [], note: null };
+  if (track.kind !== 'audio')
+    return {
+      items: [{ action: 'record', label: 'DRUMS FROM A LINK…', enabled: true }],
+      note: null,
+    };
   const empty = track.clips === 0;
   const items = MUSIC.map(({ action, label, working: busy }): MusicItem => {
     if (working.includes(action)) return { action, label: busy, enabled: false };

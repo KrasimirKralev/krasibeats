@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { DrumNote } from '../../../core/src/model/types.ts';
 import {
+  barsOver,
   cellAt,
   cellMap,
   cellOf,
+  columnByKey,
   columnCount,
+  columnInSight,
+  drawnColumns,
   gridPage,
   notesInCell,
   playLineX,
@@ -24,6 +28,71 @@ describe('drum grid', () => {
     expect(columnCount(16, 0.125)).toBe(128);
     expect(columnCount(16, 0.5)).toBe(32);
     expect(columnCount(0.1, 0.25)).toBe(1);
+  });
+
+  it('draws the columns in sight and some beside them, the whole of a short clip', () => {
+    // 4 bars, all in sight.
+    expect(drawnColumns(0, 1300, 20, 64)).toEqual({ from: 0, to: 64 });
+    // 279 bars of sixteenths, 1300 px of them in sight: a fixed number, wherever it is scrolled to.
+    const cols = 279 * 16;
+    expect(drawnColumns(0, 1300, 20, cols)).toEqual({ from: 0, to: 161 });
+    expect(drawnColumns(2000 * 20, 1300, 20, cols)).toEqual({ from: 1920, to: 2129 });
+    expect(drawnColumns(cols * 20 - 1300, 1300, 20, cols).to).toBe(cols);
+    // Whatever is in sight is drawn, at every place it can be scrolled to.
+    for (let left = 0; left < 4000; left += 7) {
+      const { from, to } = drawnColumns(left, 1300, 20, cols);
+      expect(from * 20).toBeLessThanOrEqual(left);
+      expect(to * 20).toBeGreaterThanOrEqual(left + 1300);
+    }
+    // They change once in 48 columns, not with every pixel.
+    expect(drawnColumns(959, 1300, 20, cols)).toEqual(drawnColumns(0, 1300, 20, cols));
+    // Not measured yet: nothing in sight.
+    expect(drawnColumns(0, -46, 20, cols).from).toBe(0);
+  });
+
+  it('scrolls just far enough to a column that is out of sight', () => {
+    expect(columnInSight(10, 0, 1300, 20)).toBe(0);
+    expect(columnInSight(65, 0, 1300, 20)).toBe(20);
+    expect(columnInSight(9, 400, 1300, 20)).toBe(180);
+  });
+
+  it('names the bars over the columns as the ruler of the song does', () => {
+    const at = { start: 64, step: 0.25, barBeats: 4 };
+    expect(barsOver(at, 0, 40)).toEqual([
+      { bar: 17, from: 0, to: 16 },
+      { bar: 18, from: 16, to: 32 },
+      { bar: 19, from: 32, to: 40 },
+    ]);
+    // Of those that are drawn, the first one is whole: its number stands where it begins.
+    expect(barsOver(at, 20, 40)[0]).toEqual({ bar: 18, from: 16, to: 32 });
+  });
+
+  it('names them where they are also over a clip that starts within a bar, or a little off', () => {
+    const third = { start: 66, step: 0.25, barBeats: 4 };
+    expect(barsOver(third, 0, 20)).toEqual([
+      { bar: 17, from: 0, to: 8 },
+      { bar: 18, from: 8, to: 20 },
+    ]);
+    for (const start of [64.019, 63.98])
+      expect(barsOver({ ...third, start }, 0, 17).at(-1), String(start)).toEqual({
+        ...{ bar: 18, from: 16, to: 17 },
+      });
+    // 7/8 in eighths, and 12/8.
+    expect(barsOver({ start: 0, step: 0.5, barBeats: 3.5 }, 0, 14)[1]).toEqual({
+      ...{ bar: 2, from: 7, to: 14 },
+    });
+    expect(barsOver({ start: 0, step: 0.5, barBeats: 6 }, 0, 24).map((b) => b.from)).toEqual([
+      0, 12,
+    ]);
+  });
+
+  it('goes by a column, by a bar, or to the ends, and never out of the clip', () => {
+    const to = (key: string, col: number) => columnByKey(key, col, 16, 1000);
+    expect([to('ArrowLeft', 20), to('ArrowRight', 20)]).toEqual([19, 21]);
+    expect([to('PageUp', 20), to('PageDown', 20)]).toEqual([4, 36]);
+    expect([to('Home', 20), to('End', 20)]).toEqual([0, 999]);
+    expect([to('PageUp', 4), to('ArrowLeft', 0), to('PageDown', 990)]).toEqual([0, 0, 999]);
+    expect([to('Enter', 20), to('ArrowUp', 20)]).toEqual([null, null]);
   });
 
   it('puts a played hit in its nearest cell, not the one below', () => {

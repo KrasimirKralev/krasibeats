@@ -1,4 +1,4 @@
-// A song without a single clip says how to begin: one sentence and three buttons in the middle of
+// A song without a single clip says how to begin: one sentence and four buttons in the middle of
 // the lanes. It covers no track header, takes no keys, and goes with the first clip or take.
 import type { Page } from '@playwright/test';
 import { expect, laneY, openApp, test } from './helpers.ts';
@@ -23,6 +23,7 @@ test('a song without a clip says how to begin; one with a clip does not', async 
   await expect(card(page).getByRole('button')).toHaveText([
     'Open the demo song',
     'Import audio…',
+    'Drums from a link…',
     'Audio settings',
   ]);
   // The first clip takes it away, and undoing that clip brings it back.
@@ -72,6 +73,9 @@ test('it is away while a take counts in and records, and back when the take left
   await page.keyboard.press('F9');
   await core.waitFor('transport.record');
   await expect(card(page)).toHaveCount(0);
+  // The card goes with the first word of the take. That the song rolls comes 33 ms later here, and a
+  // Space before that would be PLAY.
+  await expect(page.locator('.t-play')).toContainText(/stop/i);
   await page.keyboard.press('Space');
   await core.waitFor('transport.stop');
   core.emit('recorded', { clipIds: [], takeNumber: 1, nothing: 'empty' });

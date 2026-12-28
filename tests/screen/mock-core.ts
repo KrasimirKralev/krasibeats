@@ -11,6 +11,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { BassNote, BassNotesFile } from '../../core/src/audio/parts-types.ts';
 import { takesLostByJoin } from '../../core/src/model/clip-ops.ts';
 import { defaultParams, sanitizeParams } from '../../core/src/model/effects.ts';
+import { rangeCopy } from '../../core/src/model/range-ops.ts';
 import { fitted, notesInClip } from '../../core/src/music/bass-clip.ts';
 import { isWrittenBassFile } from '../../core/src/music/bass-name.ts';
 import { prerollBeats } from '../../core/src/recorder.ts';
@@ -26,6 +27,7 @@ import type {
 import { amplitudeAt, makeSong } from './fixture.ts';
 import { arrangeHandlers } from './mock-arrange.ts';
 import { deviceHandlers, engineState } from './mock-devices.ts';
+import { recordHandlers } from './mock-record.ts';
 import type { MockKit } from './mock-kit.ts';
 import { measured, songHandlers } from './mock-song.ts';
 
@@ -226,7 +228,9 @@ export async function startMockCore(opts: MockOptions = {}): Promise<MockCore> {
   };
   let heldSongs: unknown[] | null = null;
   let heldReplies: (() => void)[] | null = null;
+  let lastReading: unknown = null;
   core.emit = (type, data) => {
+    if (type === 'reading') lastReading = data;
     if (type === 'song' && heldSongs) {
       heldSongs.push(data);
       return;
@@ -772,16 +776,8 @@ export async function startMockCore(opts: MockOptions = {}): Promise<MockCore> {
     'range.split': () => ({ created: [] }),
     'range.delete': () => edit('delete range', () => undefined),
     'range.duplicate': () => edit('duplicate range', () => undefined),
-    'range.copy': (a) => ({
-      clips: core.song.tracks
-        .filter((t) => a.trackIds.includes(t.id))
-        .map((t) => ({
-          trackId: t.id,
-          clips: t.clips
-            .filter((c) => c.start >= a.start && c.start + c.length <= a.end)
-            .map((c) => ({ ...clone(c), start: c.start - a.start })),
-        })),
-    }),
+    // The core's own: the parts of clips inside the stretch come along, and an empty one gives none.
+    'range.copy': (a) => ({ clips: rangeCopy(clone(core.song), a.trackIds, a.start, a.end) }),
     'drums.addClip': (a) => {
       const id = newId('c');
       edit('drum clip', (s) => {
@@ -1169,8 +1165,16 @@ export async function startMockCore(opts: MockOptions = {}): Promise<MockCore> {
     songDir: () => songDir,
     transport: () => transport,
     newId: (prefix) => `${prefix}-${++ids}`,
+    held: async (name) => gates.get(name)?.wait,
+    reading: () => lastReading,
   };
-  Object.assign(handlers, arrangeHandlers(kit), songHandlers(kit), deviceHandlers(kit));
+  Object.assign(
+    handlers,
+    arrangeHandlers(kit),
+    songHandlers(kit),
+    deviceHandlers(kit),
+    recordHandlers(kit),
+  );
 
   let port = 0;
   let closed = false;
@@ -1199,6 +1203,8 @@ export async function startMockCore(opts: MockOptions = {}): Promise<MockCore> {
       });
       res.write('retry: 300\n\n');
       send(res, 'hello', { rev: core.rev, engine: engineState(core) });
+      // As the core: a window that comes back learns whether a record is still being read.
+      send(res, 'reading', lastReading);
       clients.add(res);
       req.on('close', () => clients.delete(res));
       return;
@@ -1225,7 +1231,8 @@ export async function startMockCore(opts: MockOptions = {}): Promise<MockCore> {
       const handler = handlers[body.name];
       if (!handler) return json(res, 400, { ok: false, error: `unknown command ${body.name}` });
       try {
-        await gates.get(body.name)?.wait;
+        // It waits by itself, after what it refuses at once.
+        if (body.name !== 'drums.fromRecord') await gates.get(body.name)?.wait;
         const result = (await handler(rec.args)) ?? {};
         const reply = { ok: true, result, rev: core.rev };
         if (heldReplies) heldReplies.push(() => json(res, 200, reply));
