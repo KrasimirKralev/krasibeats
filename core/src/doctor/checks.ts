@@ -22,6 +22,7 @@ export interface Check {
     | 'input'
     | 'output'
     | 'ffmpeg'
+    | 'ytdlp'
     | 'songs'
     | 'settings'
     | 'agent'
@@ -66,6 +67,7 @@ export interface Facts {
   /** `settings.audio` as it was read. */
   audio: unknown;
   ffmpeg: boolean;
+  ytdlp: boolean;
   songs: { dir: string; problem?: 'not writable'; freeMb?: number };
   settingsFile: string;
   /** Why it cannot be read. */
@@ -296,6 +298,15 @@ function ffmpeg({ ffmpeg: found, system }: Facts): Words {
   );
 }
 
+function ytdlp({ ytdlp: found }: Facts): Words {
+  if (found) return ok('yt-dlp: there');
+  // Not from the packages of the system: YouTube changes faster than they do.
+  return note(
+    'yt-dlp: not here, so drums cannot be read from a YouTube link',
+    'Install it: pipx install "yt-dlp[default]"',
+  );
+}
+
 function songs({ songs: { dir, problem, freeMb }, settingsFile }: Facts): Words {
   if (problem) {
     return fix(
@@ -388,6 +399,7 @@ export function checksFor(facts: Facts): Check[] {
     core: core(facts),
     ...inputAndOutput(facts),
     ffmpeg: ffmpeg(facts),
+    ytdlp: ytdlp(facts),
     songs: songs(facts),
     ...(settingsProblem ? { settings: settings(settingsProblem, settingsFile) } : {}),
     agent: agent(facts),

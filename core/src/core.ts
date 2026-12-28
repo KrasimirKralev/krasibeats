@@ -30,6 +30,7 @@ import type { EngineEvent, HelloReply } from './engine/protocol.ts';
 import { UserError } from './errors.ts';
 import type { ExportJob } from './export/render.ts';
 import { readMagdaProject, writeImportedSong } from './import/magda-files.ts';
+import { RecordReader } from './import/record-reader.ts';
 import { findExecutable, isProgram, programVersion } from './locations.ts';
 import { log } from './log.ts';
 import { MIX_PREVIEW_TTL_MS, MixPreview } from './mix-preview.ts';
@@ -106,6 +107,7 @@ export class Core extends EventEmitter<CoreEvents> {
   private readonly startedAt = Date.now();
   readonly now: () => number;
   readonly audio: AudioDevices;
+  readonly records: RecordReader;
   /** A file did not open as saved: told in every `hello` until another song opens. */
   startNotice: string | null = null;
   private songJson = '';
@@ -139,6 +141,11 @@ export class Core extends EventEmitter<CoreEvents> {
     this.recorder = new Recorder(this, opts.recoveryWaitMs ?? 10_000);
     this.preview = new MixPreview(opts.mixPreviewTtlMs ?? MIX_PREVIEW_TTL_MS, () => this.mirror());
     this.audio = new AudioDevices(this, opts.audio, opts.audioTimes);
+    this.records = new RecordReader(
+      opts.configDir,
+      (state) => this.emit('reading', state),
+      opts.recordReader,
+    );
     this.agent = opts.agent ? opts.agent(this) : null;
   }
 
@@ -827,6 +834,7 @@ export class Core extends EventEmitter<CoreEvents> {
     stopHearing();
     this.audio.close();
     stopFfmpeg();
+    await this.records.close();
     this.preview.clear();
     this.unwireEngine();
     await this.agent?.close();

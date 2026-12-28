@@ -192,6 +192,59 @@ that pins it. A test is named by its file name.
   levels come from measuring: no peak over -1 dB, between -18 and -12 LUFS.
   `core/src/demo/score.ts` · `demo.test.ts`, `tests/acceptance/demo.spec.ts`
 
+## Drums of a record
+
+- **KrasiBeats reads the drums itself**, with the network of
+  [ADTOF](https://github.com/MZehren/ADTOF) (Zehren, Alunno and Bientinesi) written out in TypeScript:
+  a record is not sent to anybody, and nobody has to install Python for it.
+  `core/src/audio/dsp/drum-net.ts` · `drum-net.test.ts`
+- **The numbers of that network are fetched, not shipped.** Their licence, CC BY-NC-SA 4.0, allows
+  non-commercial use only, which does not go together with the one of KrasiBeats. The first reading
+  downloads them (3.6 MB) from one fixed address and refuses a file with another checksum.
+  `core/src/audio/drum-model.ts` · `drum-model.test.ts`
+- **The network knows five sorts of drums; the rest is measured**: an open or a closed hi-hat, a crash
+  or a ride by how long it rings, the three toms by their pitch, how hard a hit was by what it added.
+  A tom that comes together with a kick or a snare has to be surer than one of its own: the two at once
+  sound like a tom to the network. `core/src/audio/dsp/drum-kinds.ts`, `drum-toms.ts`,
+  `drum-peaks.ts` · `drum-peaks.test.ts`
+- **The beats are found from the hits, not from the sound**, because kicks, snares and hats say where
+  in the bar one is. Two searches run side by side, for straight beats and for beats that swing (a
+  shuffle was read at three quarters of its tempo before), and every way to count what they found is
+  weighed: at half and at twice the tempo, from each beat.
+  `core/src/music/drum-beats.ts`, `drum-bars.ts` · `drum-bars.test.ts`
+- **A second network helps to find the first beat of the bar.** Drums alone often cannot tell which
+  beat that is, or whether 90 or 180 was meant; the bass and the chords can.
+  [Beat This!](https://github.com/CPJKU/beat_this) (Foscarin, Schlüter and Widmer) listens to a few
+  pieces of the record, and what it hears is weighed with what the drums say: in 4/4 for every way to
+  count, in other bars only to choose the tempo, because there are no songs to fit more to. It is
+  fetched like the first one, and a record is read without it when its server does not answer: on MDB
+  Drums (Known limits) 65 of 100 first beats are right then, instead of 90.
+  `core/src/audio/dsp/beat-net.ts` · `beat-net.test.ts`, `core/src/music/beat-hints.ts` ·
+  `beat-hints.test.ts`
+- **The inner loops of both networks are WebAssembly, put together by hand** in one small file: it
+  takes four numbers at a time, which JavaScript cannot, and needs no library, no compiler and no
+  second build. The network is nine times faster with it.
+  `core/src/audio/dsp/vector-loops.ts` · `vector-loops.test.ts`
+- **A record in 7/8 is found out by its kicks and snares**: they come back a bar later, and in bars of
+  4/4 they do not. The song is not changed for it: the time signature is the player's, and in 1 of
+  100 played grooves it was a false alarm. `core/src/music/record-meter.ts` · `record-meter.test.ts`
+- **A wrong count is put right by one press, not by a better guess.** Half or twice the tempo and the
+  start of the bar can be a matter of taste. The hits of the last four records stay in memory, so a
+  correction needs no new download. `core/src/import/record-reader.ts` · `record-reader.test.ts`,
+  `drums-from-record.test.ts`
+- **A bar of the record becomes a bar of the song.** The song keeps its tempo, unless there is nothing
+  in it yet. Each drum stays as early or late as it usually is at its place in the bar.
+  `core/src/music/drums-of-record.ts` · `drums-of-record.test.ts`
+- **yt-dlp is the one of the computer.** YouTube changes all the time; a copy inside the program would
+  be too old after a few weeks. A download that YouTube turns down is asked for again, up to six
+  times: about one in three was turned down by chance when this was written.
+  `core/src/import/link.ts` · `link.test.ts`
+- **Reading runs beside the edit queue**, on half of the processor's threads (five at most) and with
+  a low priority, so that one can play and edit meanwhile. The notes come in at the end as one undo
+  step. `core/src/audio/drum-read.ts` · `drum-read.test.ts`
+- **The sound of a record is deleted as soon as it was heard.** Only the hits are kept.
+  `core/src/import/record-reader.ts` · `record-reader.test.ts`
+
 ## Hearing and sync
 
 - **Hearing runs off the core's loop, one at a time**, in a worker thread, so the core keeps
@@ -370,6 +423,14 @@ that pins it. A test is named by its file name.
 - **The clip open in the drum grid stays.** Opening it chooses it, and Delete in there is for a hit.
   So CUT and DELETE are grey in its menu, and the keys say why. `leaving` in
   `screen/src/actions.ts` · `drums.spec.ts`
+- **What was copied last is what is pasted.** `Ctrl+V` is for clips and for links to a record: the one
+  that came later counts. `screen/src/App.tsx` · `clipboard.spec.ts`
+- **One record is one part.** WRITE DRUMS for a record whose clip is still in the song writes that clip
+  anew, and so do the buttons that correct it; asked for in the menu of an empty track it goes there.
+  `screen/src/interaction/record-job.ts` · `record-job.test.ts`, `record-again.spec.ts`
+- **The lines above the drum grid are the bars of the song**, also for a clip that starts within a bar.
+  Of a long clip it draws only what is in sight. `screen/src/interaction/drum-grid.ts` ·
+  `drum-grid.test.ts`, `drums.spec.ts`
 - **What a command made is chosen only if nothing else was chosen meanwhile.** A join writes new
   audio first: a clip clicked in that time lost the choice to it, and the next Delete took the wrong
   one. `chooseLater` in `screen/src/actions.ts` · `clips.spec.ts`, `tracks.spec.ts`,
@@ -428,5 +489,13 @@ that pins it. A test is named by its file name.
   computed ones. The grid draws its whole length.
 - Moved notes of a bass that are not written yet are kept in the window: they are gone when it closes.
 - Track and clip names cannot be copied from the window with the mouse.
+- Drums read from a record: a handclap becomes a snare, and shakers, congas and other percussion are
+  left out or taken for a hi-hat or a tom. A record that changes its time signature is counted in the
+  one of the song all the way through. Held against the 23 songs of
+  [MDB Drums](https://github.com/CarlSouthall/MDBDrums), whose drums people wrote down by hand (22
+  minutes, metal to jazz; F-measure, 50 ms, all hits of the set together): kick 82, snare 77, hi-hats
+  84, crash and ride 85, toms 55; an open hi-hat told from a closed one 44, and which tom it was, wrong
+  every other time. Beats 94 and first beats of the bar 90 (70 ms, mean of the songs). The heights a hit
+  needs and the loudness a record is brought to were chosen on the same songs, so expect a little less.
 - Agent sessions start afresh after a core restart.
 - No stereo input pair: `in12` is refused, but still read so old songs open (they record IN 1).

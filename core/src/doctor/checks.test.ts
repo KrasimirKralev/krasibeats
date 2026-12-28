@@ -37,6 +37,7 @@ function healthy(): Facts {
     core: { version: '1.0.0', engineConnected: true, agentAvailable: true },
     audio: {},
     ffmpeg: true,
+    ytdlp: true,
     songs: { dir: '/home/ada/Music/KrasiBeats', freeMb: 217_000 },
     settingsFile: '/home/ada/.config/krasibeats/settings.json',
     agent: { program: '/home/ada/.local/bin/claude', version: '2.1.3' },
@@ -64,6 +65,7 @@ describe('a computer that has everything', () => {
       'input',
       'output',
       'ffmpeg',
+      'ytdlp',
       'songs',
       'agent',
       'window',
@@ -79,6 +81,7 @@ ok    Core: answers, and so does the sound engine
 ok    Input: Acme Box (automatic)
 ok    Output: Acme Box (automatic)
 ok    ffmpeg: there
+ok    yt-dlp: there
 ok    Songs: ~/Music/KrasiBeats, 212 GB free
 ok    Agent: Claude Code 2.1.3
 ok    Window: runs in the browser's sandbox
@@ -124,6 +127,19 @@ describe('the report', () => {
       engine: { ...healthy().engine, exists: false },
     });
     expect(report(facts, checksFor(facts))).not.toContain('/home/ada');
+  });
+});
+
+describe('yt-dlp', () => {
+  it('missing is a note: everything but links works without it', () => {
+    const facts = other({ ytdlp: false });
+    expect(check('ytdlp', { ytdlp: false })).toEqual({
+      id: 'ytdlp',
+      state: 'note',
+      text: 'yt-dlp: not here, so drums cannot be read from a YouTube link',
+      todo: 'Install it: pipx install "yt-dlp[default]"',
+    });
+    expect(report(facts, checksFor(facts))).toMatch(/\nNothing is missing\.$/);
   });
 });
 

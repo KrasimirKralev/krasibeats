@@ -280,7 +280,37 @@ krasibeats call bass.notes "{\"clipId\": \"$B\"}" |
   krasibeats call bass.write -
 ```
 
-#### 3. Tighten bars 5 and 6
+#### 3. Write the drums of a record
+
+```bash
+krasibeats call drums.fromRecord '{"link": "https://youtu.be/VIDEO"}'
+```
+
+```json
+{
+  "trackId": "trk-5f0c1b7a2e",
+  "clipId": "clip-90ab3d17c4",
+  "title": "The Example Band - First Song",
+  "notes": 1184,
+  "bars": 96,
+  "bpm": 112,
+  "sure": 0.91,
+  "start": 2.14,
+  "summary": "The drums of The Example Band - First Song: 1184 hits in bars 1-96. The record runs at 112 bpm, the song stays at 100. Its first bar with drums starts at 0:02."
+}
+```
+
+A song of four minutes takes about ten seconds. `"path"` reads a sound file instead of a link.
+Were the bars counted wrong, call it again with `"instead"` and the clip, and with `"bpm"` (half or
+twice the tempo) or `"shift": 1` (the bar starts one beat later). That takes a second, because the hits
+are still known:
+
+```bash
+krasibeats call drums.fromRecord \
+  '{"link": "https://youtu.be/VIDEO", "instead": "clip-90ab3d17c4", "bpm": 56}'
+```
+
+#### 4. Tighten bars 5 and 6
 
 Cut those bars out as their own clip, measure it against the first guitar, then move it.
 
@@ -316,7 +346,7 @@ krasibeats call sync.fix "{\"clipIds\": [\"$C\"], \"reference\": \"$G\"}"
 moves nothing, because that reading is too rough; `sync.check` still shows it. Undo brings the clip
 back.
 
-#### 4. Mix the two guitars and mark the chorus
+#### 5. Mix the two guitars and mark the chorus
 
 ```bash
 krasibeats call track.setPan "{\"trackId\": \"$G\", \"pan\": -0.6}"
@@ -352,7 +382,7 @@ Add marker
 `krasibeats call undo` takes the last one back and `krasibeats call redo` brings it again. The loop
 is not in the list: it is a switch, not an edit.
 
-#### 5. Export the mix and the stems
+#### 6. Export the mix and the stems
 
 ```bash
 krasibeats call export.mp3

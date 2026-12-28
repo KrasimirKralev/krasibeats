@@ -90,7 +90,7 @@ describe('krasibeats doctor', () => {
     expect(stderr).toBe('');
     const lines = stdout.trimEnd().split('\n');
     expect(lines[0]).toMatch(/^KrasiBeats \d+\.\d+\.\d+ on Linux$/);
-    const names = lines.slice(1, 12).map((line) => /^(?:ok|note|FIX) +([^:]+):/.exec(line)?.[1]);
+    const names = lines.slice(1, 13).map((line) => /^(?:ok|note|FIX) +([^:]+):/.exec(line)?.[1]);
     expect(names).toEqual([
       'PipeWire',
       'JACK',
@@ -100,6 +100,7 @@ describe('krasibeats doctor', () => {
       'Input',
       'Output',
       'ffmpeg',
+      'yt-dlp',
       'Songs',
       'Agent',
       'Window',
@@ -131,7 +132,7 @@ describe('krasibeats doctor', () => {
     const reply = JSON.parse(stdout) as { version: string; checks: Check[] };
     expect(reply).toMatchObject({ system: 'Fedora Linux 43', ok: false });
     expect(reply.version).toMatch(/^\d+\.\d+\.\d+$/);
-    expect(reply.checks).toHaveLength(11);
+    expect(reply.checks).toHaveLength(12);
     expect(reply.checks.find((c) => c.id === 'ffmpeg')).toEqual({
       id: 'ffmpeg',
       state: 'fix',

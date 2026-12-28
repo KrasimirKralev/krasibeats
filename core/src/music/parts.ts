@@ -98,7 +98,12 @@ async function listenTo(ctx: PartsContext, source: Track, args: Stretch, riff = 
 }
 
 /** The clips of `track` inside the span, or a 400 naming their bars when `replace` is not set. */
-function clearSpan(song: Song, track: Track, span: Span, replace: boolean | undefined): void {
+export function clearSpan(
+  song: Song,
+  track: Track,
+  span: Span,
+  replace: boolean | undefined,
+): void {
   const inside = track.clips.filter(
     (c) => c.start < span.end - EPS && clipEnd(c) > span.start + EPS,
   );
@@ -138,11 +143,15 @@ function freeWords(data: ListenData, regions: { start: Beats; end: Beats; mode: 
 }
 
 /** Where a part on a new track went: the window shows the summary as its note. */
-const onNewTrack = (newTrack: boolean | undefined, target: Track) =>
+export const onNewTrack = (newTrack: boolean | undefined, target: Track) =>
   newTrack ? `, on a new track ${target.name}` : '';
 
 /** newTrack writes beside everything already there, so a target or a replace makes no sense. */
-function checkNewTrack(args: { newTrack?: boolean; targetTrackId?: string; replace?: boolean }) {
+export function checkNewTrack(args: {
+  newTrack?: boolean;
+  targetTrackId?: string;
+  replace?: boolean;
+}) {
   if (!args.newTrack) return;
   if (args.targetTrackId !== undefined) {
     throw new UserError('Give newTrack or targetTrackId, not both');
@@ -193,7 +202,11 @@ export interface DrumsFromTrackArgs {
  * The first drum track (made when there is none), or with `newTrack` a new one in its place among
  * DRUMS / DRUMS n, else below the first drum track.
  */
-function drumTarget(song: Song, targetTrackId: string | undefined, newTrack?: boolean): Track {
+export function drumTarget(
+  song: Song,
+  targetTrackId: string | undefined,
+  newTrack?: boolean,
+): Track {
   if (newTrack) {
     const name = freeName(song, 'DRUMS');
     const place = placeInSeries(song, 'drums', 'DRUMS', name);

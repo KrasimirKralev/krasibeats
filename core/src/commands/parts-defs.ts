@@ -4,11 +4,13 @@ import { BASS_SOUNDS } from '../audio/parts-types.ts';
 import { BASS_STYLES } from '../music/bass-line.ts';
 import { addDrumNotes, drumNotes, setDrumNotes } from '../music/drum-notes.ts';
 import { DRUM_STYLES } from '../music/drum-writer.ts';
+import { RECORD_FEELS } from '../music/drums-of-record.ts';
 import { DRUM_FEELS } from '../music/listen-time.ts';
 import { bassFromTrack, bassNotes, bassWrite, drumsFromTrack } from '../music/parts.ts';
+import { drumsFromRecord } from '../music/record-part.ts';
 import { quantizeDrums } from '../model/drum-ops.ts';
 import { GRIDS, type Grid } from '../model/time.ts';
-import { MAX_BEAT } from '../model/limits.ts';
+import { MAX_BEAT, TEMPO } from '../model/limits.ts';
 import { DRUM_IDS } from '../model/types.ts';
 import { defineCommand } from './registry.ts';
 import type { CommandDef } from './registry.ts';
@@ -20,6 +22,9 @@ const drumHit = obj({
   drum: oneOf(DRUM_IDS),
   velocity: opt(int({ min: 1, max: 127, description: '1-127 (default 100)' })),
 });
+
+/** Three hours: how far into a record a part of it can lie. */
+const MAX_SECONDS = 3 * 60 * 60;
 
 const DRUM_LIST =
   'drum: kick, snare, hatClosed, hatOpen, tomHigh, tomMid, tomFloor, crash, ride; velocity 1-127 ' +
@@ -117,6 +122,46 @@ export const PARTS_COMMANDS: CommandDef[] = [
     label: 'Write drums',
     alreadyRunning: 'These drums are already being written: wait a moment',
     run: (ctx, a) => drumsFromTrack(ctx, a),
+  }),
+  defineCommand({
+    name: 'drums.fromRecord',
+    description:
+      'Hear the drums of a record and write them as one clip of notes in the bars of the song. ' +
+      'link = a YouTube link, or path = a sound file. Takes under a minute, the same record ' +
+      'again a second. To put a reading right, call again with instead: its clipId, and bpm ' +
+      '(half or twice, when the tempo is wrong) or shift (when the bar starts on another beat). ' +
+      "An empty song takes the record's tempo, another keeps its own.",
+    args: obj({
+      link: opt(str({ maxLength: 4096, description: 'Link to a YouTube video' })),
+      path: opt(str({ maxLength: 4096, description: 'Full path of a sound file' })),
+      start: opt(num({ min: 0, max: MAX_SECONDS, description: 'Read from this second on' })),
+      end: opt(num({ min: 1, max: MAX_SECONDS, description: 'Read up to this second' })),
+      bpm: opt(num({ ...TEMPO, description: 'About how fast it is, when it was counted wrong' })),
+      shift: opt(int({ min: -16, max: 16, description: 'The bar starts this many beats later' })),
+      feel: opt(oneOf(RECORD_FEELS)),
+      tempo: opt(oneOf(['song', 'record'] as const)),
+      at: opt(beat('Start of a bar in the song (default 0)')),
+      targetTrackId: opt(trackId),
+      newTrack: opt(bool({ description: 'Always a new track' })),
+      replace: opt(bool({ description: 'Write over clips already there (default false)' })),
+      instead: opt(str({ description: 'The clipId of an earlier reading: this takes its place' })),
+    }),
+    // Not 'yes': it reads beside the queue and makes its one undo step itself.
+    undo: 'none',
+    unqueued: true,
+    label: 'Drums from a record',
+    alreadyRunning: 'This record is already being read: wait a moment',
+    run: (ctx, a) => drumsFromRecord(ctx, a),
+  }),
+  defineCommand({
+    name: 'drums.stopReading',
+    description: 'Stop the reading of a record that drums.fromRecord started.',
+    args: obj({}),
+    undo: 'none',
+    unqueued: true,
+    label: 'Stop reading',
+    tool: false,
+    run: ({ core }) => ({ stopped: core.records.stop() }),
   }),
   defineCommand({
     name: 'bass.fromTrack',

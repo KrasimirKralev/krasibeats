@@ -370,6 +370,21 @@ describe('test hook POST /api/test/virtual', () => {
   });
 });
 
+describe('a server that closes', () => {
+  it('no longer listens to the core', async () => {
+    const listeners = () => {
+      const names = h.core.eventNames();
+      return Object.fromEntries(names.map((name) => [name, h.core.listenerCount(name)]));
+    };
+    const before = listeners();
+    const distDir = join(h.env.root, 'dist');
+    const other = await startServer({ core: h.core, token: TOKEN, port: 0, distDir });
+    expect(listeners()).not.toEqual(before);
+    await other.close();
+    expect(listeners()).toEqual(before);
+  });
+});
+
 describe('static screen files', () => {
   it('serves screen/dist with a fallback to index.html and no escapes', async () => {
     const dist = join(h.env.root, 'dist');
