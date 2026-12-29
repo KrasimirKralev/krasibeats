@@ -33,13 +33,12 @@ export function prerollBeats(countInBars: number, timeSig: [number, number]): nu
   return countInBars > 0 ? countInBars * beatsPerBar(timeSig) + (0.5 * 4) / timeSig[1] : 0;
 }
 
-/** What the history calls a landed take. */
-const takeLabel = (takeNumber: number) => `Record take ${takeNumber}`;
-
 export class Recorder {
   private active: Journal | null = null;
-  /** The take that ran last, for `again`. */
-  private last: { songDir: string; journal: Journal } | null = null;
+  /** The take the engine was asked for: it may end it before its answer was read here. */
+  private asked: Journal | null = null;
+  /** The take that ran last, for `again`, and the undo step it made. */
+  private last: { songDir: string; journal: Journal; step?: number } | null = null;
   /** REC was pressed and the engine has not answered yet: this may take seconds. */
   private starting = false;
   /** Every take file landed by this core, so a late duplicate never lands twice. */
@@ -60,9 +59,9 @@ export class Recorder {
     return this.starting || this.active !== null;
   }
 
-  /** The journal of the running take. */
+  /** The journal of the take that a result from the engine is about now. */
   get running(): Journal | null {
-    return this.active;
+    return this.active ?? this.asked;
   }
 
   /** The running take as the `recording` event names it (for clients that connect mid-take). */
@@ -110,6 +109,7 @@ export class Recorder {
       if (this.last?.songDir !== core.songDir) {
         throw new UserError('Nothing to try again yet: record a take first');
       }
+      const { step } = this.last;
       const { takeNumber, start, tracks } = this.last.journal;
       // Whatever is refused is refused here, while the take is still there.
       const { armed, from } = await this.plan(core.song.session.loop.on ? undefined : start);
@@ -117,7 +117,7 @@ export class Recorder {
         Math.abs(from - start) < 1e-9 &&
         armed.length === tracks.length &&
         armed.every((t) => tracks.some((k) => k.trackId === t.id));
-      const before = samePlace ? core.undo.before(takeLabel(takeNumber)) : undefined;
+      const before = samePlace && step !== undefined ? core.undo.before(step) : undefined;
       if (before) {
         core.applyInternalEdit(`Throw take ${takeNumber} away`, (draft) =>
           takeContent(draft, before),
@@ -205,6 +205,7 @@ export class Recorder {
     };
     await writeJournal(songDir, journal);
     await core.engine.songSynced();
+    this.asked = journal;
     try {
       await core.engine.request({
         type: 'record.start',
@@ -218,11 +219,13 @@ export class Recorder {
       });
     } catch (error) {
       if (!(await this.mayBeRecording(journal, error))) {
+        this.asked = null;
         await deleteJournal(songDir);
         throw new UserError(`Could not start recording: ${(error as Error).message}`);
       }
       log.warn(`record.start got no answer; take ${takeNumber} is kept as running`, error);
     }
+    this.asked = null;
     this.active = journal;
     this.last = { songDir, journal };
     core.emit('recording', { takeNumber, tracks: tracks.map((t) => t.trackId) });
@@ -311,7 +314,8 @@ export class Recorder {
     const from = journal?.start;
     let clipIds: string[] = [];
     if (takes.length > 0 || midi.length > 0) {
-      clipIds = core.applyInternalEdit(takeLabel(takeNumber), (draft) => {
+      const newest = core.undo.newest;
+      clipIds = core.applyInternalEdit(`Record take ${takeNumber}`, (draft) => {
         const ids: string[] = [];
         for (const take of takes) {
           ensureTrack(draft, take.trackId, 'audio', journal);
@@ -333,6 +337,8 @@ export class Recorder {
         cutEnds(draft);
         return [...new Set(ids)];
       });
+      const step = core.undo.newest;
+      if (journal && journal === this.last?.journal && step !== newest) this.last.step = step;
     }
     for (const take of takes) this.landed.add(resolve(songDir, take.rel));
     if (journal) {

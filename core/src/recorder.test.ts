@@ -329,6 +329,30 @@ describe('recording flow', () => {
     expect(engineEvents).toContain(false);
   });
 
+  it('device lost before the answer to REC was read: the hits land and nothing records on', async () => {
+    h = await startHarness();
+    const drums = h.core.song.tracks[2]!.id;
+    await h.run('track.arm', { trackId: drums, on: true });
+    await h.run('countIn.set', { bars: 0 });
+    // The engine has said hello by now: that looks for a take of a core before this one.
+    await sleep(50);
+    const { engine } = h;
+    const real = engine.request.bind(engine);
+    engine.request = (async (req, ms) => {
+      const answer = await real(req, ms);
+      if (req.type === 'record.start') {
+        await real({ type: 'virtual.midi', events: [{ at: 0, note: 36, velocity: 100 }] });
+        await real({ type: 'virtual.unplug' });
+      }
+      return answer;
+    }) as typeof engine.request;
+    await h.run('transport.record', { from: 4 });
+    await waitFor(() => !h!.core.recorder.isRecording, { what: 'the end of the take' });
+    const clip = h.core.song.tracks[2]!.clips[0] as DrumClip;
+    expect([clip.start, clip.notes.map((n) => n.drum)]).toEqual([4, ['kick']]);
+    expect(await exists(join(h.core.songDir, JOURNAL_FILE))).toBe(false);
+  });
+
   it('records MIDI from a pad into a new whole-bar drum clip', async () => {
     h = await startHarness();
     const drums = h!.core.song.tracks[2]!.id;
