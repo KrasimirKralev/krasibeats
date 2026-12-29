@@ -2,7 +2,9 @@
 
 What people can notice, newest first. Versions follow [semantic versioning](https://semver.org).
 
-## 1.3.0 (2026-12-29)
+## 1.3.1 (2026-12-29)
+
+There is no release 1.3.0: the last check found the Arch problem below, and it was not published.
 
 **Play it again**
 
@@ -25,6 +27,8 @@ What people can notice, newest first. Versions follow [semantic versioning](http
 
 - A take stopped in the moment it began could freeze the recording: the sound engine waited for a
   click on a message box.
+- On a fresh Arch Linux the sound engine cannot start without `libatomic`, which Arch no longer
+  installs by itself. `krasibeats doctor` now names exactly that package.
 
 ## 1.2.0 (2026-12-28)
 
