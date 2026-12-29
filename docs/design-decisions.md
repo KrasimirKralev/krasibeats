@@ -74,10 +74,18 @@ that pins it. A test is named by its file name.
   time-signature beat, which Tracktion pre-rolls; the clip starts at the chosen beat, offset into
   the file. The window repeats the formula, so change both. `core/src/recorder.ts`,
   `screen/src/api/take.ts` · `take.test.ts`
+- **A take changes only what it was played over.** Before it and after it the old clip plays on, in
+  clips of its own, because a player who records the second half again keeps the first. The end of
+  the old try is not left over as a scrap: up to half a bar, and a quarter of the clip, goes along.
+  `core/src/model/recording.ts` · `recording.test.ts`
 - **A take stacks onto a clip it overlaps by half of the shorter one or more**, so one place on the
-  track stays one clip. The largest overlap wins: the clip covers both, the new take plays and the
-  name stays. Otherwise a new clip overwrites what is under it. `core/src/model/recording.ts` ·
+  track stays one clip. The largest overlap wins: the new take plays and the name stays. Pieces that
+  earlier takes cut out of the same recording become one clip again under a longer take, with every
+  try in it. Otherwise a new clip overwrites what is under it. `core/src/model/recording.ts` ·
   `recording.test.ts`
+- **Where a take meets the old one, both fade for 1.5 ms.** The two are cut at any point of their
+  waves: on a real guitar the step was three times as large as any step inside either take, which
+  clicks. `core/src/model/clip-core.ts` (`cutForTake`) · `recording.test.ts`
 - **Each loop pass is a take, and the last full pass plays**, since a few seconds of a started pass
   are rarely the wanted take; a final pass under 0.1 s is dropped. `core/src/model/recording.ts` ·
   `recording.test.ts`
@@ -475,10 +483,6 @@ that pins it. A test is named by its file name.
   virtual device leaves nothing out. `engine/src/EngineApp.cpp` · `SlowCallbackTests`
 - Pad hits are lost if the engine crashes mid-take; audio takes are recovered from disk.
 - A recorded pad hit can land up to half an audio block from where it was played.
-- A take recorded from the middle of a clip on goes into that clip whole when half of the take, or
-  half of the clip, lies over the other: before the place where it began, the clip is silent and then
-  plays the count-in. The old take is still there to choose, and cutting the clip there first avoids
-  it. `core/src/model/recording.reliability.test.ts` keeps the proof.
 - A clip keeps the name of its first take when a later one plays in it. The button **TAKE 3/3** tells
   which one plays.
 - A sync reading against the grid or drum notes cannot be used to fix.
