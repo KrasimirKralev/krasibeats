@@ -11,6 +11,8 @@ import {
 interface Props {
   /** Where it was asked for (window coordinates); null: closed. */
   at: { x: number; y: number } | null;
+  /** It stands on that place instead of hanging from it: for a button at the window's foot. */
+  up?: boolean;
   /** The menu's name for screen readers. */
   label: string;
   /** The button it hangs from: a press there is that button's own, to close it. */
@@ -31,7 +33,7 @@ const HELD = new Set(['Control', 'Shift', 'Alt', 'Meta', 'AltGraph']);
  * item focused, the arrows walking its buttons, and every way out — Esc, a press elsewhere, the
  * wheel, a key that is a shortcut — closing it without swallowing what that press was for.
  */
-export function MenuShell({ at, label, opener, onClose, children }: Props) {
+export function MenuShell({ at, up = false, label, opener, onClose, children }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const close = useRef(onClose);
@@ -48,10 +50,10 @@ export function MenuShell({ at, label, opener, onClose, children }: Props) {
     const { width, height } = el.getBoundingClientRect();
     setPos({
       left: Math.max(8, Math.min(at.x, window.innerWidth - width - 12)),
-      top: Math.max(8, Math.min(at.y, window.innerHeight - height - 12)),
+      top: Math.max(8, up ? at.y - height : Math.min(at.y, window.innerHeight - height - 12)),
     });
     el.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
-  }, [at]);
+  }, [at, up]);
 
   useEffect(() => {
     if (!at) return;

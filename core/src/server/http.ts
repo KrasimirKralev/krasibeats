@@ -123,7 +123,7 @@ export async function startServer(opts: ServerOptions): Promise<CoreServer> {
       connected: core.engine.connected,
       driver: core.engine.info?.driver ?? null,
       deviceOk: core.deviceOk,
-      ...(core.audio.device ? { device: core.audio.device } : {}),
+      ...core.audio.shown,
       sampleRate: core.engine.info?.sampleRate ?? core.song.sampleRate,
     },
     ...(core.startNotice ? { notice: core.startNotice } : {}),

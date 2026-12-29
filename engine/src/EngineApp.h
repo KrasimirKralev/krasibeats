@@ -114,6 +114,7 @@ private:
     juce::var songSet (const juce::var&);
     juce::var play (const juce::var&);
     juce::var stopTransport();
+    juce::var outputSet (const juce::var&);
     juce::var recordStart (const juce::var&);
     juce::var recordStop (const juce::String& reason);
     void recordingAboutToStart (te::InputDeviceInstance&, te::EditItemID) override;
@@ -124,6 +125,8 @@ private:
     void sendReply (const juce::var&);
     void timerCallback() override;
     void deviceChanged (bool ok, const juce::String& message);
+    void outputChanged();
+    juce::var outputState() const;
     void serverLost();
     void applyRecordAdjustment();
     int recordAdjustment() const;

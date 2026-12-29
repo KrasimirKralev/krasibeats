@@ -14,6 +14,7 @@ import {
   blockSizes,
   changeOf,
   deviceRows,
+  onlyMoves,
   pickOf,
   type Picks,
 } from '../interaction/audio-panel.ts';
@@ -66,9 +67,11 @@ function enterChooses(e: KeyboardEvent<HTMLFormElement>): void {
 
 /**
  * AUDIO: which input is recorded, which output plays and how much sound goes at a time. A click, an
- * arrow or Enter on a line only chooses; USE THIS sends it, because the engine starts again with it.
+ * arrow or Enter on a line only chooses; USE THIS sends it, because the engine starts again with
+ * most of it. (Another output alone has its own menu in the status bar, where a click is enough.)
  */
 export function AudioPanel() {
+  const taking = useStore(server, ({ transport: t }) => t.recording || t.countIn);
   const rolling = useStore(server, ({ transport: t }) => t.playing || t.recording || t.countIn);
   const sampleRate = useStore(server, (s) => s.engine.sampleRate) || 48_000;
   const changing = useStore(ui, (s) => s.audioChanging);
@@ -77,7 +80,9 @@ export function AudioPanel() {
   const [said, setSaid] = useState('');
 
   const change = devices ? changeOf(devices, picks) : {};
-  const off = changing || rolling || Object.keys(change).length === 0;
+  const moves = devices !== null && onlyMoves(devices, change);
+  const waits = moves ? taking : rolling;
+  const off = changing || waits || Object.keys(change).length === 0;
   const pick = (next: Picks) => {
     setPicks((now) => ({ ...now, ...next }));
     setSaid('');
@@ -94,11 +99,13 @@ export function AudioPanel() {
     setSaid(result);
   };
 
-  let line = 'The sound stops for about two seconds.';
+  let line = moves ? 'The sound goes there at once.' : 'The sound stops for about two seconds.';
   if (changing) line = 'CHANGING… the sound is back in a moment.';
-  else if (rolling) line = 'Stop the song first: the sound stops for about two seconds.';
   else if (said) line = said;
-  else if (devices && !devices.canRestart) line = 'Used when the sound engine starts again.';
+  else if (waits && moves) line = 'Stop the take first: it keeps the output it began on.';
+  else if (waits) line = 'Stop the song first: the sound stops for about two seconds.';
+  else if (devices && !devices.canRestart && !moves)
+    line = 'Used when the sound engine starts again.';
 
   return (
     <SongPanel title="AUDIO" name="Audio" className="audiop" focus="button.close" opener=".devbtn">

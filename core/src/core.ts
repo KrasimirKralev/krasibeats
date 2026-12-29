@@ -565,14 +565,13 @@ export class Core extends EventEmitter<CoreEvents> {
     this.engine.off('disconnected', this.onDisconnected);
   }
 
-  /** Tells the window about the engine and its input. */
+  /** Tells the window about the engine, its input and its output. */
   engineChanged(message: string): void {
-    const { device } = this.audio;
     this.emit('engine', {
       connected: this.engine.connected,
       deviceOk: this.deviceOk,
       message,
-      ...(device ? { device } : {}),
+      ...this.audio.shown,
     });
   }
 
@@ -595,6 +594,7 @@ export class Core extends EventEmitter<CoreEvents> {
 
   private engineDisconnected(reason: string): void {
     this.deviceOk = false;
+    this.audio.engineStopped();
     this.transportStopped();
     this.engineChanged(`Sound engine lost (${reason})`);
     // Without this a take stays "recording" until the engine is back, and nothing can land it.
@@ -619,6 +619,12 @@ export class Core extends EventEmitter<CoreEvents> {
         this.engineChanged(event.message);
         void this.audio.deviceChanged(event.ok);
         break;
+      case 'output': {
+        const { event: _e, ...now } = event;
+        this.audio.outputChanged(now);
+        this.engineChanged(now.ok ? 'Audio output connected' : 'Audio output not connected');
+        break;
+      }
       case 'recorded': {
         // By the time this has its turn, the next take may run.
         const { running } = this.recorder;

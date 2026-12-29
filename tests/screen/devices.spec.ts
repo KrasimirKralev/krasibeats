@@ -1,4 +1,5 @@
-// The device in use in the status bar, and the AUDIO panel over it: input, output and block size.
+// The input in use in the status bar, and the AUDIO panel over it: input, output and block size.
+// The output beside it has its own menu: output-menu.spec.ts.
 import type { Page } from '@playwright/test';
 import { expect, openApp, test } from './helpers.ts';
 import type { MockCore } from './mock-core.ts';
@@ -24,7 +25,7 @@ test('the device in use is a button in the status bar; it opens and closes the p
   core,
 }) => {
   await openApp(page, core);
-  await expect(button(page)).toHaveText('ACME BOX · OK');
+  await expect(button(page)).toHaveText('IN · ACME BOX · OK');
   await expect(button(page)).toHaveAttribute('aria-expanded', 'false');
   await openPanel(page);
   await expect(button(page)).toHaveAttribute('aria-expanded', 'true');
@@ -97,14 +98,14 @@ test('another input and block size are one command; the panel says when the soun
   await expect(banners(page).getByRole('alert')).toHaveCount(0);
   await expect(panel(page).getByRole('status')).toContainText('Done: the sound is back.');
   expect(changes(core)).toEqual([{ input: 'mic', bufferSize: 128 }]);
-  await expect(button(page)).toHaveText('WEBCAM · OK');
+  await expect(button(page)).toHaveText('IN · WEBCAM · OK');
   await expect(row(page, 'Input', 'Webcam')).toBeChecked();
   await expect(row(page, 'Block size', '128')).toBeChecked();
   // Back to the desktop's own.
   await list(page, 'Input').getByText('AUTOMATIC').click();
   await useThis(page).click();
   await expect.poll(() => changes(core).at(-1)).toEqual({ input: null });
-  await expect(button(page)).toHaveText('ACME BOX · OK');
+  await expect(button(page)).toHaveText('IN · ACME BOX · OK');
 });
 
 test('the keyboard: arrows and Enter only choose, USE THIS takes the choice', async ({
@@ -150,6 +151,28 @@ test('while the song plays the change waits, and the panel says so', async ({ pa
   await expect(row(page, 'Input', 'Webcam')).toBeChecked();
 });
 
+test('another output alone is taken while the song plays, and only a take keeps its own', async ({
+  page,
+  core,
+}) => {
+  await openApp(page, core);
+  await page.keyboard.press('Space');
+  await openPanel(page);
+  await expect(panel(page).getByRole('status')).toContainText('Stop the song first');
+  await list(page, 'Output').getByText('Living Room TV').click();
+  await expect(panel(page).getByRole('status')).toHaveText('The sound goes there at once.');
+  await useThis(page).click();
+  await expect(panel(page).getByRole('status')).toHaveText('Done: the sound comes from there now.');
+  expect(changes(core)).toEqual([{ output: 'tv' }]);
+  await expect(page.locator('.status .outbtn')).toHaveText('OUT · LIVING ROOM TV');
+  await page.keyboard.press('Space');
+  await page.keyboard.press('F9');
+  await core.waitFor('transport.record');
+  await list(page, 'Output').locator('b', { hasText: 'Acme Box' }).click();
+  await expect(panel(page).getByRole('status')).toContainText('Stop the take first');
+  await expect(useThis(page)).toHaveAttribute('aria-disabled', 'true');
+});
+
 test('a refusal is the sentence of the core, and the choice stays to try again', async ({
   page,
   core,
@@ -187,7 +210,7 @@ test('unplugged: the banner names the interface and leads to another one', async
   tellEngine(core);
   await expect(banners(page)).toContainText('Audio interface unplugged');
   await expect(banners(page)).toContainText('Acme Box: plug it back in');
-  await expect(button(page)).toHaveText('ACME BOX · UNPLUGGED');
+  await expect(button(page)).toHaveText('IN · ACME BOX · UNPLUGGED');
   // On one line, so that it covers as little of the song as it can.
   expect((await page.locator('.banner').boundingBox())!.height).toBeLessThan(55);
   // The banner gives way to the panel it opens, and is back when nothing was chosen.
@@ -198,7 +221,7 @@ test('unplugged: the banner names the interface and leads to another one', async
   await banners(page).getByRole('button', { name: 'CHOOSE ANOTHER' }).click();
   await list(page, 'Input').getByText('Webcam').click();
   await useThis(page).click();
-  await expect(button(page)).toHaveText('WEBCAM · OK');
+  await expect(button(page)).toHaveText('IN · WEBCAM · OK');
   await expect(banners(page).getByRole('alert')).toHaveCount(0);
 });
 
@@ -303,7 +326,10 @@ test('Audio settings… in the song menu opens the same panel', async ({ page, c
 
 for (const size of [
   { width: 1280, height: 720 },
+  { width: 1440, height: 900 },
   { width: 1570, height: 824 },
+  { width: 1600, height: 1000 },
+  { width: 1920, height: 1000 },
 ]) {
   test.describe(`at ${size.width}×${size.height}`, () => {
     test.use({ viewport: size });
@@ -320,23 +346,39 @@ for (const size of [
       setSound(core, {
         inputs: [BOX, ...many],
         outputs: [BOX, ...many],
+        output: 'd0',
         device: 'Extraordinarily Long',
         deviceOk: false,
+        outputOk: false,
       });
+      core.song.session.tracks[core.song.tracks[0]!.id]!.solo = true;
       await openApp(page, core);
-      await page
-        .locator('.hd')
-        .first()
-        .getByRole('button', { name: /^Solo / })
-        .click();
       await expect(page.locator('.status .solopill')).toBeVisible();
-      // Every word up to the undo buttons shows whole; only the key hints give way.
+      // The longest that the save's own words get, and long steps to undo and redo.
+      core.emit('saved', { at: Date.now() - 50_000, ok: true });
+      await expect(page.locator('.status')).toContainText(/AUTOSAVE 5\d S AGO/i);
+      await page.locator('.status .hl').evaluateAll((words) => {
+        for (const word of words) word.textContent = 'Duplicate the clips of three tracks';
+      });
+      // The key hints give way first, then the words of undo and redo, then the devices' names.
+      // How the devices are shows whole, and nothing is pushed out.
       const bar = (await page.locator('.status').boundingBox())!;
       const undo = (await page.locator('.status .histbtn.redo').boundingBox())!;
       expect(undo.x + undo.width).toBeLessThanOrEqual(bar.x + bar.width);
-      const box = (await button(page).boundingBox())!;
-      const next = (await page.locator('.status .devbtn + span').boundingBox())!;
-      expect(box.x + box.width).toBeLessThanOrEqual(next.x);
+      expect(undo.width).toBeGreaterThanOrEqual(28);
+      for (const at of ['.mixbtn', '.solopill', '.devbtn', '.outbtn', '.histbtn.redo'])
+        expect(
+          await page.locator(`.status ${at}`).evaluate((el) => el.scrollWidth - el.clientWidth),
+          at,
+        ).toBeLessThanOrEqual(0);
+      const [box, out, next] = await Promise.all(
+        ['.devbtn', '.outbtn', '.outbtn + span'].map((at) =>
+          page.locator(`.status ${at}`).boundingBox(),
+        ),
+      );
+      expect(box!.x + box!.width).toBeLessThanOrEqual(out!.x);
+      expect(out!.x + out!.width).toBeLessThanOrEqual(next!.x);
+      await expect(page.locator('.status .outbtn')).toContainText('NOT CONNECTED');
       await openPanel(page);
       const at = (await panel(page).boundingBox())!;
       expect(at.x).toBeGreaterThanOrEqual(0);

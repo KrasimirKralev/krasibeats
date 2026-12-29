@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { DumpBuilder, enginePicks } from '../../test/pw-dump-builder.ts';
 import {
+  audioSettings,
   engineArguments,
   findDevice,
   NO_INPUT_MATCH,
+  outputMatchOf,
   readAudioGraph,
   roundTripMs,
   savedDevice,
@@ -241,6 +243,8 @@ describe('the sound devices of this PC', () => {
       'Graphics Audio Pro 3 (SCREEN A)',
       'Graphics Audio Pro 7 (SCREEN B)',
     ]);
+    // The short name is the screen's own: nobody knows a screen by its graphics card.
+    expect(outputs.map((d) => d.short)).toEqual(['SCREEN A', 'SCREEN B']);
     expect(enginePicks(list, 'output', outputs[1]!.match)).toEqual([
       'alsa_output.pci-0000_01_00.1.pro-output-7 playback_AUX0',
       'alsa_output.pci-0000_01_00.1.pro-output-7 playback_AUX1',
@@ -305,13 +309,121 @@ describe('the sound devices of this PC', () => {
     expect(readAudioGraph(dump.build()).inputs).toMatchObject([{ name: 'Desk Mic', channels: 1 }]);
   });
 
-  it('leaves out monitors, MIDI and devices without hardware ports', () => {
+  it('numbers two screens of the same model, so that the short names differ too', () => {
+    const dump = new DumpBuilder();
+    const card = dump.card('Graphics Audio', 'alsa_card.pci-0000_01_00.1');
+    for (const device of ['3', '7']) {
+      dump.node({
+        mediaClass: 'Audio/Sink',
+        name: `alsa_output.pci-0000_01_00.1.pro-output-${device}`,
+        description: `Graphics Audio Pro ${device}`,
+        nick: 'SCREEN',
+        card,
+        channels: ['AUX0', 'AUX1'],
+      });
+    }
+    const { outputs } = readAudioGraph(dump.build());
+    expect(outputs.map((d) => d.short)).toEqual(['SCREEN', 'SCREEN (2)']);
+  });
+
+  it('offers a sink made of others, like both screens at once, as an output', () => {
+    const dump = new DumpBuilder();
+    addLaptop(dump);
+    dump.node({
+      mediaClass: 'Audio/Sink',
+      name: 'both_screens',
+      description: 'Screens (same sound on all)',
+      channels: ['FR', 'FL'],
+      physical: false,
+      priority: 1500,
+      props: { 'application.name': 'screen-sound' },
+    });
+    dump.defaults({ sink: 'both_screens' });
+    const list = dump.build();
+    const { outputs, defaultOutputName } = readAudioGraph(list);
+    expect(outputs[0]).toMatchObject({
+      id: 'both_screens',
+      name: 'Screens (same sound on all)',
+      short: 'Screens',
+      channels: 2,
+      isDefault: true,
+    });
+    expect(defaultOutputName).toBe('Screens (same sound on all)');
+    expect(enginePicks(list, 'output', outputs[0]!.match)).toEqual([
+      'both_screens playback_FL',
+      'both_screens playback_FR',
+    ]);
+    // Chosen, it is told to the engine by the same text.
+    const chosen = savedDevice(outputs[0]!);
+    const args = engineArguments({ output: chosen }, { inputs: [], outputs });
+    expect(argument(args, '--output-match')).toBe(outputs[0]!.match);
+  });
+
+  it('does not offer the silent sink of a PC without sound cards', () => {
     const dump = new DumpBuilder();
     dump.node({
       mediaClass: 'Audio/Sink',
-      name: 'combined',
-      description: 'All speakers',
+      name: 'auto_null',
+      description: 'Dummy Output',
       channels: ['FL', 'FR'],
+      physical: false,
+    });
+    expect(readAudioGraph(dump.build()).outputs).toEqual([]);
+  });
+
+  it('shows the outputs of a split interface once, not each pair as a sink of its own', () => {
+    const dump = new DumpBuilder();
+    const card = dump.card('Quad USB', 'alsa_card.usb-Acme_Quad-00');
+    dump.node({
+      mediaClass: 'Audio/Sink/Internal',
+      name: 'alsa_output.hw_Quad_0',
+      description: 'Quad USB 0',
+      card,
+      channels: ['AUX0', 'AUX1', 'AUX2', 'AUX3'],
+      props: { 'api.alsa.split.parent': true, 'api.alsa.split.name': 'alsa_output.hw_Quad_0' },
+    });
+    [1, 2].forEach((pair) =>
+      dump.node({
+        mediaClass: 'Audio/Sink',
+        name: `alsa_output.usb-Acme_Quad-00.HiFi__Line${pair}__sink`,
+        description: `Quad USB Line ${pair}`,
+        card,
+        channels: ['FL', 'FR'],
+        physical: false,
+        props: {
+          'api.alsa.split.name': 'alsa_output.hw_Quad_0',
+          'api.alsa.split.position': `[AUX${pair * 2 - 2},AUX${pair * 2 - 1}]`,
+        },
+      }),
+    );
+    expect(readAudioGraph(dump.build()).outputs.map((d) => d.name)).toEqual(['Quad USB']);
+  });
+
+  it('says so when two sinks made of others have the same name', () => {
+    const dump = new DumpBuilder();
+    for (const name of ['mix_a', 'mix_b']) {
+      dump.node({
+        mediaClass: 'Audio/Sink',
+        name,
+        description: 'Mix',
+        channels: ['FL', 'FR'],
+        physical: false,
+      });
+    }
+    const { outputs } = readAudioGraph(dump.build());
+    expect(outputs.map((d) => [d.short, d.twin])).toEqual([
+      ['Mix', true],
+      ['Mix (2)', true],
+    ]);
+  });
+
+  it('leaves out monitors, MIDI and what has no way in for sound', () => {
+    const dump = new DumpBuilder();
+    dump.node({
+      mediaClass: 'Audio/Sink',
+      name: 'being_made',
+      description: 'All speakers',
+      channels: [],
       physical: false,
     });
     const midi = dump.node({
@@ -324,7 +436,7 @@ describe('the sound devices of this PC', () => {
       'format.dsp': '8 bit raw midi',
       'port.physical': true,
     });
-    dump.defaults({ sink: 'combined' });
+    dump.defaults({ sink: 'being_made' });
     expect(readAudioGraph(dump.build())).toMatchObject({
       inputs: [],
       outputs: [],
@@ -460,6 +572,30 @@ describe('what the engine is told', () => {
     ]);
   });
 
+  it('tells a running engine the same text as one that starts', () => {
+    const dump = new DumpBuilder();
+    addLaptop(dump);
+    addProInterface(dump);
+    const graph = readAudioGraph(dump.build());
+    const output = savedDevice(find(graph.outputs, 'Built-in Audio'));
+    const told = argument(engineArguments({ output }, graph), '--output-match');
+    expect(outputMatchOf({ output }, graph)).toBe(told);
+    // Away: its saved text. Nothing chosen: none, which follows the desktop.
+    const gone = { inputs: [], outputs: [] };
+    expect(outputMatchOf({ output }, gone)).toBe(output.match);
+    expect(outputMatchOf({}, graph)).toBe('');
+  });
+
+  it('remembers the short name of a screen, which its long name does not tell', () => {
+    const screen = { id: 's', name: 'Graphics Audio Pro 3 (SCREEN A)', match: 'Pro 3:' };
+    const found = { ...screen, short: 'SCREEN A', channels: 2, isDefault: false } as FoundDevice;
+    expect(savedDevice(found)).toEqual({ ...screen, short: 'SCREEN A' });
+    expect(audioSettings({ output: savedDevice(found) }).output).toEqual(savedDevice(found));
+    // Where the long name says it, there is nothing to remember.
+    const plain = { ...found, name: 'Duo USB 3rd Gen', short: 'Duo USB' };
+    expect(savedDevice(plain)).toEqual({ id: 's', name: 'Duo USB 3rd Gen', match: 'Pro 3:' });
+  });
+
   it('uses the normal block size when the saved one is not a size the engine offers', () => {
     const args = engineArguments({ bufferSize: 333 }, null);
     expect(argument(args, '--block-size')).toBe('256');
@@ -472,6 +608,8 @@ describe('names and delay', () => {
     expect(shortDeviceName('Duo 4 (4th Gen)')).toBe('Duo 4');
     expect(shortDeviceName('Built-in Audio')).toBe('Built-in Audio');
     expect(shortDeviceName('USB Audio')).toBe('USB Audio');
+    // What stands in brackets goes before a word of the name does.
+    expect(shortDeviceName('Screens (same sound on all)')).toBe('Screens');
     const long = shortDeviceName('Raptor Lake High Definition Audio Controller');
     expect(long.length).toBeLessThanOrEqual(24);
     expect('Raptor Lake High Definition Audio Controller'.startsWith(long)).toBe(true);

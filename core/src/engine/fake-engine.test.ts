@@ -121,6 +121,34 @@ describe('FakeEngine', () => {
     expect(engine.songSets).toBe(1);
   });
 
+  it('moves its sound to another output while it plays, and says so after its answer', async () => {
+    await started();
+    const heard: EngineEvent[] = [];
+    engine.on('event', (event) => {
+      if (event.event === 'output') heard.push(event);
+    });
+    await engine.request({ type: 'transport.play', from: 0 });
+    expect(await engine.request({ type: 'output.set', match: 'Box:' })).toEqual({ move: 1 });
+    expect(heard).toEqual([]);
+    await waitFor(() => heard.length === 1);
+    const now = { ready: true, ok: true, port: 'Box:playback_1', move: 1, roundTrip: 0 };
+    expect(heard).toEqual([{ event: 'output', ...now }]);
+    expect(await engine.request({ type: 'hello' })).toMatchObject({ output: now });
+    expect(states().at(-1)).toMatchObject({ playing: true });
+    await engine.request({ type: 'virtual.output', match: 'Box:', on: false });
+    await engine.request({ type: 'virtual.output', match: 'Box:', on: true });
+    expect(heard.slice(1).map((e) => e.event === 'output' && e.ok)).toEqual([false, true]);
+  });
+
+  it('keeps the output that a take began on', async () => {
+    await started();
+    const file = join(dir, 'audio', 'take.wav');
+    const tracks = [{ trackId: 't1', input: 'in1' as const, file }];
+    await engine.request({ type: 'record.start', from: 0, countInBars: 0, tracks });
+    await expect(engine.request({ type: 'output.set', match: 'Box:' })).rejects.toThrow(/take/);
+    await engine.request({ type: 'record.stop' });
+  });
+
   it('plays from a beat, advances by tempo and stops', async () => {
     await started();
     const t0 = performance.now();

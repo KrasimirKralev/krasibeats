@@ -181,31 +181,66 @@ void JackDriver::shutdownCallback (void* arg)
         self->onServerLost();
 }
 
+// A take that starts right after the outputs were connected to another device must be put right by
+// that device's delay, so the output is not reported as known before the delay has settled. That
+// holds for one that was asked for as for one that came back by itself.
 void JackDriver::watcherLoop()
 {
+    using Clock = std::chrono::steady_clock;
+    OutputInfo now;
+    int asked = 0; // the setOutputMatch() that the ports are connected for
+    std::optional<DelaySettling> settling;
+    Clock::time_point connected;
+
     for (;;)
     {
-        bool portsChanged = false;
+        bool portsChanged = false, connect = false;
         {
             std::unique_lock<std::mutex> lock (wakeLock);
-            portsChanged = wakeCv.wait_for (lock, std::chrono::seconds (1), [this] { return wake || quit; });
+            wakeCv.wait_for (lock, std::chrono::milliseconds (settling ? 50 : 1000), [&] { return wake || outputAsked != asked || quit; });
 
             if (quit)
                 return;
 
+            portsChanged = wake;
             wake = false;
+            connect = portsChanged || outputAsked != asked;
+            asked = outputAsked;
         }
 
         // Ports arrive in bursts when a device appears; let the burst settle first.
         if (portsChanged)
-        {
             std::this_thread::sleep_for (std::chrono::milliseconds (300));
+
+        // Not connected now, and the same as ever after connectAll(): it was gone and is back.
+        const auto before = outputPort();
+
+        if (connect)
             connectAll();
-        }
         else
-        {
             measureLatency();
+
+        const auto port = outputPort();
+
+        if (port != now.port || port != before)
+        {
+            now.port = port;
+            settling.reset();
+            connected = Clock::now();
+
+            if (port.isNotEmpty())
+                settling.emplace();
         }
+
+        if (settling && settling->add (std::chrono::duration<double, std::milli> (Clock::now() - connected).count(), roundTrip))
+            settling.reset();
+
+        now.known = ! settling;
+
+        if (now.known)
+            now.move = asked;
+
+        reportOutput (now);
     }
 }
 
@@ -220,6 +255,60 @@ void JackDriver::measureLatency()
 
     if (roundTrip.exchange (now) != now && onLatencyChanged)
         onLatencyChanged();
+}
+
+// What OUT L is connected to now, also when another program moved it.
+juce::String JackDriver::outputPort() const
+{
+    juce::String port;
+
+    if (const char** connected = jack_port_get_connections (outPorts[0]))
+    {
+        if (connected[0] != nullptr)
+            port = juce::String::fromUTF8 (connected[0]);
+
+        jack_free (connected);
+    }
+
+    return port;
+}
+
+void JackDriver::reportOutput (const OutputInfo& now)
+{
+    bool changed = false;
+    {
+        std::lock_guard<std::mutex> lock (stateLock);
+        changed = ! (now == output);
+        output = now;
+    }
+
+    if (changed && onOutputChanged)
+        onOutputChanged();
+}
+
+OutputInfo JackDriver::getOutput() const
+{
+    std::lock_guard<std::mutex> lock (stateLock);
+    return output;
+}
+
+int JackDriver::setOutputMatch (const juce::String& match)
+{
+    if (! connectOutputs)
+        return 0;
+
+    {
+        std::lock_guard<std::mutex> lock (stateLock);
+        outputMatch = match;
+    }
+    int move = 0;
+    {
+        // After the name: the watcher never does this move with the name before.
+        std::lock_guard<std::mutex> lock (wakeLock);
+        move = ++outputAsked;
+    }
+    wakeCv.notify_one();
+    return move;
 }
 
 juce::StringArray JackDriver::findPorts (unsigned long flags, const char* type) const
@@ -270,7 +359,12 @@ OutputChoice JackDriver::chooseOutputPorts() const
         playback.push_back ({ p, physical.contains (p) });
 
     const auto ourName = juce::String::fromUTF8 (jack_get_client_name (client)) + ":";
-    return chooseOutputs (playback, ourName, outputMatch, outputMatch.isEmpty() ? defaultSinkName() : juce::String());
+    const auto match = [this]
+    {
+        std::lock_guard<std::mutex> lock (stateLock);
+        return outputMatch;
+    }();
+    return chooseOutputs (playback, ourName, match, match.isEmpty() ? defaultSinkName() : juce::String());
 }
 
 void JackDriver::connectAll()

@@ -47,6 +47,7 @@ describe('kb status and kb call', () => {
     expect(r.code).toBe(0);
     expect(r.stdout).toContain(`KrasiBeats core: running (pid ${process.pid}`);
     expect(r.stdout).toContain('Sound engine: connected (virtual), device ok, 48000 Hz');
+    expect(r.stdout).toContain('\nInput: Virtual input\nOutput: Virtual output\n');
     expect(r.stdout).toContain('Song: New Song');
     expect(r.stdout).toContain(`Folder: ${h.core.songDir}`);
     expect(r.stdout + r.stderr).not.toContain(token);
@@ -55,6 +56,22 @@ describe('kb status and kb call', () => {
       core: { port: server.port },
       song: { name: 'New Song', tracks: 3 },
     });
+  });
+
+  it('status says that there is no sound: the chosen output is away, or there is none', async () => {
+    const plugged = (on: boolean) =>
+      h.engine.request({ type: 'virtual.output', match: h.engine.outputMatch, on });
+    await plugged(false);
+    try {
+      expect((await kb(['status'])).stdout).toContain('\nOutput: none\n');
+      h.core.settings.audio = { output: { id: 'tv', name: 'Acme TV', match: 'Acme TV' } };
+      expect((await kb(['status'])).stdout).toContain('\nOutput: Acme TV (not connected)\n');
+      const json = JSON.parse((await kb(['status', '--json'])).stdout) as Record<string, unknown>;
+      expect(json).toMatchObject({ engine: { output: 'Acme TV', outputOk: false } });
+    } finally {
+      delete h.core.settings.audio;
+      await plugged(true);
+    }
   });
 
   it('status without a running core says so and exits 1', async () => {

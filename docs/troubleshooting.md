@@ -17,12 +17,15 @@ A shorter look at a running KrasiBeats is `krasibeats status`:
 ```text
 KrasiBeats core: running (pid 1277894, http://127.0.0.1:35195)
 Sound engine: connected (virtual), device ok, 48000 Hz
+Input: Virtual input
+Output: Virtual output
 Song: New Song (rev 1, 3 tracks)
 Folder: /home/you/Music/KrasiBeats/New Song
 ```
 
 (This one comes from a test computer with a virtual sound device.) `not connected` or
-`no audio device` on the second line points at the sound sections below.
+`no audio device` on the second line, or `(not connected)` after the input or the output, points at
+the sound sections below.
 
 Then find your problem:
 
@@ -40,11 +43,13 @@ Then find your problem:
 
 ## There is no sound
 
-1. Look at the status bar at the bottom of the window. It names the audio device. If it says there
-   is none, see [The wrong device is used](#the-wrong-device-is-used).
+1. Look at **OUT** in the status bar at the bottom of the window. It names the output that KrasiBeats
+   plays through. When it is red, that output is not connected: connect it, or click **OUT** and
+   choose another one.
 2. Look at the **MASTER** fader, and at the **M** (mute) and **S** (solo) buttons of the tracks.
-3. Check the volume of your computer and of your interface or speakers. Check the output in your
-   desktop's sound settings: KrasiBeats follows it unless you chose another one.
+3. Check the volume of your computer and of your interface or speakers. With **AUTOMATIC**, KrasiBeats
+   takes the output of your desktop's sound settings. After you have changed it there, click **OUT**
+   and **AUTOMATIC** once more.
 4. A "Sound engine offline" banner means the engine stopped. It starts again by itself. If the banner
    stays, start both parts again and read what they say:
 
@@ -70,7 +75,7 @@ interface does the same with no delay.
 
 ## Crackles, clicks or dropouts
 
-1. **Raise the block size.** Stop playback. Click the device name in the status bar, pick 512 and
+1. **Raise the block size.** Stop playback. Click **IN** in the status bar, pick 512 and
    press **USE THIS**. A bigger block is safer and adds delay. The sound stops for about two seconds
    while it changes. From a terminal:
 
@@ -84,8 +89,8 @@ krasibeats call audio.setDevices '{"bufferSize": 512}'
 
 ## The wrong device is used
 
-Click the device name in the status bar, choose the input and the output and press **USE THIS**.
-**AUTOMATIC** means the default device of your desktop.
+For another output, click **OUT** in the status bar and choose it. For another input, click **IN**,
+choose it and press **USE THIS**. **AUTOMATIC** means the default device of your desktop.
 
 From a terminal, list the devices, then choose one by its `id`:
 
@@ -93,9 +98,11 @@ From a terminal, list the devices, then choose one by its `id`:
 krasibeats call audio.devices
 krasibeats call audio.setDevices '{"input": "alsa_input.usb-Acme_Duo-00.pro-input-0"}'
 krasibeats call audio.setDevices '{"input": null}'
+krasibeats call audio.setDevices '{"output": "alsa_output.usb-Acme_Duo-00.pro-output-0"}'
 ```
 
-The last line goes back to automatic. Stop playback and recording before you change a device.
+`null` goes back to automatic. Stop playback and recording before you change the input. Another
+output is taken at once, also while the song plays.
 
 - A device that you chose and then unplugged is waited for. KrasiBeats does not switch to another one
   by itself. Plug it in again, or choose another.

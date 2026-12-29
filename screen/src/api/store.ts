@@ -1,6 +1,7 @@
 // Two small external stores read with useSyncExternalStore: what the core says (server) and what
 // only this window knows (ui: view, cursor, selection, open panels, drag previews).
 import { useSyncExternalStore } from 'react';
+import type { DevicesReply } from '../../../core/src/audio/device-service.ts';
 import type { Beats } from '../../../core/src/model/types.ts';
 import { NO_CLIP, type ClipPeaks } from '../interaction/clip-light.ts';
 import type { View } from '../interaction/coords.ts';
@@ -160,6 +161,10 @@ export interface UiState {
   songPanel: SongPanelName | null;
   /** The sound engine starts again with another device: it is away on purpose. */
   audioChanging: boolean;
+  /** The menu over the output in the status bar: its lower left corner and what there is. */
+  outputMenu: { at: { x: number; y: number }; devices: DevicesReply } | null;
+  /** The output that was chosen there last, until the sound comes from it. */
+  outputGoing: string | null;
   exportJob: ExportJob | null;
   /** DRUMS FROM A LINK: what stands in its field, the track it was asked for on, and its records. */
   recordText: string;
@@ -252,6 +257,8 @@ export const ui = createStore<UiState>({
   songMenu: false,
   songPanel: null,
   audioChanging: false,
+  outputMenu: null,
+  outputGoing: null,
   exportJob: null,
   recordText: '',
   recordTrack: null,

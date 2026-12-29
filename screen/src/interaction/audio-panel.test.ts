@@ -1,9 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import type { DevicesReply, ListedDevice } from '../../../core/src/audio/device-service.ts';
-import { AUTOMATIC, blockSizes, changeOf, deviceRows, deviceWords, pickOf } from './audio-panel.ts';
+import {
+  AUTOMATIC,
+  blockSizes,
+  changeOf,
+  deviceRows,
+  deviceWords,
+  onlyMoves,
+  outputRows,
+  outputWords,
+  pickOf,
+} from './audio-panel.ts';
 
-const BOX: ListedDevice = { id: 'box', name: 'Acme Box', channels: 2, isDefault: true };
-const MIC: ListedDevice = { id: 'mic', name: 'Webcam', channels: 1, isDefault: false };
+const device = (id: string, name: string, more: Partial<ListedDevice> = {}): ListedDevice => {
+  return { id, name, short: name, channels: 2, isDefault: false, ...more };
+};
+const BOX = device('box', 'Acme Box', { isDefault: true });
+const MIC = device('mic', 'Webcam', { channels: 1 });
 
 const reply = (change: Partial<DevicesReply> = {}): DevicesReply => ({
   inputs: [BOX, MIC],
@@ -13,6 +26,7 @@ const reply = (change: Partial<DevicesReply> = {}): DevicesReply => ({
   bufferSize: 256,
   inUse: { input: 'Acme Box', output: 'Acme Box' },
   canRestart: true,
+  canMove: true,
   ...change,
 });
 
@@ -33,6 +47,66 @@ describe('the device in the status bar', () => {
   it('is not called unplugged when it is the sound engine that is away', () => {
     expect(words(false, false, 'Acme Box')).toBe('ACME BOX|');
     expect(words(false, false)).toBe('AUDIO DEVICES|');
+  });
+});
+
+describe('the output in the status bar', () => {
+  const words = (connected: boolean, outputOk?: boolean, output?: string, going?: string) => {
+    const { name, state, warn } = outputWords({ connected, outputOk, output }, going ?? null);
+    return `${name}|${state}${warn ? '|warn' : ''}`;
+  };
+
+  it('is named, and says when the sound goes nowhere', () => {
+    expect(words(true, true, 'Living room TV')).toBe('LIVING ROOM TV|');
+    expect(words(true, false, 'Living room TV')).toBe('LIVING ROOM TV|NOT CONNECTED|warn');
+    expect(words(true, false)).toBe('NO OUTPUT||warn');
+  });
+
+  it('is no alarm while nobody knows: before the engine has looked, or without it', () => {
+    expect(words(true, undefined, 'Living room TV')).toBe('LIVING ROOM TV|');
+    expect(words(true)).toBe('OUTPUT|');
+    expect(words(false, undefined, 'Living room TV')).toBe('LIVING ROOM TV|');
+  });
+
+  it('is the one that was clicked from the click on', () => {
+    expect(words(true, false, 'Living room TV', 'Acme Box')).toBe('ACME BOX|…');
+  });
+});
+
+describe('the rows of the OUT menu', () => {
+  const tv = device('tv', 'Living room TV', { isDefault: true });
+
+  it('stand by their short names, so that none moves when another one comes or is the default', () => {
+    const screen = device('hdmi', 'Graphics card (L24)', { short: 'L24' });
+    const outputs = [tv, screen, device('box', 'Acme Box')];
+    expect(outputRows(reply({ outputs, output: 'box' }))).toEqual([
+      { id: 'box', name: 'Acme Box', line: '', chosen: true },
+      { id: 'hdmi', name: 'L24', line: '', chosen: false },
+      { id: 'tv', name: 'Living room TV', line: '', chosen: false },
+      { id: null, name: 'Automatic', line: 'as your desktop: Living room TV', chosen: false },
+    ]);
+  });
+
+  it('say which one is away, and which cannot be told from another', () => {
+    const outputs = [device('box', 'Acme Box', { twin: true }), { ...tv, missing: true as const }];
+    const rows = outputRows(reply({ outputs, output: 'tv' }));
+    expect(rows.map((r) => r.line).slice(0, 2)).toEqual(['same name as another', 'not connected']);
+  });
+
+  it('have AUTOMATIC ticked while nothing is chosen, also with no device at all', () => {
+    const rows = outputRows(reply({ outputs: [], output: null }));
+    expect(rows).toEqual([{ id: null, name: 'Automatic', line: 'as your desktop', chosen: true }]);
+  });
+});
+
+describe('a change that the song plays through', () => {
+  it('is another output alone, where the engine can take its sound there', () => {
+    expect(onlyMoves(reply(), { output: 'tv' })).toBe(true);
+    expect(onlyMoves(reply(), { output: null })).toBe(true);
+    expect(onlyMoves(reply({ canMove: false }), { output: 'tv' })).toBe(false);
+    expect(onlyMoves(reply(), { output: 'tv', bufferSize: 64 })).toBe(false);
+    expect(onlyMoves(reply(), { output: 'tv', input: null })).toBe(false);
+    expect(onlyMoves(reply(), {})).toBe(false);
   });
 });
 

@@ -244,15 +244,14 @@ interface Side {
   /** What the engine takes when nothing is chosen. */
   automatic: string | undefined;
   plugIn: string;
+  /** What to do when the chosen one is away. */
+  away: string;
 }
 
-function device({ name, devices, chosen, automatic, plugIn }: Side): Words {
+function device({ name, devices, chosen, automatic, plugIn, away }: Side): Words {
   const found = chosen ? findDevice(devices, chosen) : devices.find((d) => d.name === automatic);
   if (chosen && !found) {
-    return fix(
-      `${name}: ${chosen.name} is your choice, but it is not connected`,
-      'Plug it in, or choose another one in the AUDIO panel',
-    );
+    return fix(`${name}: ${chosen.name} is your choice, but it is not connected`, away);
   }
   const used = found?.name ?? automatic;
   if (used === undefined) return fix(`${name}: none`, plugIn);
@@ -280,6 +279,7 @@ function inputAndOutput(facts: Facts): { input: Words; output: Words } {
       chosen: chosen.input,
       automatic: automaticInput(graph)?.name,
       plugIn: 'Plug in an audio interface or a microphone',
+      away: 'Plug it in, or choose another one in the AUDIO panel',
     }),
     output: device({
       name: 'Output',
@@ -287,6 +287,7 @@ function inputAndOutput(facts: Facts): { input: Words; output: Words } {
       chosen: chosen.output,
       automatic: graph.defaultOutputName,
       plugIn: 'Plug in headphones, speakers or an audio interface',
+      away: 'Connect it, or choose another one: click OUT at the bottom of the window',
     }),
   };
 }

@@ -31,8 +31,12 @@ public:
     std::vector<InputInfo> getInputs() const override;
     juce::StringArray getMidiInputs() const override { return { "Virtual MIDI" }; }
     int getRoundTripLatency() const override { return reportedLatency; }
+    OutputInfo getOutput() const override;
+    int setOutputMatch (const juce::String&) override;
 
     void setReportedLatency (int samples);
+    // The output of that name is away until it is plugged in again, like a speaker out of reach.
+    void setOutputPlugged (const juce::String& match, bool plugged);
     void setCallbackBlock (int frames); // like a JACK server running a smaller period than we prepared
     void setInput (int channel, bool sine, double hz, float amp);
     void addMidi (double secondsFromNow, int note, int velocity);
@@ -82,6 +86,11 @@ private:
     std::atomic<int> reportedLatency { 0 };
     std::vector<float> delayLine;
     size_t delayWrite = 0;
+
+    mutable std::mutex outputLock;
+    juce::String outputMatch;
+    int outputMoves = 0;
+    juce::StringArray outputsAway;
 
     std::mutex midiLock;
     std::vector<PendingMidi> pendingMidi;

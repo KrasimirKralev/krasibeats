@@ -689,26 +689,38 @@ the track has no audio clips.
 
 | command | arguments | result | undo |
 |---|---|---|---|
-| `audio.devices` ‡ | `{}` | `{ inputs: AudioDevice[], outputs: AudioDevice[], input, output, bufferSize, inUse, roundTripMs?, canRestart, note? }` | – |
-| `audio.setDevices` ‡ | `{ input?, output?, bufferSize? }` | `{ restarted, note? }` | – |
+| `audio.devices` ‡ | `{}` | `{ inputs: AudioDevice[], outputs: AudioDevice[], input, output, bufferSize, inUse, roundTripMs?, canRestart, canMove, note? }` | – |
+| `audio.setDevices` ‡ | `{ input?, output?, bufferSize? }` | `{ restarted, moved?, note? }` | – |
 
 `audio.devices`:
-- `AudioDevice` is `{ id, name, channels, isDefault, missing?, twin? }`. Only devices with hardware
-  ports are listed. `missing`: chosen but not plugged in. `twin`: another device has the same name
-  and the engine cannot tell the two apart.
+- `AudioDevice` is `{ id, name, short, channels, isDefault, missing?, twin? }`. `short` is its name
+  for the status bar, another one for each device of a list. Listed are devices with hardware ports
+  and, among the outputs, sinks made of others, like two screens that play the same. `missing`:
+  chosen but not connected. `twin`: another device has the same name and the engine cannot tell the
+  two apart.
 - `input` and `output` are the chosen `id` (`string | null`); null is automatic, the desktop's
   default device. `inUse` is `{ input?, output? }`, as names.
 - `bufferSize` is 64, 128, 256, 512 or 1024.
 - `roundTripMs` is input to output as PipeWire reports it. `canRestart`: the core can start the
-  engine again itself. `note`: why the lists are empty.
+  engine again itself. `canMove`: the engine takes another output as it runs (since 1.4). `note`:
+  why the lists are empty.
 
 `audio.setDevices`: `input` and `output` take `string | null`; what is left out stays, null is
-automatic. The choice is saved in `settings.json`, then the engine starts again with it and the
-sound stops for about two seconds; the command answers when the engine is back. `restarted: false`
-with a `note` when it could not be started again; a `note` can also come with `restarted: true`. 400
-while the song plays, records or exports, and for a device that is not there. Until the engine is
-back, playing, recording and exporting are refused: "The audio device is changing: try again in a
-moment". The same holds when automatic moves to an interface that was plugged in.
+automatic. The choice is saved in `settings.json`. 400 for a device that is not there.
+- **Another `output` alone** (`canMove`): the sound goes there at once, also while the song plays or
+  is exported. The command answers when the engine is sure of the new output's delay, mostly after a
+  second and a half and at most two and a half: `restarted: false, moved: true`. Until then a take
+  is refused: "The sound is moving to another output: try again in a moment". `moved: false` comes
+  with a `note`; when the output is not connected, the sound goes there as soon as it is. 400 while a
+  take records: it is put right by the delay of the output it began on.
+- **An output that is back by itself**, or that automatic takes when a device comes or goes, is
+  measured as well: "The output was only just connected: try again in a moment".
+- **Everything else**: the engine starts again with the choice and the sound stops for about two
+  seconds; the command answers when the engine is back. `restarted: false` with a `note` when it
+  could not be started again; a `note` can also come with `restarted: true`. 400 while the song
+  plays, records or exports. Until the engine is back, playing, recording and exporting are refused:
+  "The audio device is changing: try again in a moment". The same holds when automatic moves to an
+  interface that was plugged in.
 
 ## Agent
 
@@ -748,9 +760,10 @@ in a running conversation. 400 when it cannot be saved.
 Each SSE message has `event:` = type and `data:` = JSON. A ping comes every 15 s. A client that
 reads too slowly may miss `meters` and `transport` messages.
 
-- `hello` `{ rev, engine: { connected, driver, deviceOk, device?, sampleRate }, notice? }`: the
-  first message after connect, followed by `song`, by `recording` while a take runs, and by
-  `reading`. `driver` is null until the engine has connected once.
+- `hello` `{ rev, engine: { connected, driver, deviceOk, device?, output?, outputOk?, sampleRate },
+  notice? }`: the first message after connect, followed by `song`, by `recording` while a take runs,
+  and by `reading`. `driver` is null until the engine has connected once. The devices are as in
+  `engine`, below.
   - `notice` (plain words) is there when a file could not be read as the core started:
     - `song.json` of the last song: its newest good `versions/` copy was opened and written back as
       `song.json`, with the damaged file kept beside it as `song.damaged-<stamp>.json`; or no
@@ -766,9 +779,11 @@ reads too slowly may miss `meters` and `transport` messages.
 - `meters` `{ inputs: [db, db], tracks: { [id]: [l, r] }, reverb: [l, r], master: [l, r] }`: 30
   times a second.
 - `saved` `{ at, ok, error? }`: after each autosave.
-- `engine` `{ connected, deviceOk, message, device? }`: `device` is the name of the input in use,
-  short enough for the status bar. While `deviceOk` is false it is the one that is missing; absent
-  when there never was one.
+- `engine` `{ connected, deviceOk, message, device?, output?, outputOk? }`: `device` is the name of
+  the input in use, short enough for the status bar. While `deviceOk` is false it is the one that is
+  missing; absent when there never was one. `output` and `outputOk` say the same of the output:
+  while `outputOk` is false nothing is heard. It is absent until the engine has looked, and with an
+  engine from before 1.4.
 - `agent` `{ conversationId, turnId, kind: 'text'|'tool'|'done'|'error', text?, tool?, summary? }`.
   - `done` also carries `groupId?`, present when the turn changed the song: UNDO is allowed while
     the latest `history.undo` entry has that group.
@@ -797,7 +812,8 @@ in `exports/` are served (not the folders of stems).
 
 `POST /api/test/virtual` (the same token and `Host` checks) takes one engine request without `id`
 whose `type` starts with `virtual.`: `virtual.input`, `virtual.midi`, `virtual.unplug`,
-`virtual.replug`, `virtual.capture` (their shapes are in `core/src/engine/protocol.ts`).
+`virtual.replug`, `virtual.output`, `virtual.capture` (their shapes are in
+`core/src/engine/protocol.ts`).
 
 - It answers `200 { ok: true, result }`, with the engine's reply fields, or `400 { ok: false, error
   }` for another type, when the engine is not connected, or when the engine refused.

@@ -6,6 +6,7 @@
 #include <jack/midiport.h>
 #include <condition_variable>
 #include <mutex>
+#include <optional>
 #include <thread>
 
 namespace kb
@@ -13,7 +14,8 @@ namespace kb
 
 // Our own JACK client on PipeWire's libjack (run through pw-jack). Inputs follow the interface
 // named by inputMatch, or the first one found without it; outputs go to the one named by
-// outputMatch, or follow the default sink without one; it reconnects when ports come and go.
+// outputMatch, or follow the default sink without one; it reconnects when ports come and go, and
+// when setOutputMatch() names another output.
 class JackDriver : public Driver
 {
 public:
@@ -32,6 +34,8 @@ public:
     std::vector<InputInfo> getInputs() const override;
     juce::StringArray getMidiInputs() const override;
     int getRoundTripLatency() const override { return roundTrip; }
+    OutputInfo getOutput() const override;
+    int setOutputMatch (const juce::String&) override;
 
     // Diagnostics for --list-ports.
     juce::StringArray describePorts() const;
@@ -45,11 +49,13 @@ private:
     void watcherLoop();
     void connectAll();
     void measureLatency();
+    juce::String outputPort() const;
+    void reportOutput (const OutputInfo&);
     juce::StringArray findPorts (unsigned long flags, const char* type) const;
     juce::String defaultSinkName() const;
     OutputChoice chooseOutputPorts() const;
 
-    juce::String inputMatch, outputMatch;
+    juce::String inputMatch, outputMatch; // outputMatch: under stateLock, it may change
     bool connectOutputs;
     int wantedBlock;
     double wantedRate;
@@ -65,6 +71,7 @@ private:
     AudioBridge* bridge = nullptr;
     juce::String inputNames[2];
     juce::StringArray midiSources;
+    OutputInfo output;
     juce::String lastOutputs; // watcher thread: the outputs log only on change
     mutable std::mutex stateLock;
 
@@ -72,6 +79,7 @@ private:
     std::mutex wakeLock;
     std::condition_variable wakeCv;
     bool wake = false, quit = false;
+    int outputAsked = 0; // the last setOutputMatch(): the watcher does it
 };
 
 } // namespace kb

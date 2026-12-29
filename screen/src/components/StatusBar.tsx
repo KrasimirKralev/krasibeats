@@ -5,6 +5,7 @@ import { STYLES, server, setStyle, ui, useStore } from '../api/store.ts';
 import { deviceWords } from '../interaction/audio-panel.ts';
 import { SIGNS } from '../interaction/signs.ts';
 import { GRID_LABELS } from '../interaction/snap.ts';
+import { OutputButton } from './OutputMenu.tsx';
 import { ReadingPill } from './RecordPanel.tsx';
 
 // CTRL+K stands on the AGENT button; `?` shows every other key.
@@ -103,7 +104,7 @@ export function StatusBar() {
         </button>
       )}
       <ReadingPill />
-      <span className={engine.connected || audioChanging ? '' : 'warn'}>
+      <span className={engine.connected ? 'driver' : audioChanging ? '' : 'warn'}>
         {engine.connected && `AUDIO · ${(engine.driver ?? 'engine').toUpperCase()}${rate}`}
         {!engine.connected && (audioChanging ? 'AUDIO · STARTING AGAIN' : 'AUDIO ENGINE OFFLINE')}
       </span>
@@ -115,9 +116,11 @@ export function StatusBar() {
         title={`${engine.device ? `${engine.device}: ` : ''}input, output and block size`}
         onClick={toggleAudioPanel}
       >
+        <span>{engine.device && 'IN · '}</span>
         <span className="dv-name">{device.name}</span>
         {device.state && ` · ${device.state}`}
       </button>
+      <OutputButton />
       <span className={saved.status === 'failed' ? 'warn' : ''}>{autosave}</span>
       <span title={SIGNS.grid}>
         GRID {GRID_LABELS[grid]} · SNAP {snap ? 'ON' : 'OFF'}

@@ -45,7 +45,7 @@ with three tracks: **GUITAR**, **VOCALS** and **DRUMS**. A card on the song says
 3. Press **⏮**, or `Home`, to go back to bar 1.
 
 The window has four parts, from top to bottom: the top bar (play, record, position, tempo, meters,
-agent), the song (tracks and their clips), the mixer and the status bar (audio device, grid, undo).
+agent), the song (tracks and their clips), the mixer and the status bar (audio devices, grid, undo).
 Short messages appear above the status bar: a green edge means done, a red one that something went
 wrong.
 
@@ -58,14 +58,14 @@ The name of the song, above the track names, is a menu. **OPEN SONG** takes you 
 
 Plug in your interface or microphone first.
 
-1. Click the name of the device in the status bar. The **AUDIO** panel opens.
+1. Click **IN** in the status bar, the name of your input. The **AUDIO** panel opens.
 2. Under **INPUT**, choose your interface.
 3. Under **OUTPUT**, choose where you listen. **AUTOMATIC** means the default of your desktop.
 4. Leave **BLOCK SIZE** as it is for now. A smaller block has less delay, a larger one has fewer
    crackles.
 5. Press **USE THIS**: nothing changes before that. The sound stops for about two seconds.
 
-Stop the song before you change the device.
+Stop the song before you change the input or the block size.
 
 <img src="media/guide/audio-panel.png" width="480" alt="The AUDIO panel: INPUT and OUTPUT with AUTOMATIC and two interfaces, BLOCK SIZE and USE THIS">
 
@@ -76,6 +76,21 @@ microphone. In a new song, the **GUITAR** track is on input 1 and **VOCALS** on 
 The two meters at the top show what comes in. Play, and turn up the gain on your interface until the
 meter moves well. A red **CLIP** light means it went too far: turn the gain down and click the light.
 If the meters stay dark, see [nothing comes in](troubleshooting.md#nothing-comes-in-or-nothing-is-recorded).
+
+## Choose where you listen
+
+**OUT** in the status bar names the output that plays your song. Click it, then click another one:
+headphones, a screen, a Bluetooth speaker. The sound goes there at once, and the song plays on.
+
+<img src="media/guide/output-menu.png" width="480" alt="The menu over OUT in the status bar: four outputs with a tick at the one in use, AUTOMATIC and INPUT AND BLOCK SIZE">
+
+- **AUTOMATIC** takes the default output of your desktop, and looks again when a device comes or
+  goes. After you have changed the default there, click **AUTOMATIC** once more.
+- During a take the menu is locked: a take is put right by the delay of the output it began on. For
+  the same reason **● REC** says for a second or two after a change that it has to wait.
+- When the output is away, **OUT** turns red and a banner says **NO SOUND**. Connect it and the sound
+  comes back by itself, or press **CHOOSE ANOTHER**. KrasiBeats never leaves an output that you
+  chose yourself for another one.
 
 ## Record your first take
 

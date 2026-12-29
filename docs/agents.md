@@ -23,6 +23,8 @@ krasibeats status
 ```text
 KrasiBeats core: running (pid 1053020, http://127.0.0.1:39711)
 Sound engine: connected (virtual), device ok, 48000 Hz
+Input: Virtual input
+Output: Virtual output
 Song: My Riff (rev 2, 3 tracks)
 Folder: /home/you/Music/KrasiBeats/My Riff
 ```

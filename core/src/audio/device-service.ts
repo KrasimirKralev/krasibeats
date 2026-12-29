@@ -1,12 +1,13 @@
 // The sound devices as the core uses them: what is there, what is chosen (settings.json), what the
-// engine plays through, and starting the engine again with another choice. "Automatic" follows the
-// desktop, but only while nothing is going on and never away from an interface that was just
-// unplugged.
+// engine plays through, moving its sound to another output, and starting it again with another
+// input or block size. "Automatic" follows the desktop, but only while nothing is going on and
+// never away from an interface that was just unplugged.
 import { execFile } from 'node:child_process';
 import { watch } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
 import type { Core } from '../core.ts';
 import { SerialQueue } from '../core-types.ts';
-import type { HelloReply } from '../engine/protocol.ts';
+import type { EngineEvent, HelloReply, OutputState } from '../engine/protocol.ts';
 import { UserError } from '../errors.ts';
 import { log } from '../log.ts';
 import { writeSettings } from '../store/settings.ts';
@@ -14,11 +15,13 @@ import {
   audioSettings,
   bufferSizeOf,
   findDevice,
+  outputMatchOf,
   pwDump,
   readAudioGraph,
   roundTripMs,
   savedDevice,
   shortDeviceName,
+  shortSavedName,
 } from './devices.ts';
 import type {
   AudioDevice,
@@ -45,9 +48,16 @@ export interface AudioTimes {
   cardMs: number[];
   /** How long the engine may take to come back. */
   restartMs: number;
+  /** How long it may take to say that its sound has moved: it measures the new delay first. */
+  moveMs: number;
 }
 
-const TIMES: AudioTimes = { settleMs: [4000, 12_000], cardMs: [2500, 7000], restartMs: 20_000 };
+const TIMES: AudioTimes = {
+  settleMs: [4000, 12_000],
+  cardMs: [2500, 7000],
+  restartMs: 20_000,
+  moveMs: 5000,
+};
 
 export interface ListedDevice extends AudioDevice {
   /** Chosen, but not plugged in. */
@@ -67,6 +77,8 @@ export interface DevicesReply {
   inUse: { input?: string; output?: string };
   roundTripMs?: number;
   canRestart: boolean;
+  /** Another output alone is taken at once, without a new start of the engine. */
+  canMove: boolean;
   /** Why the lists are empty, or what the choice still waits for. */
   note?: string;
 }
@@ -77,17 +89,37 @@ export interface DeviceChange {
   bufferSize?: number;
 }
 
+export interface DeviceReply {
+  restarted: boolean;
+  /** Only for another output of a running engine: whether the sound comes from there now. */
+  moved?: boolean;
+  note?: string;
+}
+
+/** For the status bar: the devices in use, or the ones that are missing, by their short names. */
+export interface ShownDevices {
+  device?: string;
+  output?: string;
+  /** Missing while the engine has not said where its sound goes. */
+  outputOk?: boolean;
+}
+
 const DOCTOR = '"krasibeats doctor" says why';
 const TWIN_NOTE =
   'Another device has the same name, and the sound engine cannot tell the two apart: it may use ' +
   'one channel of each. Unplug the one you do not need';
 
-/** Whose port IN 1 is: the client part of its JACK name. The test driver has no such names. */
+/** Whose port it is: the client part of its JACK name. */
+function clientPart(port: string): string {
+  const colon = port.indexOf(':');
+  return colon > 0 ? port.slice(0, colon) : port;
+}
+
+/** Whose port IN 1 is. The test driver has no such names. */
 function clientOf(hello: HelloReply): string | undefined {
   const port = hello.inputs.find((input) => input.connected)?.name;
   if (port === undefined || hello.driver !== 'jack') return port && 'Virtual input';
-  const colon = port.indexOf(':');
-  return colon > 0 ? port.slice(0, colon) : port;
+  return clientPart(port);
 }
 
 export class AudioDevices {
@@ -100,6 +132,12 @@ export class AudioDevices {
   private readonly unwatch: (() => void) | undefined;
   /** The input the engine records from: its JACK name and the name to show. */
   private used: { client: string; name: string } | null = null;
+  /** Where the engine's sound goes, by its own word. Null: it does not say, and cannot move it. */
+  private out: OutputState | null = null;
+  /** The outputs at the last look, to name the one that the engine plays into. */
+  private outputs: FoundDevice[] = [];
+  /** The sound is on its way to another output. */
+  private moving = false;
   /** The input in use was unplugged; the engine takes it again by itself. */
   private waiting = false;
   /** Inputs that were there at the last look, by id. */
@@ -137,10 +175,35 @@ export class AudioDevices {
     return audioSettings(this.core.settings.audio);
   }
 
-  /** For the status bar: the input in use, or the one that is missing. */
+  /** The input in use, or the one that is missing. */
   get device(): string | undefined {
     const name = this.used?.name ?? this.chosen.input?.name;
     return name ? shortDeviceName(name) : undefined;
+  }
+
+  get shown(): ShownDevices {
+    const { device, out } = this;
+    const chosen = this.chosen.output;
+    const output = this.playsInto('short') ?? (chosen && shortSavedName(chosen));
+    return {
+      ...(device ? { device } : {}),
+      ...(output ? { output } : {}),
+      ...(out?.ready ? { outputOk: out.ok } : {}),
+    };
+  }
+
+  /** The output that the engine plays into, whoever chose it. */
+  private playsInto(name: 'name' | 'short'): string | undefined {
+    const { out } = this;
+    if (!out?.ok) return undefined;
+    const client = clientPart(out.port);
+    const found = this.outputs.find((d) => d.clients.includes(client));
+    if (found) return found[name];
+    // One that came after the last look, or a filter of the player's own, which is in no list.
+    const chosen = this.chosen.output;
+    if (chosen && out.port.toLowerCase().includes(chosen.match.toLowerCase()))
+      return name === 'short' ? shortSavedName(chosen) : chosen.name;
+    return name === 'short' ? shortDeviceName(client) : client;
   }
 
   // ---- the engine's side ---------------------------------------------------------------------
@@ -149,10 +212,21 @@ export class AudioDevices {
   engineStarted(hello: HelloReply): void {
     this.waiting = false;
     this.used = null;
+    this.out = hello.output ?? null;
     this.setUsed(hello, null);
     if (hello.driver !== 'jack') return;
-    void this.lookUpName(hello);
+    void this.lookUpNames(hello);
     this.lookLater(this.times.settleMs, true);
+  }
+
+  engineStopped(): void {
+    this.out = null;
+  }
+
+  /** The engine's sound goes elsewhere now, or nowhere. */
+  outputChanged(now: OutputState): void {
+    this.out = now;
+    if (now.ok && this.core.engine.info?.driver === 'jack') void this.lookUpNames();
   }
 
   /** The engine's input was unplugged or is back. Its first hello is out of date by then. */
@@ -160,7 +234,7 @@ export class AudioDevices {
     this.waiting = !ok;
     if (!ok) return;
     const hello = await this.core.engine.request<HelloReply>({ type: 'hello' }).catch(() => null);
-    if (hello && hello.driver === 'jack') await this.lookUpName(hello);
+    if (hello && hello.driver === 'jack') await this.lookUpNames(hello);
   }
 
   private setUsed(hello: HelloReply, graph: AudioGraph | null): void {
@@ -172,18 +246,19 @@ export class AudioDevices {
   }
 
   /** The port name carries the profile ("… Pro"); the list knows the device's own name. */
-  private async lookUpName(hello: HelloReply): Promise<void> {
-    if (!clientOf(hello)) return;
-    const before = this.device;
+  private async lookUpNames(hello?: HelloReply): Promise<void> {
+    const before = this.shown;
     const graph = await this.look().catch(() => null);
     if (this.closed) return;
-    this.setUsed(hello, graph);
-    if (this.device !== before) this.core.engineChanged('Audio device in use');
+    if (hello) this.setUsed(hello, graph);
+    if (!isDeepStrictEqual(this.shown, before)) this.core.engineChanged('Audio device in use');
   }
 
   private async look(): Promise<AudioGraph> {
     if (!this.host) throw new UserError('The sound devices of this computer are not known here');
-    return readAudioGraph(await this.host.dump());
+    const graph = readAudioGraph(await this.host.dump());
+    this.outputs = graph.outputs;
+    return graph;
   }
 
   // ---- commands ------------------------------------------------------------------------------
@@ -199,14 +274,13 @@ export class AudioDevices {
       note = (error as Error).message;
     }
     const graph = readAudioGraph(dump);
+    this.outputs = graph.outputs;
     if (!note && graph.inputs.length + graph.outputs.length === 0)
       note = `PipeWire has no sound device to offer: ${DOCTOR}`;
     const hello = core.engine.connected ? core.engine.info : null;
     if (hello) this.setUsed(hello, graph);
     const trip = hello && roundTripMs(dump, hello.blockSize, hello.sampleRate);
-    const output = chosen.output
-      ? findDevice(graph.outputs, chosen.output)?.name
-      : graph.defaultOutputName;
+    const output = hello && this.outputInUse(graph);
     return {
       inputs: this.listed(graph.inputs, chosen.input),
       outputs: this.listed(graph.outputs, chosen.output),
@@ -215,12 +289,21 @@ export class AudioDevices {
       bufferSize: bufferSizeOf(chosen),
       inUse: {
         ...(hello && core.deviceOk && this.used ? { input: this.used.name } : {}),
-        ...(hello?.driver === 'jack' && output ? { output } : {}),
+        ...(output ? { output } : {}),
       },
       ...(trip ? { roundTripMs: Math.round(trip * 10) / 10 } : {}),
       canRestart: this.canRestart,
+      canMove: this.canMove,
       ...(note ? { note } : {}),
     };
+  }
+
+  private outputInUse(graph: AudioGraph): string | undefined {
+    if (this.out?.ready || this.out?.ok) return this.playsInto('name');
+    // An engine that does not say it takes what is chosen.
+    if (this.core.engine.info?.driver !== 'jack') return undefined;
+    const { output } = this.chosen;
+    return output ? findDevice(graph.outputs, output)?.name : graph.defaultOutputName;
   }
 
   private chosenId(devices: FoundDevice[], saved: SavedDevice | undefined): string | null {
@@ -228,38 +311,109 @@ export class AudioDevices {
   }
 
   private listed(devices: FoundDevice[], saved: SavedDevice | undefined): ListedDevice[] {
-    const list = devices.map(({ id, name, channels, isDefault, twin }): ListedDevice => {
-      return { id, name, channels, isDefault, ...(twin ? { twin } : {}) };
+    const list = devices.map(({ id, name, short, channels, isDefault, twin }): ListedDevice => {
+      return { id, name, short, channels, isDefault, ...(twin ? { twin } : {}) };
     });
     if (saved && !findDevice(devices, saved)) {
       const { id, name } = saved;
-      list.push({ id, name, channels: 0, isDefault: false, missing: true });
+      const short = shortSavedName(saved);
+      list.push({ id, name, short, channels: 0, isDefault: false, missing: true });
     }
     return list;
   }
 
-  /** Saves the choice and starts the engine again with it. */
-  set(change: DeviceChange): Promise<{ restarted: boolean; note?: string }> {
+  /** The engine runs and can take its sound elsewhere as it goes. */
+  private get canMove(): boolean {
+    return this.core.engine.connected && this.out !== null;
+  }
+
+  /** Saves the choice; another output is taken at once, for the rest the engine starts again. */
+  set(change: DeviceChange): Promise<DeviceReply> {
+    const { input, output, bufferSize } = change;
+    const onlyOutput = output !== undefined && input === undefined && bufferSize === undefined;
     return this.changes.run(async () => {
-      this.refuseWhileBusy();
+      this.refuseWhileBusy(onlyOutput && this.canMove);
       const next: AudioSettings = { ...this.chosen };
       let twin = false;
-      if (change.bufferSize !== undefined) next.bufferSize = change.bufferSize;
-      if (change.input !== undefined || change.output !== undefined) {
-        const names = [change.input, change.output].some((id) => typeof id === 'string');
-        const graph = names ? await this.look() : null;
-        twin = this.choose(next, 'input', change.input, graph?.inputs);
-        twin = this.choose(next, 'output', change.output, graph?.outputs) || twin;
+      let graph: AudioGraph | null = null;
+      if (bufferSize !== undefined) next.bufferSize = bufferSize;
+      if (input !== undefined || output !== undefined) {
+        const names = [input, output].some((id) => typeof id === 'string');
+        graph = names ? await this.look() : null;
+        twin = this.choose(next, 'input', input, graph?.inputs);
+        twin = this.choose(next, 'output', output, graph?.outputs) || twin;
       }
-      // Looking took a moment: a take may have started meanwhile.
-      this.refuseWhileBusy();
-      const reply = await this.whileRestarting(async () => {
-        await this.save(next);
-        this.tried = null;
-        return this.restart();
-      });
+      // Looking took a moment: a take may have started meanwhile, or the engine be gone.
+      const move = onlyOutput && this.canMove;
+      this.refuseWhileBusy(move);
+      const reply = move
+        ? await this.move(next, graph)
+        : await this.whileRestarting(async () => {
+            await this.save(next);
+            this.tried = null;
+            return this.restart();
+          });
       return !reply.note && twin ? { ...reply, note: TWIN_NOTE } : reply;
     });
+  }
+
+  /** For a take, which is put right by the delay of the output it begins on: it must be known. */
+  refuseWhileMoving(): void {
+    if (this.moving)
+      throw new UserError('The sound is moving to another output: try again in a moment');
+    // Nobody asked for it: the engine has just started, or a speaker is back by itself.
+    if (this.out && !this.out.ready)
+      throw new UserError('The output was only just connected: try again in a moment');
+  }
+
+  /** Call it right after a look at `Core.activity`, as `whileRestarting`. */
+  private async move(next: AudioSettings, graph: AudioGraph | null): Promise<DeviceReply> {
+    this.moving = true;
+    try {
+      await this.save(next);
+      const now = await this.moved(outputMatchOf(next, graph));
+      if (now?.ok) return { restarted: false, moved: true };
+      const { output } = next;
+      const note = !now
+        ? `Saved, but the sound engine did not say that its sound comes from there: ${DOCTOR}`
+        : output
+          ? `${output.name} is not connected: the sound goes there as soon as it is`
+          : `This computer has no output to play through: ${DOCTOR}`;
+      return { restarted: false, moved: false, note };
+    } finally {
+      this.moving = false;
+    }
+  }
+
+  /** Asks the engine for another output, and waits until it is there and its delay is known. */
+  private async moved(match: string): Promise<OutputState | null> {
+    const { engine } = this.core;
+    let news = () => {};
+    let gone = false;
+    const heard = (event: EngineEvent) => {
+      if (event.event === 'output') news();
+    };
+    const end = () => {
+      gone = true;
+      news();
+    };
+    const timer = setTimeout(end, this.times.moveMs);
+    engine.on('event', heard);
+    engine.on('disconnected', end);
+    try {
+      const { move } = await engine.request<{ move: number }>({ type: 'output.set', match });
+      // The engine may have moved before its answer was here: `out` knows.
+      while (!gone && (this.out?.move ?? 0) < move)
+        await new Promise<void>((resolve) => (news = resolve));
+      return gone ? null : this.out;
+    } catch (error) {
+      log.warn('The sound engine did not take the output', error);
+      return null;
+    } finally {
+      clearTimeout(timer);
+      engine.off('event', heard);
+      engine.off('disconnected', end);
+    }
   }
 
   /** Call it right after a look at `Core.activity`: a take that begins in between would be cut. */
@@ -292,8 +446,11 @@ export class AudioDevices {
     return found?.twin === true;
   }
 
-  private refuseWhileBusy(): void {
+  private refuseWhileBusy(move: boolean): void {
     const { activity } = this.core;
+    if (move && activity === 'recording')
+      throw new UserError('Stop recording first: a take keeps the output it began on');
+    if (move) return;
     const why = 'the sound stops while the audio device changes';
     if (activity === 'recording') throw new UserError(`Stop recording first: ${why}`);
     if (activity === 'playing') throw new UserError(`Stop playback first: ${why}`);
@@ -316,7 +473,7 @@ export class AudioDevices {
     });
   }
 
-  private async restart(): Promise<{ restarted: boolean; note?: string }> {
+  private async restart(): Promise<DeviceReply> {
     const { core, host } = this;
     if (!host?.restartEngine) {
       return { restarted: false, note: 'Saved. Start the sound engine again to use it' };

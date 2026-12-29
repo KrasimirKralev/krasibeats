@@ -42,6 +42,21 @@ describe('server state', () => {
     expect(s.engine.device).toBeUndefined();
   });
 
+  it('knows where the sound goes, and that nobody knows it before the engine says so', () => {
+    const engine = { connected: true, deviceOk: true };
+    const tv = { ...engine, output: 'Living room TV' };
+    let s = run({ type: 'hello', data: { rev: 1, engine: { ...tv, outputOk: true } } });
+    expect(s.engine).toMatchObject({ output: 'Living room TV', outputOk: true });
+    s = reduce(s, { type: 'engine', data: { ...tv, outputOk: false } });
+    expect(s.engine).toMatchObject({ output: 'Living room TV', outputOk: false });
+    s = reduce(s, { type: 'engine', data: tv });
+    expect(s.engine.outputOk).toBeUndefined();
+    s = reduce(s, { type: 'engine', data: { ...engine, outputOk: false } });
+    expect(s.engine.output).toBeUndefined();
+    s = reduce(s, { type: 'hello', data: { rev: 1, engine } });
+    expect(s.engine.outputOk).toBeUndefined();
+  });
+
   it('knows whether a take ended with the interface, until that is back', () => {
     const engine = { connected: true, deviceOk: true, device: 'Acme Box' };
     const gone = { type: 'engine', data: { ...engine, deviceOk: false } } as const;

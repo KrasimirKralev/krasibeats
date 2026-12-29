@@ -32,7 +32,15 @@ const USAGE = `Usage:
 
 interface Hello {
   rev: number;
-  engine: { connected: boolean; driver: string | null; deviceOk: boolean; sampleRate: number };
+  engine: {
+    connected: boolean;
+    driver: string | null;
+    deviceOk: boolean;
+    device?: string;
+    output?: string;
+    outputOk?: boolean;
+    sampleRate: number;
+  };
 }
 
 interface SongEvent {
@@ -44,6 +52,12 @@ interface SongEvent {
 
 const out = (line: string) => process.stdout.write(`${line}\n`);
 const err = (line: string) => process.stderr.write(`${line}\n`);
+
+/** "Acme Box", "Acme TV (not connected)" or "none". */
+function deviceWords(name: string | undefined, ok: boolean): string {
+  if (!name) return 'none';
+  return ok ? name : `${name} (not connected)`;
+}
 
 async function status(conn: CoreConnection, json: boolean): Promise<number> {
   const events = await readFirstEvents(conn, ['hello', 'song']);
@@ -69,6 +83,11 @@ async function status(conn: CoreConnection, json: boolean): Promise<number> {
           `${e.deviceOk ? 'device ok' : 'no audio device'}, ${e.sampleRate} Hz`
       : 'Sound engine: not connected',
   );
+  if (e.connected) {
+    out(`Input: ${deviceWords(e.device, e.deviceOk)}`);
+    // An older engine does not say whether its output is there.
+    out(`Output: ${deviceWords(e.output, e.outputOk !== false)}`);
+  }
   out(`Song: ${song.song.name} (rev ${song.rev}, ${song.song.tracks.length} tracks)`);
   out(`Folder: ${song.songDir}`);
   if (song.undoLabel) out(`Last change: ${song.undoLabel}`);

@@ -138,8 +138,9 @@ interface Raw {
 /**
  * What the engine connects for a text, as `<node.name> <port.name>`: the physical ports whose
  * JACK name contains it, sorted without case, the first two (JackDriver::connectAll,
- * chooseOutputs). JACK names as PipeWire's library makes them: the node's description, and a port
- * whose full name is already taken gets `-<serial>` at its end.
+ * chooseOutputs). For the output a whole client name may also be a sink made of others, which has
+ * no physical port. JACK names as PipeWire's library makes them: the node's description, and a
+ * port whose full name is already taken gets `-<serial>` at its end.
  */
 export function enginePicks(dump: unknown[], direction: Direction, match: string): string[] {
   const objects = dump as Raw[];
@@ -148,6 +149,7 @@ export function enginePicks(dump: unknown[], direction: Direction, match: string
   );
   const taken = new Set<string>();
   const ports: { jack: string; shown: string }[] = [];
+  const made: { jack: string; shown: string }[] = [];
   for (const object of objects) {
     if (!object.type.endsWith(':Port')) continue;
     const props = object.info?.props ?? {};
@@ -159,12 +161,14 @@ export function enginePicks(dump: unknown[], direction: Direction, match: string
     const jack = taken.has(plain) ? `${plain}-${props['object.serial']}` : plain;
     taken.add(jack);
     const wanted = direction === 'input' ? 'out' : 'in';
-    if (props['port.physical'] !== true || props['port.direction'] !== wanted) continue;
-    ports.push({ jack, shown: `${node['node.name']} ${props['port.name']}` });
+    if (props['port.direction'] !== wanted) continue;
+    const port = { jack, shown: `${node['node.name']} ${props['port.name']}` };
+    (props['port.physical'] === true ? ports : made).push(port);
   }
   const upper = match.toUpperCase();
-  return ports
-    .filter((p) => p.jack.toUpperCase().includes(upper))
+  const physical = ports.filter((p) => p.jack.toUpperCase().includes(upper));
+  const whole = direction === 'output' && match.endsWith(':');
+  return (physical.length > 0 || !whole ? physical : made.filter((p) => p.jack.startsWith(match)))
     .sort((a, b) => (a.jack.toUpperCase() < b.jack.toUpperCase() ? -1 : 1))
     .slice(0, 2)
     .map((p) => p.shown);

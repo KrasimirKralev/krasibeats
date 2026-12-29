@@ -505,7 +505,11 @@ button:disabled { cursor: default; }
 .status .styles button { font: 800 10px var(--font-ui); letter-spacing: .06em; padding: 1px 6px;
   border: 2px solid var(--ink); }
 .status .styles button[aria-pressed='true'] { background: var(--accent); color: var(--on); }
-.status .hints { margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
+/* What gives way in a crowded bar, one after the other: the hints, the words of undo and redo, the
+   devices' names (devices.css). Each share is so much larger than the next that the next one loses
+   nothing before its turn. */
+.status .hints { margin-left: auto; overflow: hidden; text-overflow: ellipsis;
+  flex-shrink: 1000000000; }
 /* The mixer's own switch sits right under it and never moves, whether the mixer shows or not. */
 .status .mixbtn { flex: none; height: 22px; padding: 0 8px; border: 2px solid var(--ink);
   background: var(--panel); color: var(--text); font: 800 10px var(--font-ui);
@@ -513,12 +517,13 @@ button:disabled { cursor: default; }
 .status .mixbtn.hidden { background: var(--accent); color: var(--on); }
 /* ↶ ↷ beside the key hints: each says the step it would undo or redo. Under 1440 px only
    the arrows show; the tooltip and the name still say the step. */
-.status .hist { display: flex; gap: 4px; margin-left: auto; flex: none; }
+.status .hist { display: flex; gap: 4px; margin-left: auto; flex-shrink: 100000;
+  min-width: 62px; }
 .status .hist + .hints { margin-left: 0; }
 .status .histbtn { display: inline-flex; align-items: center; gap: 5px; height: 22px;
-  max-width: 190px; padding: 0 7px; border: 2px solid var(--ink); background: var(--panel);
-  color: var(--text); font: 800 10px var(--font-ui); letter-spacing: .06em;
-  text-transform: uppercase; }
+  min-width: 29px; max-width: 190px; padding: 0 7px; border: 2px solid var(--ink);
+  background: var(--panel); color: var(--text); font: 800 10px var(--font-ui);
+  letter-spacing: .06em; text-transform: uppercase; }
 .status .histbtn .hl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .status .histbtn:disabled { opacity: .45; }
 @media (max-width: 1439px) { .status .histbtn .hl { display: none; } }

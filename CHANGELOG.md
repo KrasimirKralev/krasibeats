@@ -2,6 +2,22 @@
 
 What people can notice, newest first. Versions follow [semantic versioning](https://semver.org).
 
+## 1.4.0 (2026-12-30)
+
+**Choose where you listen, with one click**
+
+- **OUT** in the status bar names the output that plays your song. Click it and choose another one:
+  headphones, a screen, a Bluetooth speaker. The sound goes there at once and the song plays on.
+  Before, this took a panel, a stopped song and about two seconds of silence.
+- When your output is away, **OUT** turns red and a banner says **NO SOUND**, with a button that opens
+  the list. Before, the song played on in silence and nothing said why.
+- Several outputs that your desktop plays as one, like two screens with the same sound, are in the
+  list too.
+- Takes stay in time: each one is put right by the delay of the output in use. For a second or two
+  after a change, and after a speaker comes back by itself, REC tells you to wait until that delay is
+  known. Before, a take started right then could land too early or too late.
+- `krasibeats status` names the input and the output.
+
 ## 1.3.2 (2026-12-29)
 
 **Fixed**

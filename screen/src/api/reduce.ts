@@ -70,6 +70,10 @@ export interface ServerState {
     device?: string;
     /** It is missing since the middle of a take, which ended with it. */
     endedTake?: boolean;
+    /** The output that the sound goes to, or the one it waits for. */
+    output?: string;
+    /** False: the sound goes nowhere. Absent while the engine has not said. */
+    outputOk?: boolean;
   };
   recording: RecordingEvent | null;
   lastTake: number | null;
@@ -152,6 +156,8 @@ export function reduce(state: ServerState, msg: ServerMsg): ServerState {
           driver: msg.data.engine.driver,
           sampleRate: msg.data.engine.sampleRate,
           device: msg.data.engine.device,
+          output: msg.data.engine.output,
+          outputOk: msg.data.engine.outputOk,
         },
       };
     case 'song': {
@@ -212,7 +218,7 @@ export function reduce(state: ServerState, msg: ServerMsg): ServerState {
       };
     }
     case 'engine': {
-      const { connected, deviceOk, message, device } = msg.data;
+      const { connected, deviceOk, message, device, output, outputOk } = msg.data;
       const { engine } = state;
       // The transport may have stopped already, but the take is not in the song yet.
       const endedTake = engine.deviceOk ? state.takeView !== null : engine.endedTake;
@@ -224,6 +230,8 @@ export function reduce(state: ServerState, msg: ServerMsg): ServerState {
           deviceOk,
           message,
           device,
+          output,
+          outputOk,
           endedTake: !deviceOk && endedTake,
         },
       };
