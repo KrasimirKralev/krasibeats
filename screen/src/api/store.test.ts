@@ -20,6 +20,24 @@ vi.mock('./client.ts', () => {
 
 const MOVE: Preview = { kind: 'move', clipIds: ['c1'], delta: 4, toTrackId: null };
 
+describe('the clips picked one by one', () => {
+  it('are forgotten when clips are chosen in another way, and by nothing else', async () => {
+    vi.resetModules();
+    const { setUi, ui } = await import('./store.ts');
+    const both = ['a', 'b'];
+    setUi({ selectedClips: both, picked: both });
+    setUi({ cursor: 4 });
+    setUi(() => ({ snap: false }));
+    expect(ui.get().picked).toEqual(both);
+    // Ctrl+A in a song with these two: the same clips, but not by hand.
+    setUi({ selectedClips: ['a', 'b'] });
+    expect(ui.get().picked).toBeNull();
+    setUi({ selectedClips: both, picked: both });
+    setUi(() => ({ selectedClips: [] }));
+    expect(ui.get().picked).toBeNull();
+  });
+});
+
 describe('a dropped clip until the song shows it', () => {
   let store: typeof import('./store.ts');
 

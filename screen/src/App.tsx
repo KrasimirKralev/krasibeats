@@ -226,7 +226,7 @@ function useSongPlace(song: Song | null): void {
     live.loop = song.session.loop;
     const u = ui.get();
     const kept = pruneSelection(song, u.selectedClips);
-    if (kept.length !== u.selectedClips.length) setUi({ selectedClips: kept });
+    if (kept.length !== u.selectedClips.length) setUi({ selectedClips: kept, picked: u.picked });
     if (u.selTrackId && !song.tracks.some((t) => t.id === u.selTrackId))
       setUi({ selTrackId: null });
   }, [song]);
