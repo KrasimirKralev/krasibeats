@@ -90,10 +90,13 @@ export function DrumGrid({ song }: { song: Song }) {
   useLayoutEffect(() => {
     const el = scroll.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => {
+    const measure = () => {
       setWidth(el.clientWidth);
       setHeight(el.clientHeight);
-    });
+    };
+    // Now, before anything is drawn: the observer comes a frame later, and the hits would jump.
+    measure();
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
   }, [shown]);

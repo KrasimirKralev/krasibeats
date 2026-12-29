@@ -219,7 +219,10 @@ function Notes({ song, clip, track, bass, stale }: NotesProps) {
   useLayoutEffect(() => {
     const el = scroll.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setBox({ width: el.clientWidth, height: el.clientHeight }));
+    const measure = () => setBox({ width: el.clientWidth, height: el.clientHeight });
+    // Now, before anything is drawn: the observer comes a frame later, and the notes would jump.
+    measure();
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
