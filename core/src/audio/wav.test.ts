@@ -116,6 +116,22 @@ describe('wav', () => {
     expect(Array.from((await readWavFrames(pathI, infoI, 0, 2))[0]!)).toEqual([0.5, -0.5]);
   });
 
+  it('rejects a header with a rate or a channel count that no sound has', async () => {
+    const sound = buildWav({ format: 'int', bits: 16, channels: [[0, 0.5, 0, -0.5]] });
+    // Where the header of a plain WAV has them: whoever reads a second of it reserves that much.
+    for (const [name, change] of [
+      ['rate', (b: Buffer) => b.writeUInt32LE(4_000_000_000, 24)],
+      ['no-rate', (b: Buffer) => b.writeUInt32LE(0, 24)],
+      ['channels', (b: Buffer) => b.writeUInt16LE(65_535, 22)],
+    ] as const) {
+      const bytes = Buffer.from(sound);
+      change(bytes);
+      const path = join(dir, `${name}.wav`);
+      await writeFile(path, bytes);
+      await expect(readWavInfo(path), name).rejects.toBeInstanceOf(WavError);
+    }
+  });
+
   it('rejects files that are not WAV', async () => {
     const path = join(dir, 'junk.wav');
     await writeFile(path, Buffer.from('hello world, not a wav at all'));

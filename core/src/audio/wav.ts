@@ -26,6 +26,10 @@ const WAVE_FORMAT_PCM = 1;
 const WAVE_FORMAT_FLOAT = 3;
 const WAVE_FORMAT_EXTENSIBLE = 0xfffe;
 
+/** No sound is faster or wider: a header that says so is broken, and reading by it takes memory. */
+const MAX_SAMPLE_RATE = 768_000;
+const MAX_CHANNELS = 128;
+
 export class WavError extends Error {
   override name = 'WavError';
 }
@@ -85,6 +89,9 @@ async function readInfoFrom(fh: FileHandle): Promise<WavInfo> {
       const valid = fmt.format === 'float' ? [32, 64] : [8, 16, 24, 32];
       if (!valid.includes(fmt.bitsPerSample) || fmt.channels < 1) {
         throw new WavError(`Unsupported WAV sample layout (${fmt.bitsPerSample} bit)`);
+      }
+      if (fmt.channels > MAX_CHANNELS || fmt.sampleRate < 1 || fmt.sampleRate > MAX_SAMPLE_RATE) {
+        throw new WavError(`Unsupported WAV: ${fmt.channels} channels at ${fmt.sampleRate} Hz`);
       }
       // Some writers leave blockAlign wrong; the layout decides.
       fmt.blockAlign = (fmt.bitsPerSample / 8) * fmt.channels;
