@@ -2,6 +2,29 @@
 
 What people can notice, newest first. Versions follow [semantic versioning](https://semver.org).
 
+## 1.3.0 (2026-12-29)
+
+**Play it again**
+
+- **F10** throws a take away and records the same place again, with its count. Press it during the
+  take when it begins badly, or after it. **Ctrl+Z** twice brings the old take back.
+- A new take changes only the part you play. Before, a take over the second half of a clip took over
+  the whole clip, and its first half went silent. Now the old recording plays on before the new one
+  and after it. Both fade for 1.5 ms where they meet, so that the cut does not click.
+
+**Several clips at once**
+
+- Click one clip, **Ctrl**+click the others, and drag any of them: they move together, also on
+  several tracks.
+- Hold **Ctrl** while you drag and they stay where they are: copies land where you let go.
+- **Ctrl+C** and **Ctrl+V** put a copy from several tracks back onto the same tracks, and one
+  **Ctrl+Z** takes it out again.
+
+**Fixed**
+
+- A take stopped in the moment it began could freeze the recording: the sound engine waited for a
+  click on a message box.
+
 ## 1.2.0 (2026-12-28)
 
 **The drums of a record, from a link**
