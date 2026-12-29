@@ -8,7 +8,8 @@ What people can notice, newest first. Versions follow [semantic versioning](http
 
 - The bars you wait through before your first note no longer cover an older recording. With the loop
   on, or with REC pressed some bars early, the silence went over the take that was there. Now the old
-  take plays on until your first note. (A rest of half a bar or less still belongs to the new take.)
+  take plays on until your first note. (A rest of half a bar or less still belongs to the new take.
+  When the loop goes round again while you record, each round is still a take of the whole loop.)
 - When the computer or the sound engine stopped during the first round of a loop, the rescued take
   silenced the rest of the loop. It now ends where the recording ended.
 

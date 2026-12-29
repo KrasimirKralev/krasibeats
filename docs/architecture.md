@@ -85,8 +85,9 @@ Arm, monitor, mute, solo, input, loop, click and count-in are saved too, but und
    the count-in before the start point (that part is hidden in the clip).
 3. You press stop. The engine reports the files, and the core puts them into the song as one undo
    step. A take that overlaps an existing clip by at least half of the shorter one becomes another
-   take of that clip; otherwise it is a new clip. With the loop on, every pass is one more take.
-   Bars the player waited through do not cover an older recording: the take begins at its first note.
+   take of that clip; otherwise it is a new clip. With the loop on, every pass is one more take of
+   the whole loop. Bars the player waited through in a take without a second pass do not cover an
+   older recording: the take begins at its first note.
 4. The core saves `song.json` and only then removes the journal.
 
 If the computer or a process dies during a take, the journal is still there. At the next start the

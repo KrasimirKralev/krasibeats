@@ -114,8 +114,10 @@ still a try of the whole part.
 
 You can also press REC some bars early and wait, for example with the loop on. The bars you wait
 through do not cover the old take: it plays on until your first note, and the new clip starts there.
-A rest of half a bar or less at the start belongs to the new take. What was recorded before the
-first note is not lost: pull back the end of the old clip, then the start of the new one.
+A rest of half a bar or less at the start belongs to the new take, when the old clip goes on under
+it. What was recorded before the first note is not lost: pull back the end of the old clip, then the
+start of the new one. When the loop goes round again while you record, each round is a take of the
+whole loop: the bars you wait through in it do cover the old one.
 
 The old take stays in the recorded part as a choice, when the new one covers at least half of the
 shorter of the two. A take that covers less becomes a clip with only that take. The recordings stay
