@@ -2,7 +2,7 @@
 import { join } from 'node:path';
 import type { AudioClip, Song } from '../../core/src/model/types.ts';
 import { expect, openWindow, test, type Screen } from './fixture.ts';
-import type { Stack } from './stack.ts';
+import { sleep, type Stack } from './stack.ts';
 import { clipOn, SR } from './takes.ts';
 import { frequency, mono, readWav, rmsDb } from './wav.ts';
 
@@ -138,4 +138,34 @@ test('F10 after a take, and in the count-in: it is the same place, and the curso
   await expect(page.locator('.toast')).toHaveCount(0);
   await expect(page.locator('.t-pos b')).toHaveText('2.1.1');
   expect(stack.consoleLines).toEqual([]);
+});
+
+// The audio library wants to show a box when a take has no sound in it yet, and the engine used to
+// wait for a click on it for ever. Many rounds: the stop must come within the first 10 ms.
+test('stopped or started again the moment it began: the engine always answers', async ({
+  stack,
+}) => {
+  await stack.cmd('click.set', { on: false });
+  const { song } = await stack.song();
+  const guitar = song.tracks.find((t) => t.name === 'GUITAR')!;
+  await stack.cmd('track.arm', { trackId: guitar.id, on: true });
+  await sine(stack, 660);
+  for (let i = 0; i < 40; i++) {
+    const since = stack.mark();
+    await stack.cmd('transport.record', { from: 4 });
+    await stack.waitEvent('transport', (t) => t.countIn, { since });
+    await sleep([0, 2, 5, 8, 12][i % 5]!);
+    if (i % 2 === 0) await stack.cmd('transport.retake');
+    await stack.cmd('transport.stop');
+  }
+  // And the take after them is a whole one.
+  const since = stack.mark();
+  await stack.cmd('transport.record', { from: 4 });
+  await stack.waitEvent('transport', rolls(6), { since });
+  await stack.cmd('transport.stop');
+  const { clipIds } = await stack.waitEvent('recorded', () => true, { since });
+  expect(clipIds).toHaveLength(1);
+  const clip = clipOn((await stack.song()).song, guitar.id)!;
+  expect(clip).toMatchObject({ id: clipIds[0], start: 4 });
+  expect(Math.abs((await pitchOf(stack, clip)) - 660)).toBeLessThan(1);
 });

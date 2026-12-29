@@ -232,6 +232,94 @@ public:
     }
 };
 
+// Counts the boxes the library opens and closes them: a test would wait for ever on one.
+struct BoxWatch : private juce::Timer
+{
+    BoxWatch() { startTimer (20); }
+
+    int seen = 0;
+
+private:
+    void timerCallback() override
+    {
+        if (juce::ModalComponentManager::getInstance()->cancelAllModalComponents())
+            ++seen;
+    }
+};
+
+class NoWindowTests : public juce::UnitTest
+{
+public:
+    NoWindowTests() : juce::UnitTest ("no window", "kb") {}
+
+    void runTest() override
+    {
+        // One block is 5 ms: the library keeps no take of 10 ms or less, and wants to say so in a box.
+        for (int i = 0; i < 10; ++i)
+        {
+            const int countIn = i / 5, blocks = i % 5;
+            const auto name = juce::String (countIn) + "-" + juce::String (blocks);
+            beginTest ("a take stopped at once is answered: count-in " + juce::String (countIn)
+                       + ", blocks played " + juce::String (blocks));
+            TestEngine te; // driven by hand, so that no other block runs
+            SongBuilder sb;
+            sb.track ("g", "in1", true);
+            te.setSong (sb.build());
+            BoxWatch boxes;
+            auto file = testRoot().getChildFile ("audio/g-take-at-once-" + name + ".wav");
+            juce::Array<juce::var> tracks { args ({ { "trackId", "g" }, { "input", "in1" }, { "file", file.getFullPathName() } }) };
+            auto r = te.request ("record.start", args ({ { "from", 8.0 }, { "countInBars", countIn }, { "tracks", tracks } }));
+            expect ((bool) r["ok"], json::stringify (r));
+
+            for (int b = 0; b < blocks; ++b)
+                te.process (256.0 / sr);
+
+            auto result = te.request ("record.stop");
+            expectEquals (boxes.seen, 0, "a box nobody can click");
+            expect ((bool) result["ok"], json::stringify (result));
+
+            // 10 ms or less is no take; a longer one is there with its file.
+            for (const auto& take : json::array (result, "takes"))
+                expect ((double) take["seconds"] > 0.01 && juce::File (take["file"].toString()).existsAsFile(),
+                        json::stringify (take));
+
+            expect (! te.app->getEdit().getTransport().isRecording(), "still recording");
+
+            // The next take is a whole one.
+            auto next = testRoot().getChildFile ("audio/g-take-after-" + name + ".wav");
+            juce::Array<juce::var> again { args ({ { "trackId", "g" }, { "input", "in1" }, { "file", next.getFullPathName() } }) };
+            r = te.request ("record.start", args ({ { "from", 8.0 }, { "countInBars", 0 }, { "tracks", again } }));
+            expect ((bool) r["ok"], json::stringify (r));
+            te.process (1.0);
+            result = te.request ("record.stop");
+            expectEquals (result["takes"].size(), 1);
+
+            if (result["takes"].size() == 1)
+                expectWithinAbsoluteError ((double) result["takes"][0]["seconds"], 1.0, 0.05);
+        }
+
+        {
+            beginTest ("the library opens no box: it is logged, and a question is answered with cancel");
+            TestEngine te;
+            SongBuilder sb;
+            te.setSong (sb.build());
+            BoxWatch boxes;
+            auto& ui = te.app->getEdit().engine.getUIBehaviour();
+            bool ok = true;
+            int choice = -1;
+            ui.showWarningAlert ("Title", "First line\nsecond line");
+            ui.showWarningMessage ("A warning");
+            ui.showInfoMessage ("A note");
+            ui.showOkCancelAlertBoxAsync ("Title", "Overwrite?", {}, {}, [&] (bool b) { ok = b; });
+            ui.showYesNoCancelAlertBoxAsync ("Title", "Save?", {}, {}, {}, [&] (int c) { choice = c; });
+            TestEngine::wait (0.2);
+            expectEquals (boxes.seen, 0);
+            expect (! ok, "ok/cancel is answered with cancel");
+            expectEquals (choice, 0, "yes/no/cancel is answered with cancel");
+        }
+    }
+};
+
 class RecordingTests : public juce::UnitTest
 {
 public:
@@ -1627,6 +1715,7 @@ static ExportHoldTests exportHoldTests;
 static AlignmentTests alignmentTests;
 static PlaybackTests playbackTests;
 static RecordingTests recordingTests;
+static NoWindowTests noWindowTests;
 
 int runSelfTests (const juce::String& filter)
 {

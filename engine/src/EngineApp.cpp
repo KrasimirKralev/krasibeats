@@ -33,6 +33,49 @@ namespace
         std::cerr << "[engine " << level << "] " << message << std::endl;
     }
 
+    // The engine has no window of its own and nobody sits in front of one. Tracktion's version of
+    // this class opens an alert box and waits, on the message thread, for a click on it: the request
+    // being answered never ends and the core waits with it (a take stopped in its first 10 ms did
+    // that). So what the library has to say goes to the log, and what it asks is answered with the
+    // choice that changes nothing.
+    class KbUi : public te::UIBehaviour
+    {
+    public:
+        void showWarningAlert (const juce::String& title, const juce::String& message) override
+        {
+            say ("warn", title + ": " + message);
+        }
+
+        void showWarningMessage (const juce::String& message) override { say ("warn", message); }
+        void showInfoMessage (const juce::String& message) override { say ("info", message); }
+
+        void showOkCancelAlertBoxAsync (const juce::String& title, const juce::String& message,
+                                        const juce::String&, const juce::String&,
+                                        std::function<void (bool)> callback) override
+        {
+            say ("warn", title + ": " + message + " (answered: cancel)");
+
+            if (callback)
+                callback (false);
+        }
+
+        void showYesNoCancelAlertBoxAsync (const juce::String& title, const juce::String& message,
+                                           const juce::String&, const juce::String&, const juce::String&,
+                                           std::function<void (int)> callback) override
+        {
+            say ("warn", title + ": " + message + " (answered: cancel)");
+
+            if (callback)
+                callback (0);
+        }
+
+    private:
+        static void say (const juce::String& level, const juce::String& message)
+        {
+            logLine (level, message.replaceCharacters ("\r\n", "  "));
+        }
+    };
+
     // Tracktion splits a loop recording into "<name>_take_N" files; the core expects one file
     // holding the passes back to back (protocol RecordedTake.loop), so join them again.
     int joinLoopPasses (const juce::File& first)
@@ -108,7 +151,7 @@ bool EngineApp::start (juce::String& error)
     auto beh = std::make_unique<KbBehaviour>();
     behaviour = beh.get();
     engine = std::make_unique<te::Engine> (std::make_unique<KbStorage> (options.configDir),
-                                           std::make_unique<te::UIBehaviour>(), std::move (beh));
+                                           std::make_unique<KbUi>(), std::move (beh));
     engine->getPluginManager().createBuiltInType<GatePlugin>();
     engine->getPluginManager().createBuiltInType<LimiterPlugin>();
     engine->getPluginManager().createBuiltInType<DrumKitPlugin>();

@@ -373,6 +373,11 @@ that pins it. A test is named by its file name.
   one that was played. `core/src/core.ts` · `device-defs.test.ts`
 - **The core starts only the engine again that its own unit names** (`KB_ENGINE_UNIT`), so a core
   run by hand or by a test cannot touch an installed one. `share/units/` · `start.test.ts`
+- **The engine never opens a window.** Its library shows a message box when a take has no sound in
+  it yet, and waits for a click on it: a take stopped within 10 ms of its start held the engine, and
+  every command after it, for ever. What the library has to say goes to the log, and a question gets
+  the answer that changes nothing. `engine/src/EngineApp.cpp` (`KbUi`) · `NoWindowTests`,
+  `try-again.spec.ts`
 - **A lost device or audio server must not lose a take.** The take is finalised, and when the server
   shuts down the engine exits with code 1 so its service restarts it. `engine/src/JackDriver.cpp`,
   `EngineApp.cpp`
