@@ -247,6 +247,13 @@ describe('the sound engine', () => {
       text: 'Sound engine: cannot start without libasound.so.2 and libfontconfig.so.1',
       todo: 'Install them: sudo apt install libasound2t64 libfontconfig1',
     });
+    // Arch has each in a package of its own, and since December 2026 a fresh one lacks libatomic.
+    const runtime = { ...libraries, missing: ['libatomic.so.1', 'libstdc++.so.6'] };
+    const onArch = {
+      engine: { ...engine, libraries: runtime },
+      system: { name: 'Arch Linux', family: 'arch' as const },
+    };
+    expect(check('engine', onArch).todo).toBe('Install them: sudo pacman -S libatomic libstdc++');
     const odd = { ...libraries, missing: ['libodd.so.7'] };
     expect(check('engine', { engine: { ...engine, libraries: odd } }).todo).toBe(
       'Install the package that has libodd.so.7',

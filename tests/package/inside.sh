@@ -25,7 +25,7 @@ case "$ID" in
     ;;
   arch)
     pacman -Syu --noconfirm --quiet xz ffmpeg pipewire pipewire-jack wireplumber gtk3 nss libxss \
-      alsa-lib fontconfig >/dev/null
+      alsa-lib libatomic fontconfig >/dev/null
     pacman -S --noconfirm --quiet xorg-server-xvfb xorg-xauth ttf-dejavu >/dev/null
     ;;
   *) echo "No recipe for $ID" >&2; exit 2 ;;
