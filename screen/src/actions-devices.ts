@@ -5,7 +5,8 @@ import type {
   DevicesReply,
 } from '../../core/src/audio/device-service.ts';
 import { closeSongPanel, openSongPanel, toggleSongPanel } from './actions-song.ts';
-import { run, setUi, toast, toastDone, ui } from './api/store.ts';
+import type { ServerState } from './api/reduce.ts';
+import { run, server, setUi, toast, toastDone, ui } from './api/store.ts';
 import type { OutputRow } from './interaction/audio-panel.ts';
 
 /** Opens the panel where the input, the output and the block size are chosen. */
@@ -17,6 +18,29 @@ export function toggleAudioPanel(): void {
   toggleSongPanel('audio');
 }
 
+/** An answer never waits longer than this for the word that belongs to it. */
+const WORD_MS = 1000;
+
+/**
+ * Resolves once the window has the engine that an answer speaks of. The engine's own word comes
+ * another way and may be the later one: an alarm or the old name would flash up in between.
+ */
+function engineIs(there: (engine: ServerState['engine']) => boolean): Promise<void> {
+  return new Promise((done) => {
+    const end = () => {
+      clearTimeout(late);
+      off();
+      done();
+    };
+    const look = () => {
+      if (there(server.get().engine)) end();
+    };
+    const late = setTimeout(end, WORD_MS);
+    const off = server.subscribe(look);
+    look();
+  });
+}
+
 /** Changes on their way. The core does them one by one: the first answer does not end the last. */
 let changing = 0;
 
@@ -24,6 +48,9 @@ async function change(devices: DeviceChange): Promise<DeviceReply | null> {
   changing += 1;
   setUi({ audioChanging: true });
   const res = await run<DeviceReply>('audio.setDevices', devices);
+  const { restarted, output } = res?.result ?? {};
+  if (restarted) await engineIs((engine) => engine.connected);
+  else if (output) await engineIs((engine) => engine.output === output);
   changing -= 1;
   setUi({ audioChanging: changing > 0 });
   return res?.result ?? null;

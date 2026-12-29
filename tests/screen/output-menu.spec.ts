@@ -12,6 +12,16 @@ const alerts = (page: Page) => page.locator('.banners').getByRole('alert');
 const changes = (core: MockCore) =>
   core.commands.filter((c) => c.name === 'audio.setDevices').map((c) => c.args);
 const AWAY = { ...TV, channels: 0, missing: true as const };
+/** Every text that these places show from now on, however short. */
+const textsOf = (page: Page, places: string) =>
+  page.evaluateHandle((places) => {
+    const seen: string[] = [];
+    const look = () =>
+      seen.push(...[...document.querySelectorAll(places)].map((e) => e.textContent ?? ''));
+    const all = { subtree: true, childList: true, characterData: true };
+    new MutationObserver(look).observe(document.body, all);
+    return seen;
+  }, places);
 
 test('one click on another output sends the sound there while the song plays', async ({
   page,
@@ -122,14 +132,7 @@ test('two clicks in a row: the button keeps the name of the last one', async ({ 
   await out(page).click();
   await row(page, 'Acme Box').click();
   await expect(out(page)).toHaveText('OUT · ACME BOX · …');
-  await out(page).evaluate((button) => {
-    const seen = ((window as unknown as { seen: string[] }).seen = [] as string[]);
-    new MutationObserver(() => seen.push(button.textContent ?? '')).observe(button, {
-      subtree: true,
-      childList: true,
-      characterData: true,
-    });
-  });
+  const seen = await textsOf(page, '.status .outbtn');
   const first = page.waitForResponse(
     (reply) => reply.request().postDataJSON()?.args?.output === 'tv',
   );
@@ -139,8 +142,7 @@ test('two clicks in a row: the button keeps the name of the last one', async ({ 
   await expect(out(page)).toHaveText('OUT · ACME BOX');
   await expect(page.locator('.toast')).toHaveText('The sound comes from Acme Box now.');
   expect(changes(core)).toEqual([{ output: 'tv' }, { output: 'box' }]);
-  const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
-  expect(seen.filter((text) => text.includes('LIVING'))).toEqual([]);
+  expect((await seen.jsonValue()).filter((text) => text.includes('LIVING'))).toEqual([]);
 });
 
 test('an engine that starts again for each of two clicks is no alarm in between', async ({
@@ -157,14 +159,7 @@ test('an engine that starts again for each of two clicks is no alarm in between'
     await route.continue();
   });
   await openApp(page, core);
-  const said = await page.evaluateHandle(() => {
-    const seen: string[] = [];
-    const look = () =>
-      seen.push(...[...document.querySelectorAll('.banners, .status')].map((e) => e.textContent));
-    const all = { subtree: true, childList: true, characterData: true };
-    new MutationObserver(look).observe(document.body, all);
-    return seen;
-  });
+  const said = await textsOf(page, '.banners, .status');
   await out(page).click();
   await row(page, 'Living Room TV').click();
   await out(page).click();
@@ -173,6 +168,35 @@ test('an engine that starts again for each of two clicks is no alarm in between'
   const seen = await said.jsonValue();
   expect(seen.filter((text) => text.includes('STARTING AGAIN'))).not.toEqual([]);
   expect(seen.filter((text) => /offline/i.test(text))).toEqual([]);
+});
+
+test('the engine is back a moment after the answer: no alarm in between', async ({
+  page,
+  core,
+}) => {
+  setSound(core, { canMove: false, wordMs: 400 });
+  await openApp(page, core);
+  const said = await textsOf(page, '.banners, .status');
+  await out(page).click();
+  await row(page, 'Living Room TV').click();
+  await expect(page.locator('.toast.done')).toHaveText('The sound comes from Living Room TV now.');
+  await expect(out(page)).toHaveText('OUT · LIVING ROOM TV');
+  const seen = await said.jsonValue();
+  expect(seen.filter((text) => text.includes('STARTING AGAIN'))).not.toEqual([]);
+  expect(seen.filter((text) => /offline/i.test(text))).toEqual([]);
+});
+
+test('the engine names its new output a moment after the answer: the old name is not back', async ({
+  page,
+  core,
+}) => {
+  setSound(core, { wordMs: 400 });
+  await openApp(page, core);
+  await out(page).click();
+  const names = await textsOf(page, '.status .outbtn');
+  await row(page, 'Living Room TV').click();
+  await expect(out(page)).toHaveText('OUT · LIVING ROOM TV');
+  expect((await names.jsonValue()).filter((text) => text.includes('ACME'))).toEqual([]);
 });
 
 test('an output that is away is red, a banner says why there is no sound, and it leads on', async ({

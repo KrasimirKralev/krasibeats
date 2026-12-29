@@ -18,6 +18,11 @@ What people can notice, newest first. Versions follow [semantic versioning](http
   known. Before, a take started right then could land too early or too late.
 - `krasibeats status` names the input and the output.
 
+**Fixed**
+
+- When the sound engine starts again for another input or block size, the window no longer flashes
+  **Sound engine offline** for an instant.
+
 ## 1.3.2 (2026-12-29)
 
 **Fixed**

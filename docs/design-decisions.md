@@ -392,6 +392,10 @@ that pins it. A test is named by its file name.
 - **The engine says where its sound goes; the core does not work it out from the choice.** Another
   program can unplug or move it, and "no sound" has to be seen in the status bar without opening a
   panel. `engine/src/EngineApp.cpp` · `output-menu.spec.ts`
+- **A change of device is over in the window when the engine has said so too.** The answer to the
+  command and the engine's own word come over two connections, and either may be the first: "Sound
+  engine offline" or the old name flashed up in between. `screen/src/actions-devices.ts` ·
+  `output-menu.spec.ts`
 - **A core that lags far behind the engine misses positions and meters, never a change.** Those say
   it all again a moment later. A lost "its delay is known now" would refuse every take until the
   output changes once more. `engine/src/EngineApp.cpp`, `engine/src/SocketServer.cpp` ·
