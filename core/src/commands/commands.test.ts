@@ -205,6 +205,80 @@ describe('clip.move says what it really did', () => {
   });
 });
 
+describe('several clips at once', () => {
+  const starts = (trackId: string) =>
+    h.core.song.tracks.find((t) => t.id === trackId)!.clips.map((c) => c.start);
+  const steps = () => h.core.undo.history().undo.map((u) => u.label);
+
+  /** A clip on GUITAR and one on VOCALS, half a bar apart. */
+  async function pair(): Promise<string[]> {
+    const file = await h.wav('pair.wav', 4);
+    return [
+      await addAudioClip(h, ids().guitar, 0, 4, file),
+      await addAudioClip(h, ids().vocals, 2, 4, file),
+    ];
+  }
+
+  it('clip.move with copy answers what it made, as one step', async () => {
+    const clipIds = await pair();
+    const before = steps().length;
+    const r = await h.run<{ moved: number; created: string[] }>('clip.move', {
+      clipIds,
+      delta: 8,
+      copy: true,
+    });
+    expect(r).toEqual({ moved: 8, created: [expect.any(String), expect.any(String)] });
+    expect([starts(ids().guitar), starts(ids().vocals)]).toEqual([
+      [0, 8],
+      [2, 10],
+    ]);
+    expect(steps().slice(before)).toEqual(['Copy clips']);
+    // Without it the answer is as it always was.
+    expect(await h.run('clip.move', { clipIds: r.created, delta: 1 })).toEqual({ moved: 1 });
+    const held = await h.run<{ note?: string }>('clip.move', {
+      clipIds: [clipIds[0]!],
+      delta: -4,
+      toTrackId: ids().vocals,
+      copy: true,
+    });
+    expect(held.note).toMatch(/^Copied to beat 0: /);
+  });
+
+  it('clip.move with rows takes every clip as many tracks along, or none', async () => {
+    const clipIds = await pair();
+    const { trackId } = await h.run<{ trackId: string }>('track.add', { kind: 'audio', index: 2 });
+    await h.run('clip.move', { clipIds, delta: 0, rows: 1 });
+    expect([starts(ids().guitar), starts(ids().vocals), starts(trackId)]).toEqual([[], [0], [2]]);
+    await bad('clip.move', { clipIds, delta: 0, rows: 1 }, /cannot go on drums track DRUMS/);
+    await bad('clip.move', { clipIds, delta: 0, rows: 9 }, /the song has no track there/);
+    await bad('clip.move', { clipIds, delta: 0, rows: 0.5 }, /whole number/);
+  });
+
+  it('range.paste puts what range.copy gave back on its tracks, in one step or not at all', async () => {
+    await pair();
+    const { guitar, vocals, drums } = ids();
+    const { clips } = await h.run<{ clips: { trackId: string; clips: object[] }[] }>('range.copy', {
+      trackIds: [guitar, vocals],
+      start: 1,
+      end: 5,
+    });
+    const before = steps().length;
+    const { created } = await h.run<{ created: string[] }>('range.paste', { clips, at: 16 });
+    expect(created).toHaveLength(2);
+    expect([starts(guitar), starts(vocals)]).toEqual([
+      [0, 16],
+      [2, 17],
+    ]);
+    expect(steps().slice(before)).toEqual(['Paste']);
+    const onDrums = clips.map((row, i) => (i === 1 ? { ...row, trackId: drums } : row));
+    await bad('range.paste', { clips: onDrums, at: 32 }, /cannot go on drums track DRUMS/);
+    expect(starts(guitar)).toEqual([0, 16]);
+    await bad('range.paste', { clips: [], at: 0 }, /at least 1/);
+    await h.run('undo');
+    expect([starts(guitar), starts(vocals)]).toEqual([[0], [2]]);
+  });
+});
+
 describe('clip commands', () => {
   it('clip.paste / move / trim / rename', async () => {
     const file = await h.wav('a.wav', 4);

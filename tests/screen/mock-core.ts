@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import type { BassNote, BassNotesFile } from '../../core/src/audio/parts-types.ts';
-import { takesLostByJoin } from '../../core/src/model/clip-ops.ts';
+import { copyClips, moveClips, takesLostByJoin } from '../../core/src/model/clip-ops.ts';
 import { defaultParams, sanitizeParams } from '../../core/src/model/effects.ts';
 import { rangeCopy } from '../../core/src/model/range-ops.ts';
 import { fitted, notesInClip } from '../../core/src/music/bass-clip.ts';
@@ -289,6 +289,18 @@ export async function startMockCore(opts: MockOptions = {}): Promise<MockCore> {
       if (c) return { clip: c, track: t };
     }
     throw new Error(`no clip ${id}`);
+  };
+  const paste = (rows: { trackId: string; clips: Clip[] }[], at: number) => {
+    const created: string[] = [];
+    edit('paste', (s) => {
+      for (const { trackId, clips } of rows)
+        for (const c of clips) {
+          const id = newId('c');
+          track(s, trackId).clips.push({ ...clone(c), id, start: at + c.start });
+          created.push(id);
+        }
+    });
+    return { created };
   };
   const effects = (s: Song, target: string) =>
     target === 'reverb'
@@ -684,17 +696,23 @@ export async function startMockCore(opts: MockOptions = {}): Promise<MockCore> {
       session((s) => void ((s.session.tracks[a.trackId] as any).monitor = a.on)),
     'track.mute': (a) => session((s) => void ((s.session.tracks[a.trackId] as any).mute = a.on)),
     'track.solo': (a) => session((s) => void ((s.session.tracks[a.trackId] as any).solo = a.on)),
-    'clip.move': (a) =>
-      edit('move clips', (s) => {
-        const moving = (a.clipIds as string[]).map((id) => clipRef(s, id));
+    'clip.move': (a) => {
+      const { clipIds, delta, toTrackId, rows } = a;
+      let copied: object | undefined;
+      edit(a.copy ? 'copy clips' : 'move clips', (s) => {
+        if (a.copy) return void (copied = copyClips(s, clipIds, delta, toTrackId, rows));
+        if (rows) return void moveClips(s, clipIds, delta, toTrackId, rows);
+        const moving = (clipIds as string[]).map((id) => clipRef(s, id));
         for (const { clip, track: t } of moving) {
-          clip.start += a.delta;
-          if (a.toTrackId && a.toTrackId !== t.id) {
+          clip.start += delta;
+          if (toTrackId && toTrackId !== t.id) {
             t.clips = t.clips.filter((c) => c.id !== clip.id);
-            track(s, a.toTrackId).clips.push(clip);
+            track(s, toTrackId).clips.push(clip);
           }
         }
-      }),
+      });
+      return copied;
+    },
     'clip.trim': (a) =>
       edit('trim clip', (s) => {
         const { clip } = clipRef(s, a.clipId);
@@ -775,19 +793,8 @@ export async function startMockCore(opts: MockOptions = {}): Promise<MockCore> {
       });
       return { clipId: joined, droppedTakes };
     },
-    'clip.paste': (a) => {
-      const created: string[] = [];
-      edit('paste', (s) => {
-        for (const c of a.clips as Clip[]) {
-          const copy = clone(c);
-          copy.id = newId('c');
-          copy.start = a.at + c.start;
-          track(s, a.trackId).clips.push(copy);
-          created.push(copy.id);
-        }
-      });
-      return { created };
-    },
+    'clip.paste': (a) => paste([{ trackId: a.trackId, clips: a.clips }], a.at),
+    'range.paste': (a) => paste(a.clips, a.at),
     'clip.setTake': (a) =>
       edit('take', (s) => {
         const { clip } = clipRef(s, a.clipId);

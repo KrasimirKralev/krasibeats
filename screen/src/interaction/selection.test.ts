@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { Song } from '../../../core/src/model/types.ts';
 import {
   clipRefs,
+  dragGroup,
   findClip,
   isRange,
   pruneSelection,
   rangeSelection,
   spanOf,
+  sweptClips,
   toggleClip,
 } from './selection.ts';
 
@@ -50,5 +52,65 @@ describe('selection', () => {
     expect(spanOf(clipRefs(song, ['a1', 'a2', 'b1']))).toEqual({ start: 0, end: 10 });
     expect(spanOf([])).toBeNull();
     expect(pruneSelection(song, ['a1', 'gone', 'b1'])).toEqual(['a1', 'b1']);
+  });
+});
+
+describe('the clips a stretch of time is over', () => {
+  const clips: Record<string, { clip: { id: string }; start: number; length: number }[]> = {
+    a: [
+      { clip: { id: 'a2' }, start: 12, length: 16 },
+      { clip: { id: 'a1' }, start: 0, length: 12 },
+      { clip: { id: 'a3' }, start: 28, length: 12 },
+    ],
+    b: [{ clip: { id: 'b1' }, start: 0, length: 100 }],
+  };
+  const over = (start: number, end: number, trackIds: string[]) =>
+    sweptClips({ start, end, trackIds }, (id) => clips[id] ?? []);
+
+  it('takes a clip it covers by half or more, in time order; one it brushes is not meant', () => {
+    expect(over(1.3, 28.5, ['a'])).toEqual(['a1', 'a2']);
+    expect(over(0, 40, ['a'])).toEqual(['a1', 'a2', 'a3']);
+    expect(over(6, 13, ['a'])).toEqual(['a1']);
+  });
+
+  it('takes a long clip it lies in, on every track of the stretch', () => {
+    expect(over(14, 18, ['a', 'b'])).toEqual(['b1', 'a2']);
+    expect(over(14, 18, ['zz'])).toEqual([]);
+    expect(over(14, 14, ['a'])).toEqual([]);
+    expect(sweptClips(null, () => clips.a!)).toEqual([]);
+  });
+});
+
+describe('what a drag that begins on a clip takes along', () => {
+  const none = { bar: false, shift: false, ctrl: false, picked: null, swept: [] };
+  const group = (clipId: string, selected: string[], how: object) =>
+    dragGroup({ ...none, clipId, selected, ...how });
+
+  it('from the body only clips picked one by one; one chosen clip selects time there', () => {
+    expect(group('a', ['a', 'b'], { picked: ['a', 'b'] })).toEqual(['a', 'b']);
+    expect(group('a', ['a'], { picked: ['a'] })).toBeNull();
+    // Pasted, or Ctrl+A: chosen, but nobody has them in the hand.
+    expect(group('a', ['a', 'b'], {})).toBeNull();
+    expect(group('a', ['a', 'b'], { picked: ['b', 'c'] })).toBeNull();
+    expect(group('c', ['a', 'b'], { picked: ['a', 'b'] })).toBeNull();
+    expect(group('a', [], { swept: ['a', 'b'] })).toBeNull();
+  });
+
+  it('from the top bar: what is chosen, what a stretch of time is over, else that clip alone', () => {
+    const bar = true;
+    expect(group('a', ['a', 'b'], { bar })).toEqual(['a', 'b']);
+    expect(group('a', [], { bar, swept: ['a', 'b'] })).toEqual(['a', 'b']);
+    expect(group('c', [], { bar, swept: ['a', 'b'] })).toEqual(['c']);
+    expect(group('c', ['a', 'b'], { bar, picked: ['a', 'b'] })).toEqual(['c']);
+  });
+
+  it('with Shift the clip joins the chosen ones, with Ctrl only those picked by hand', () => {
+    expect(group('c', ['a'], { shift: true })).toEqual(['a', 'c']);
+    expect(group('c', ['a'], { ctrl: true })).toEqual(['c']);
+    expect(group('c', ['a'], { ctrl: true, picked: ['a'] })).toEqual(['a', 'c']);
+    // On one of them, wherever: all of them.
+    for (const key of ['shift', 'ctrl'])
+      expect(group('a', ['a', 'b'], { [key]: true })).toEqual(['a', 'b']);
+    expect(group('a', [], { ctrl: true, swept: ['a', 'b'] })).toEqual(['a', 'b']);
   });
 });

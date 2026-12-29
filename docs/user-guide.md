@@ -132,20 +132,26 @@ To remove a take, choose it, right-click the clip and press **REMOVE TAKE** with
 
 **Select**
 
-- Click a clip to select it. `Shift`+click adds one more.
+- Click a clip to select it. `Shift`+click or `Ctrl`+click adds one more, or lets it go again.
 - Drag across the body of the clips to select a stretch of time, on one track or on several.
 - `Ctrl+A` selects every clip. `Esc` selects nothing.
 
 **Change**
 
 - **Move:** drag the top bar of a clip, along the track or to another track of the same kind.
+- **Move several:** click one, `Ctrl`+click the others, then drag any of them. You can take hold of
+  it anywhere, not only at its top bar. Clips on several tracks move together too.
+- **Copy by dragging:** hold `Ctrl` while you drag one clip or several. They stay where they are, and
+  copies land where you let go.
 - **Trim:** drag the left or the right edge of a clip.
 - **Split:** click in the clip where the cut goes, then press `Ctrl+E`.
 - **Join:** select two or more clips on one track and press `Ctrl+J`. Joining different clips keeps
   only the take that plays in each.
 - **Repeat:** `Ctrl+D` puts a copy right after. To make several, select the clip and drag the **»** at
   its top right corner to the right.
-- **Copy:** `Ctrl+C` or `Ctrl+X`, click where it goes, `Ctrl+V`.
+- **Copy:** `Ctrl+C` or `Ctrl+X`, click where it goes, `Ctrl+V`. A copy from several tracks goes back
+  onto the same tracks when you click one of them. Click another track, and it goes there and onto
+  the tracks below.
 - **Delete:** `Del`.
 - **Fade:** drag the small handle in the upper left or right corner of the clip inwards. Double-click
   the handle to take the fade away.
@@ -520,7 +526,8 @@ Press `?` or `F1` to see the keys in the window.
 | **With the mouse**                |                                                  |
 | `CTRL+WHEEL`                      | Zoom where you point                             |
 | `SHIFT+WHEEL`                     | Along the song                                   |
-| `SHIFT+CLICK`                     | Select one more clip                             |
+| `SHIFT+CLICK` `CTRL+CLICK`        | Select one more clip                             |
+| `CTRL+DRAG`                       | Copy the clips you drag                          |
 | **In the drum grid and in menus** |                                                  |
 | `↑` `↓` `←` `→`                   | Move to another cell of the drum grid            |
 | `ENTER` `DEL`                     | Put a hit in the cell or take it away, remove it |

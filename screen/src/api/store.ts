@@ -136,6 +136,8 @@ export interface UiState {
   selTrackId: string | null;
   selection: TimeSelection | null;
   selectedClips: string[];
+  /** The clips picked one by one, with Shift or Ctrl; null after a plain click (`dragGroup`). */
+  picked: string[] | null;
   grid: number;
   snap: boolean;
   style: StyleName;
@@ -234,6 +236,7 @@ export const ui = createStore<UiState>({
   selTrackId: null,
   selection: null,
   selectedClips: [],
+  picked: null,
   ...readGrid(),
   style: readStyle(),
   agentOpen: false,

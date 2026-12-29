@@ -6,6 +6,7 @@ import {
   dropsLeft,
   freeSpan,
   hasLanded,
+  hopTracks,
   landingOf,
   moveDelta,
   passedThreshold,
@@ -111,6 +112,41 @@ describe('where a clip shows', () => {
     const hop: Preview = { kind: 'move', clipIds: ['c1'], delta: 0, toTrackId: 't3' };
     expect(placeClip('c1', at, [null, hop]).trackId).toBe('t3');
     expect(placeClip('c2', at, [hop, null])).toBe(at);
+  });
+
+  it('a group from several tracks: each clip on its own new one; copied clips stay', () => {
+    const tracks = { c1: 't2', c2: 't3' };
+    const hop: Preview = {
+      kind: 'move',
+      clipIds: ['c1', 'c2'],
+      delta: 4,
+      toTrackId: null,
+      tracks,
+    };
+    expect(placeClip('c1', at, [hop])).toMatchObject({ start: 4, trackId: 't2' });
+    expect(placeClip('c2', at, [hop])).toMatchObject({ start: 4, trackId: 't3' });
+    expect(placeClip('c1', at, [{ ...hop, copy: true }])).toBe(at);
+  });
+});
+
+describe('a group that changes tracks', () => {
+  const tracks = ['audio', 'audio', 'drums', 'audio', 'audio'].map((kind, i) => ({
+    id: `t${i}`,
+    kind: kind as 'audio' | 'drums',
+  }));
+  const from = [
+    { clipId: 'a', row: 0 },
+    { clipId: 'b', row: 1 },
+  ];
+
+  it('goes only where every clip of it lands on a track of its kind', () => {
+    expect(hopTracks(tracks, from, 3)).toEqual({ a: 't3', b: 't4' });
+    expect(hopTracks(tracks, from, 1)).toBeNull();
+    expect(hopTracks(tracks, from, 4)).toBeNull();
+    expect(hopTracks(tracks, from, -1)).toBeNull();
+    expect(hopTracks(tracks, from, 0)).toBeNull();
+    expect(hopTracks(tracks, [{ clipId: 'd', row: 2 }], 1)).toBeNull();
+    expect(hopTracks(tracks, [{ clipId: 'c', row: 3 }], -2)).toEqual({ c: 't1' });
   });
 });
 

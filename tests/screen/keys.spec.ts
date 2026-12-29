@@ -2,7 +2,7 @@
 // compared in keys.test.ts; here it is the panel, and the rows that are in no key table.
 import type { Page } from '@playwright/test';
 import { keyOverview } from '../../screen/src/interaction/keys.ts';
-import { beatX, expect, laneY, openApp, test } from './helpers.ts';
+import { beatX, drag, expect, laneY, openApp, test } from './helpers.ts';
 
 const panel = (page: Page) => page.getByRole('dialog', { name: 'Keys' });
 
@@ -140,13 +140,24 @@ test('the keys of one control, and the mouse with a key held, do what their rows
   await page.keyboard.up('Shift');
   await expect.poll(async () => (await box()).x).toBeLessThan(zoomed.x);
 
-  expect(words).toContain('SHIFT+CLICK: Select one more clip');
+  expect(words).toContain('SHIFT+CLICK CTRL+CLICK: Select one more clip');
   // The whole song in the window again (W).
   await page.keyboard.press('w');
   const clips = page.locator('.lane').nth(3).locator('.clip');
-  await clips.nth(0).click({ position: { x: 6, y: 40 } });
-  await clips.nth(1).click({ position: { x: 6, y: 40 }, modifiers: ['Shift'] });
-  await expect(page.locator('.clip.sel')).toHaveCount(2);
+  for (const key of ['Shift', 'Control'] as const) {
+    await clips.nth(0).click({ position: { x: 6, y: 40 } });
+    await expect(page.locator('.clip.sel')).toHaveCount(1);
+    await clips.nth(1).click({ position: { x: 6, y: 40 }, modifiers: [key] });
+    await expect(page.locator('.clip.sel')).toHaveCount(2);
+  }
+
+  expect(words).toContain('CTRL+DRAG: Copy the clips you drag');
+  const grab = (await clips.nth(1).boundingBox())!;
+  await page.keyboard.down('Control');
+  await drag(page, [grab.x + 20, grab.y + 40], [grab.x + 120, grab.y + 40]);
+  await page.keyboard.up('Control');
+  const { args } = await core.waitFor('clip.move');
+  expect(args).toMatchObject({ copy: true, clipIds: [expect.any(String), expect.any(String)] });
 });
 
 test('the keys in the drum grid do what their rows say', async ({ page, core }) => {

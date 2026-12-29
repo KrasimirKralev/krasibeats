@@ -12,8 +12,8 @@ import { toggleSongPanel } from './actions-song.ts';
 import { ApiError, call } from './api/client.ts';
 import { copyText } from './api/clipboard.ts';
 import {
-  pasteCommands,
   loopArgs,
+  pasteTargets,
   playSelectionArgs,
   recordArgs,
   spanTaken,
@@ -279,14 +279,14 @@ function clipboardFromClips(s: Song, clipIds: readonly string[]): ClipboardTrack
   const span = spanOf(refs);
   if (!span) return [];
   const firstRow = Math.min(...refs.map((r) => r.trackIndex));
-  const rows = new Map<number, Clip[]>();
-  for (const { clip, trackIndex } of refs) {
-    const copy = structuredClone(clip);
-    copy.start = clip.start - span.start;
+  const rows = new Map<number, ClipboardTrack>();
+  for (const { clip, track, trackIndex } of refs) {
     const row = trackIndex - firstRow;
-    rows.set(row, [...(rows.get(row) ?? []), copy]);
+    const on = rows.get(row) ?? { row, trackId: track.id, clips: [] };
+    on.clips.push({ ...structuredClone(clip), start: clip.start - span.start });
+    rows.set(row, on);
   }
-  return [...rows.entries()].sort((a, b) => a[0] - b[0]).map(([row, clips]) => ({ row, clips }));
+  return [...rows.values()].sort((a, b) => a.row - b.row);
 }
 
 /**
@@ -314,6 +314,7 @@ export async function copy(clipIds = selectedClips()): Promise<boolean> {
     const first = Math.min(...trackIds.map((id) => order.indexOf(id)));
     const rows = res.result.clips.map((g) => ({
       row: order.indexOf(g.trackId) - first,
+      trackId: g.trackId,
       clips: g.clips,
     }));
     return keepCopied(rows.filter((r) => r.row >= 0));
@@ -331,21 +332,27 @@ export async function cut(): Promise<void> {
   if (stays || (await copy(clipIds))) remove(u);
 }
 
+/** The cursor stays, so Space plays what was pasted; the clips are chosen, to go on with them. */
 export async function paste(): Promise<void> {
   const s = song();
-  const u = ui.get();
-  if (!s || !u.clipboard) return;
-  const trackId = u.selTrackId ?? s.tracks[0]?.id;
-  if (!trackId) return;
-  const cmds = pasteCommands(
-    u.clipboard,
-    s.tracks.map((t) => t.id),
-    trackId,
-    u.cursor,
-  );
-  for (const args of cmds) {
-    if (!(await run('clip.paste', args))) break;
+  const { clipboard, selTrackId, cursor: at } = ui.get();
+  const track = s?.tracks.find((t) => t.id === selTrackId) ?? s?.tracks[0];
+  if (!s || !clipboard || !track) return;
+  const rows = pasteTargets(clipboard, s.tracks, track.id);
+  if (!rows) {
+    const n = clipboard.filter((r) => r.clips.length > 0).length;
+    toast(
+      `Nothing pasted: the copy is from ${n} tracks and does not fit from ${track.name} down. ` +
+        `Click one of the tracks it is from, or the first of ${n} that fit`,
+    );
+    return;
   }
+  const choose = chooseLater();
+  const [only] = rows;
+  const res = await (rows.length === 1
+    ? run<{ created: string[] }>('clip.paste', { ...only, at })
+    : run<{ created: string[] }>('range.paste', { clips: rows, at }));
+  if (res) choose({ selectedClips: res.result.created, selection: null });
 }
 
 /** Ctrl+A: every clip of the song. The window's own text is never what gets selected. */

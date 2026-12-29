@@ -180,7 +180,7 @@ is refused in v1, here and by `track.add`.
 
 | command | arguments | result | undo |
 |---|---|---|---|
-| `clip.move` | `{ clipIds, delta, toTrackId? }` | `{ moved, note? }` | yes |
+| `clip.move` | `{ clipIds, delta, toTrackId? \| rows?, copy? }` | `{ moved, created?, note? }` | yes, "Move clip(s)" or "Copy clip(s)" |
 | `clip.trim` | `{ clipId, edge: 'start'\|'end', to }` | `{ start, length, note? }` | yes |
 | `clip.split` | `{ at, clipIds?, trackIds? }` | `{ created: string[] }` | yes |
 | `clip.duplicate` | `{ clipIds, count? }` 1..64 | `{ created: string[] }` | yes, "Duplicate" or "Repeat clips ×N" |
@@ -203,6 +203,10 @@ the clip NAME away". Covering a part of one is allowed.
 the song start. `moved` is how many beats the clips really moved; when that is not `delta`, `note`
 says why in a plain sentence ("Moved by -5 beats, not -10: …", "Nothing moved: …"). Clips that the
 moved ones land on are overwritten. 400 when a clip cannot go on that kind of track.
+- `rows` moves every clip that many tracks down, or up when negative, so a group from several tracks
+  stays one. 400 when the song has no track there for one of them, and with `toTrackId`.
+- `copy: true` leaves the clips where they are and puts copies there; `created` has their ids, in
+  time order.
 
 `clip.trim`: `to` is an absolute beat. The edge stops at the neighbouring clip; the start also at
 beat 0 and where the recording of the playing take starts. The end may go past the end of the
@@ -246,6 +250,7 @@ changed), and "Stop recording first" during a take.
 | `range.delete` | `{ trackIds, start, end }` | `{}` | yes |
 | `range.duplicate` | `{ trackIds, start, end }` | `{ created }` | yes |
 | `range.copy` | `{ trackIds, start, end }` | `{ clips: { trackId, clips: Clip[] }[] }` | – |
+| `range.paste` ‡ | `{ clips: { trackId, clips: Clip[] }[], at }` | `{ created }` | yes, "Paste" |
 | `range.effect` | `{ trackIds, start, end, style }` | `{ tracks: { trackId, from }[], text }` | yes, "Effect for a stretch" |
 
 `start` and `end` are beats; 400 "The selection is empty" when they are less than 1/960 apart.
@@ -253,6 +258,10 @@ changed), and "Stop recording first" during a take.
 `range.delete`: what comes after the range stays where it is.
 
 `range.duplicate`: the copy lands at `end`.
+
+`range.paste`: takes `clips` as `range.copy` gives them, with any `trackId`, and puts each part onto
+its track at `at`, as `clip.paste` does for one. 400 when a clip cannot go on that kind of track:
+nothing is pasted then.
 
 `range.effect`: an effect for one stretch (an intro, a break, the last bar). On each track the
 stretch moves to a new track right below with the same effects, volume, pan, send, color, mute and

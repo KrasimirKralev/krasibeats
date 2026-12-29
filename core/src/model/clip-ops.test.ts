@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { audioClip, drumClip, drums, guitar, songWith, vocals } from '../../test/song-builders.ts';
 import {
   consolidatedJoin,
+  copyClips,
   deleteClips,
   duplicateClips,
   mergeJoin,
@@ -199,6 +200,74 @@ describe('clip offsets', () => {
     expect(moveClips(song, [b.id], -2)).toBe(-2);
     expect(moveClips(song, [a.id], -3)).toBe(0);
     expect(a.start).toBe(0);
+  });
+
+  it('a group from several tracks changes tracks as one, and only where all of it fits', () => {
+    const song = songWith(audioClip(0, 4), audioClip(8, 4));
+    const [riff, late] = guitar(song).clips.map((c) => c.id);
+    vocals(song).clips = [audioClip(2, 4)];
+    const voice = vocals(song).clips[0]!.id;
+    // GUITAR, VOCALS, DRUMS, DOUBLE, HARMONY
+    for (const name of ['DOUBLE', 'HARMONY'])
+      song.tracks.push({ ...structuredClone(guitar(song)), id: `trk-${name}`, name, clips: [] });
+    const where = () =>
+      song.tracks.map((t) => t.clips.map((c) => [c.id, c.start])).filter((row) => row.length > 0);
+
+    const before = where();
+    expect(() => moveClips(song, [riff!, voice], 1, undefined, 1)).toThrow(
+      /audio clip cannot go on drums track DRUMS/,
+    );
+    expect(() => moveClips(song, [riff!, voice], 1, undefined, 4)).toThrow(
+      /cannot go 4 tracks down: the song has no track there/,
+    );
+    expect(() => moveClips(song, [voice], 1, undefined, -2)).toThrow(/cannot go 2 tracks up/);
+    expect(() => moveClips(song, [voice], 1, guitar(song).id, 1)).toThrow(/toTrackId or rows/);
+    expect(where()).toEqual(before);
+
+    expect(moveClips(song, [riff!, voice], 1, undefined, 3)).toBe(1);
+    expect(where()).toEqual([[[late, 8]], [[riff, 1]], [[voice, 3]]]);
+    // One row up, the upper clip gives its place to the lower one and is not cut by it.
+    expect(moveClips(song, [riff!, voice], 0, undefined, 0)).toBe(0);
+    song.tracks.splice(2, 1);
+    moveClips(song, [riff!, voice], 0, undefined, -1);
+    expect(song.tracks.map((t) => t.clips.map((c) => [c.id, c.start, c.length]))).toEqual([
+      [[late, 8, 4]],
+      [[riff, 1, 4]],
+      [[voice, 3, 4]],
+      [],
+    ]);
+  });
+
+  it('copyClips leaves the clips where they are and puts copies there, with ids of their own', () => {
+    const song = songWith(audioClip(0, 4, [{ offset: 1 }, { offset: 2 }]), audioClip(4, 2));
+    const [a, b] = guitar(song).clips;
+    const { moved, created } = copyClips(song, [a!.id, b!.id], 6);
+    expect(moved).toBe(6);
+    expect(guitar(song).clips.map((c) => [c.start, c.length])).toEqual([
+      [0, 4],
+      [4, 2],
+      [6, 4],
+      [10, 2],
+    ]);
+    expect(guitar(song).clips.map((c) => c.id)).toEqual([a!.id, b!.id, ...created]);
+    const copy = audio(guitar(song).clips[2]);
+    expect(copy.takes.map((t) => t.offset)).toEqual([1, 2]);
+    expect(copy.takes[0]!.id).not.toBe(audio(a).takes[0]!.id);
+    // Onto another track, held back by the song start as a move is.
+    const over = copyClips(song, [b!.id], -10, vocals(song).id);
+    expect(over.moved).toBe(-4);
+    expect(vocals(song).clips.map((c) => [c.id, c.start])).toEqual([[over.created[0], 0]]);
+    expect(b!.start).toBe(4);
+    expect(() => copyClips(song, [a!.id], 0, drums(song).id)).toThrow(/audio clip/);
+  });
+
+  it('a copy that lands on its own clip lies over it, as every clip does', () => {
+    const song = songWith(audioClip(0, 8));
+    const { created } = copyClips(song, [guitar(song).clips[0]!.id], 4);
+    expect(guitar(song).clips.map((c) => [c.id, c.start, c.length])).toEqual([
+      [expect.any(String), 0, 4],
+      [created[0], 4, 8],
+    ]);
   });
 
   it('delete removes clips; unknown ids are errors', () => {
