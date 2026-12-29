@@ -37,8 +37,8 @@ const LIBRARIES: Record<string, Record<Known, string>> = {
   libasound: { debian: 'libasound2t64', fedora: 'alsa-lib', arch: 'alsa-lib' },
   libfontconfig: { debian: 'libfontconfig1', fedora: 'fontconfig', arch: 'fontconfig' },
   libfreetype: { debian: 'libfreetype6', fedora: 'freetype', arch: 'freetype2' },
-  libatomic: { debian: 'libatomic1', fedora: 'libatomic', arch: 'gcc-libs' },
-  'libstdc++': { debian: 'libstdc++6', fedora: 'libstdc++', arch: 'gcc-libs' },
+  libatomic: { debian: 'libatomic1', fedora: 'libatomic', arch: 'libatomic' },
+  'libstdc++': { debian: 'libstdc++6', fedora: 'libstdc++', arch: 'libstdc++' },
 };
 
 export function howToInstall(family: Family, need: keyof typeof NEEDS): string {
