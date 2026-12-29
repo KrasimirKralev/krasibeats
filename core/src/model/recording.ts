@@ -1,6 +1,6 @@
 // Turning a finished recording into clips and takes (the take rules of docs/design-decisions.md,
 // with the pre-roll and the loop passes). Pure: file names in, song edits out.
-import { canSplitAt, cutForTake, placeClip, setClipStart } from './clip-core.ts';
+import { canSplitAt, cutForTake, placeTake, setClipStart } from './clip-core.ts';
 import { newId } from './ids.ts';
 import { clipEnd, findTrack } from './lookup.ts';
 import { beatsPerBar, EPS, MIN_CLIP_BEATS, secondsPerBeat } from './time.ts';
@@ -157,7 +157,7 @@ export function applyRecordedTake(song: Song, t: LandingTake): string | null {
     part.takes.push(...takes(part.start));
     // The grown clip may now reach its neighbours: it wins, like any recording.
     track.clips = track.clips.filter((c) => c !== part);
-    placeClip(track, part, song.tempo);
+    placeTake(track, part, song.tempo);
     return part.id;
   }
   const clip: AudioClip = {
@@ -172,7 +172,7 @@ export function applyRecordedTake(song: Song, t: LandingTake): string | null {
     takes: takes(region.start),
     activeTake: region.active,
   };
-  placeClip(track, clip, song.tempo);
+  placeTake(track, clip, song.tempo);
   return clip.id;
 }
 

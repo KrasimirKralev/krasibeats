@@ -10,7 +10,8 @@ What people can notice, newest first. Versions follow [semantic versioning](http
   take when it begins badly, or after it. **Ctrl+Z** twice brings the old take back.
 - A new take changes only the part you play. Before, a take over the second half of a clip took over
   the whole clip, and its first half went silent. Now the old recording plays on before the new one
-  and after it. Both fade for 1.5 ms where they meet, so that the cut does not click.
+  and after it (a rest of half a bar or less at the end does not). Both fade for 1.5 ms where they
+  meet, so that the cut does not click.
 
 **Several clips at once**
 

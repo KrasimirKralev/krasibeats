@@ -404,6 +404,50 @@ describe('a take changes only what it was played over', () => {
     record(song, 2, 8, 32);
     expect(fades(song)[0]).toEqual([4 - 0.0015, 0.0015]);
   });
+
+  it('so do they at both ends of a take that reaches from one clip into the next', () => {
+    const fades = (song: Song) =>
+      (guitar(song).clips as AudioClip[]).map((c) => [c.start, c.fadeIn, c.fadeOut]);
+    const both = [
+      [0, 0.0015],
+      [0.0015, 0.0015],
+      [0.0015, 0],
+    ];
+    // Half of each: it is a take of the first one.
+    let song = songWith(audioClip(0, 8, [{ file: 'a' }]), audioClip(8, 8, [{ file: 'b' }]));
+    record(song, 2, 4, 12);
+    expect(fades(song)).toEqual([0, 4, 12].map((start, i) => [start, ...both[i]!]));
+    // A little of each: it is a clip of its own.
+    song = songWith(audioClip(0, 16, [{ file: 'a' }]), audioClip(24, 8, [{ file: 'b' }]));
+    record(song, 2, 14, 26);
+    expect(fades(song)).toEqual([0, 14, 26].map((start, i) => [start, ...both[i]!]));
+    // Nothing of the next clip is cut where a take ends at its start.
+    song = songWith(audioClip(8, 8, [{ file: 'b' }]));
+    record(song, 2, 0, 8);
+    expect(fades(song)).toEqual([
+      [0, 0, 0],
+      [8, 0, 0],
+    ]);
+  });
+
+  it('a fade that is cut through gets shorter: nothing begins from silence behind the take', () => {
+    const fades = (song: Song) =>
+      (guitar(song).clips as AudioClip[]).map((c) => [c.start, c.fadeIn, c.fadeOut]);
+    // Six seconds of fade-in, and a take over the first two.
+    let song = songWith(audioClip(0, 32, [{ file: 'old' }], { fadeIn: 6 }));
+    record(song, 2, 0, 4);
+    expect(fades(song)).toEqual([
+      [0, 2 - 0.0015, 0.0015],
+      [4, 0.0015, 0],
+    ]);
+    // The same for a clip that the take only reaches into.
+    song = songWith(audioClip(8, 32, [{ file: 'old' }], { fadeIn: 6 }));
+    record(song, 2, 0, 12);
+    expect(fades(song)).toEqual([
+      [0, 0, 0.0015],
+      [12, 0.0015, 0],
+    ]);
+  });
 });
 
 describe('take files', () => {
