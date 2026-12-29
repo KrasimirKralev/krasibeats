@@ -13,7 +13,7 @@ import {
   undoOnce,
   type Snap,
 } from './sweep-kit.ts';
-import { until, type Stack } from './stack.ts';
+import type { Stack } from './stack.ts';
 import { frequency, mono, readWav, rmsDb } from './wav.ts';
 
 const SR = 48000;
@@ -211,8 +211,8 @@ test('a time selection over two tracks: Ctrl+E, Ctrl+D, Ctrl+C / Ctrl+V and Dele
   expect(dup.song.tracks[2]!.clips).toHaveLength(0);
   await undoOnce(screen, stack, before, 'the range duplicate');
 
-  // Ctrl+C copies the time (range.copy, no step); Ctrl+V on GUITAR at 24 pastes both rows. As
-  // designed (docs/design-decisions.md: one clip.paste per row), that is one undo step per track.
+  // Ctrl+C copies the time (range.copy, no step); Ctrl+V pastes both rows in one step, onto the
+  // tracks they are from: the click that says when is on the lower one.
   // The copy is the core's answer: a Ctrl+V sent before it lands has nothing to paste yet (2 of 10 runs
   // pasted nothing, Ctrl+V 14 ms after Ctrl+C), so wait for the answer as a hand would.
   const copied = page.waitForEvent(
@@ -223,27 +223,19 @@ test('a time selection over two tracks: Ctrl+E, Ctrl+D, Ctrl+C / Ctrl+V and Dele
   );
   await page.keyboard.press('Control+c');
   await copied;
-  await pointAt(screen, 0, 24);
+  await pointAt(screen, 1, 24);
   await page.keyboard.press('Control+v');
-  const pasted = await until(async () => {
-    const s = await snap(stack);
-    const ok = ['GUITAR', 'VOCALS'].every((n) =>
-      sameSpans(spans(s.song, n), [
-        [0, 16],
-        [24, 4],
-      ]),
-    );
-    return ok && s.undo.length === before.undo.length + 2 ? s : null;
-  }, 'both rows pasted at 24, one step each');
-  expect(pasted.undo.slice(-2)).toEqual(['Paste', 'Paste']);
-  await screen.focusSong();
-  await page.keyboard.press('Control+z');
-  await page.keyboard.press('Control+z');
-  await until(
-    async () => (await snap(stack)).undo.length === before.undo.length,
-    'two Ctrl+Z take the two rows back',
+  await oneStep(
+    stack,
+    before,
+    both([
+      [0, 16],
+      [24, 4],
+    ]),
+    'both rows pasted at 24',
+    'Paste',
   );
-  expect(both([[0, 16]])((await snap(stack)).song)).toBe(true);
+  await undoOnce(screen, stack, before, 'the paste onto two tracks');
 
   // Delete on a time selection cuts the time out (no ripple).
   await screen.drag(
@@ -261,6 +253,71 @@ test('a time selection over two tracks: Ctrl+E, Ctrl+D, Ctrl+C / Ctrl+V and Dele
     'the time 4..8 gone on both',
   );
   await undoOnce(screen, stack, before, 'the range delete');
+  await expectQuiet(stack, screen);
+});
+
+test('two clips picked on two tracks: dragged together, copied with Ctrl, and the copies sound', async ({
+  stack,
+}) => {
+  await stack.cmd('click.set', { on: false });
+  const s0 = (await snap(stack)).song;
+  await stack.placeTone(track(s0, 'GUITAR').id, 4, 4, { hz: 440 });
+  await stack.placeTone(track(s0, 'VOCALS').id, 4, 4, { hz: 660 });
+  const screen = await openWindow(stack);
+  const { page } = screen;
+  const before = await snap(stack);
+  const both = (want: [number, number][]) => (s: Snap['song']) =>
+    has('GUITAR', want)(s) && has('VOCALS', want)(s);
+  const chosen = page.locator('.clip.sel');
+  const pickBoth = async () => {
+    await page.mouse.click(...(await clipAt(stack, screen, 0, 6, BODY)));
+    await page.keyboard.down('Control');
+    await page.mouse.click(...(await clipAt(stack, screen, 1, 6, BODY)));
+    await page.keyboard.up('Control');
+    await expect(chosen).toHaveCount(2);
+  };
+
+  // Taken hold of in the middle of one, not at its top bar.
+  await pickBoth();
+  const to = async (beat: number, row: number): Promise<[number, number]> => [
+    await screen.beatX(beat),
+    await screen.laneY(row, BODY),
+  ];
+  await screen.drag(await clipAt(stack, screen, 1, 6, BODY), await to(8, 1), 12);
+  await oneStep(stack, before, both([[6, 4]]), 'both clips at 6', 'Move clips');
+  await undoOnce(screen, stack, before, 'the move of both');
+
+  await page.keyboard.press('Escape');
+  await pickBoth();
+  await page.keyboard.down('Control');
+  await screen.drag(await clipAt(stack, screen, 0, 6, BODY), await to(14, 0), 12);
+  await page.keyboard.up('Control');
+  const copied = await oneStep(
+    stack,
+    before,
+    both([
+      [4, 4],
+      [12, 4],
+    ]),
+    'copies of both at 12',
+    'Copy clips',
+  );
+  const copies = ['GUITAR', 'VOCALS'].map((n) => track(copied.song, n).clips[1]!.id);
+  for (const id of copies)
+    await expect(page.locator(`[data-clip-id="${id}"]`)).toHaveClass(/\bsel\b/);
+  await expect(chosen).toHaveCount(2);
+
+  // The engine plays them as loud as the two they are from, with silence between.
+  const x = mono(await stack.capture('copies', () => stack.playFor(4, 6)));
+  const start = x.findIndex((v) => Math.abs(v) > 0.05);
+  const level = (beat: number) => {
+    const from = start + ((beat - 4) * 0.5 + 0.1) * SR;
+    return rmsDb(x, from, from + 1.7 * SR);
+  };
+  expect(level(4)).toBeGreaterThan(-20);
+  expect(level(8)).toBeLessThan(-60);
+  expect(Math.abs(level(12) - level(4))).toBeLessThan(0.3);
+  await undoOnce(screen, stack, before, 'the copies');
   await expectQuiet(stack, screen);
 });
 
