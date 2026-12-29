@@ -56,6 +56,7 @@ async function writeSineWav(
   channels: number,
   frames: number,
   sampleRate: number,
+  silentFrames = 0,
 ): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   const writer = await FloatWavWriter.create(path, channels, sampleRate);
@@ -63,6 +64,7 @@ async function writeSineWav(
     for (let first = 0; first < frames; first += BLOCK_FRAMES) {
       const count = Math.min(BLOCK_FRAMES, frames - first);
       const block = sineBlock(first, count, sampleRate);
+      block.fill(0, 0, Math.max(0, Math.min(count, silentFrames - first)));
       await writer.write(
         Array.from({ length: channels }, () => block),
         count,
@@ -82,6 +84,8 @@ export class FakeEngine extends EventEmitter<EngineEvents> implements Engine {
   songSets = 0;
   /** Test hook: what `hello` says instead, for example an interface on the JACK driver. */
   helloAs: Partial<HelloReply> = {};
+  /** Test hook: seconds at the start of the next takes in which nobody plays. */
+  waits = 0;
   private readonly tickMs: number;
   private isConnected = false;
   private hello: HelloReply | null = null;
@@ -339,7 +343,8 @@ export class FakeEngine extends EventEmitter<EngineEvents> implements Engine {
     const takes: RecordedTake[] = [];
     for (const track of rec.tracks) {
       if (track.input === 'midi') continue;
-      await writeSineWav(track.file, 1, frames, rec.sampleRate);
+      const waited = Math.round(this.waits * rec.sampleRate);
+      await writeSineWav(track.file, 1, frames, rec.sampleRate, waited);
       takes.push({
         trackId: track.trackId,
         file: track.file,

@@ -22,15 +22,15 @@ of them did.
 **Ubuntu 24.04 or newer, Debian 13 or newer**
 
 ```bash
-curl -LO https://github.com/KrasimirKralev/krasibeats/releases/download/v1.3.1/krasibeats_1.3.1_amd64.deb
-sudo apt install ./krasibeats_1.3.1_amd64.deb
+curl -LO https://github.com/KrasimirKralev/krasibeats/releases/download/v1.3.2/krasibeats_1.3.2_amd64.deb
+sudo apt install ./krasibeats_1.3.2_amd64.deb
 ```
 
 **Fedora, Arch and others, or without root**
 
 ```bash
-curl -L https://github.com/KrasimirKralev/krasibeats/releases/download/v1.3.1/krasibeats-1.3.1-linux-x64.tar.xz | tar -xJ
-krasibeats-1.3.1-linux-x64/install.sh
+curl -L https://github.com/KrasimirKralev/krasibeats/releases/download/v1.3.2/krasibeats-1.3.2-linux-x64.tar.xz | tar -xJ
+krasibeats-1.3.2-linux-x64/install.sh
 ```
 
 Then open **KrasiBeats** from your app menu and choose **OPEN THE DEMO SONG**. You need a 64-bit

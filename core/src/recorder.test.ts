@@ -115,6 +115,34 @@ describe('recording flow', () => {
     expect(clip!.length).toBeGreaterThan(0.5);
   });
 
+  it('bars waited through before the first note do not cover an older recording', async () => {
+    h = await startHarness();
+    await h!.run('song.setTempo', { bpm: 300 });
+    await armGuitar();
+    await h!.run('transport.record', { from: 8 });
+    await sleep(1500);
+    await h!.run('transport.stop');
+    const [old] = structuredClone(guitarClips());
+    // Again from there, with a bar of count-in (0.9 s of the file); the first note 0.93 s later,
+    // on beat 12.65.
+    await h!.run('countIn.set', { bars: 1 });
+    h!.engine.waits = 0.9 + 0.93;
+    await h!.run('transport.record', { from: 8 });
+    await sleep(2200);
+    await h!.run('transport.stop');
+    const clips = guitarClips();
+    expect(clips.slice(0, 2).map((c) => [c.start, c.takes.length, c.activeTake])).toEqual([
+      [8, 1, 0],
+      [12.5, 2, 1],
+    ]);
+    expect(clips[0]!.length).toBeCloseTo(4.5, 9);
+    // The note is where it was played.
+    expect(clips[1]!.takes[1]!.offset).toBeCloseTo(0.9 + 0.9, 6);
+    // One step takes it back, and the old one is whole.
+    expect(await h!.run('undo')).toEqual({ label: 'Record take 2' });
+    expect(guitarClips()).toEqual([old]);
+  });
+
   it('commands during the recording apply, and the take still lands once', async () => {
     h = await startHarness();
     await armGuitar();
@@ -533,6 +561,28 @@ describe('recovery', () => {
     expect(clip!.length).toBeCloseTo((info.frames / 48000) * 2, 6);
     expect(await exists(join(h!.core.songDir, JOURNAL_FILE))).toBe(false);
     expect(h!.core.recorder.isRecording).toBe(false);
+  });
+
+  it('a crash in the first round of a loop: behind the take the old one plays on', async () => {
+    h = await startHarness({ recoveryWaitMs: 60_000 });
+    const id = await armGuitar();
+    await addAudioClip(h, id, 0, 16, await h.wav('old.wav', 8));
+    await h.run('loop.set', { on: true, start: 0, end: 16 });
+    await h.run('transport.record', {});
+    await sleep(1300);
+    await h.engine.crash();
+    h.engine.start();
+    await waitFor(() => !h!.core.recorder.isRecording, { what: 'recovered take' });
+    const clips = guitarClips();
+    const played = clips[0]!.length;
+    expect(played).toBeGreaterThan(2.4);
+    expect(played).toBeLessThan(6);
+    expect(clips.map((c) => [c.start, c.takes.length, c.activeTake])).toEqual([
+      [0, 2, 1],
+      [played, 1, 0],
+    ]);
+    expect(clips[1]!.start + clips[1]!.length).toBeCloseTo(16, 9);
+    expect(clips[1]!.takes[0]!.file).toBe('audio/old.wav');
   });
 
   it.each([

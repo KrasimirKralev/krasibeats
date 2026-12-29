@@ -112,6 +112,11 @@ on: to play only the second half of a part again, click where it starts and reco
 a short rest at the end, half a bar or less, does not play on: a try that stops a little early is
 still a try of the whole part.
 
+You can also press REC some bars early and wait, for example with the loop on. The bars you wait
+through do not cover the old take: it plays on until your first note, and the new clip starts there.
+A rest of half a bar or less at the start belongs to the new take. What was recorded before the
+first note is not lost: pull back the end of the old clip, then the start of the new one.
+
 The old take stays in the recorded part as a choice, when the new one covers at least half of the
 shorter of the two. A take that covers less becomes a clip with only that take. The recordings stay
 on disk in both cases.
