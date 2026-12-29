@@ -81,10 +81,11 @@ that pins it. A test is named by its file name.
 - **Waiting is not playing.** With the loop on, or REC pressed bars before the part, the player waits
   while it records, and that silence went over what was there. When an older recording plays in it,
   the take begins at its first note, on the sixteenth before it. A rest of half a bar or less stays
-  in the take. A try that waited like the one under it is one more try of the same place: each would
-  leave a silent clip, or a scrap of the one before, in front of the next. A note is 50 ms at 10 dB
-  over the noise of the count-in, between -60 and -40 dB. A take in which nobody is heard lands
-  whole, because it may only be very quiet, and so do the rounds of a loop.
+  in the take when the old clip goes on under it for at least as long: the end of the part before,
+  or a pick-up, is no try of the same place. A try that waited like the one under it is one: each
+  would leave a silent clip, or a scrap of the one before, in front of the next. A note is 50 ms at
+  10 dB over the noise of the count-in, between -60 and -40 dB. A take in which nobody is heard
+  lands whole, because it may only be very quiet, and so do the rounds of a loop.
   `core/src/take-start.ts`, `core/src/audio/first-sound.ts` · `take-start.test.ts`,
   `first-sound.test.ts`, `try-again.spec.ts`
 - **A take stacks onto a clip it overlaps by half of the shorter one or more**, so one place on the

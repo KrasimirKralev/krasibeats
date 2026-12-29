@@ -4,9 +4,8 @@ import { firstSound, playingLevel } from './audio/first-sound.ts';
 import { log } from './log.ts';
 import { clipEnd } from './model/lookup.ts';
 import { takePath } from './model/paths.ts';
-import { scrapBeats } from './model/recording.ts';
 import type { LandingTake } from './model/recording.ts';
-import { EPS, secondsPerBeat } from './model/time.ts';
+import { beatsPerBar, EPS, secondsPerBeat } from './model/time.ts';
 import type { AudioClip, Beats, Song } from './model/types.ts';
 
 /** The clip starts on a sixteenth, so that it can still be dragged along the grid. */
@@ -57,6 +56,7 @@ async function firstNoteOver(
   const start = Math.floor(note / LINE_BEATS) * LINE_BEATS;
   if (start <= from + EPS) return undefined;
 
+  const rest = beatsPerBar(song.timeSig) / 2 + EPS;
   let covers = false;
   for (const clip of older) {
     const head = Math.max(clip.start, from);
@@ -73,9 +73,11 @@ async function firstNoteOver(
     ).catch(() => null);
     if (plays === null) continue;
     const begins = clip.start + (plays - old.offset) / spb;
+    const before = start - begins;
     // A try of the same place that came in a little sooner leaves no scrap before the new one:
-    // it goes along, from where its clip begins.
-    if (clipEnd(clip) > start + EPS && start - begins <= scrapBeats(song, clip)) {
+    // it goes along, from where its clip begins. At least half of it lies under the new one; the
+    // end of the part before, or a pick-up, does not, and plays on.
+    if (before <= rest && clipEnd(clip) - start >= before) {
       return head > from + EPS ? head : undefined;
     }
     covers = true;

@@ -83,7 +83,7 @@ function clipUnder(track: Track, region: Region): AudioClip | null {
 }
 
 /** What an old try leaves over is a scrap up to half a bar, and a quarter of the clip. */
-export function scrapBeats(song: Song, clip: AudioClip): Beats {
+function scrapBeats(song: Song, clip: AudioClip): Beats {
   return Math.min(beatsPerBar(song.timeSig) / 2, clip.length / 4) + EPS;
 }
 

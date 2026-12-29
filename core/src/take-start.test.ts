@@ -72,6 +72,23 @@ describe('playedFrom', () => {
     expect(await begins(await recording('rest2.wav', 20, [2.6, 20]), 20, [old])).toBe(90.5);
   });
 
+  it('also over a clip of one bar, and when REC was pressed a bar before that clip', async () => {
+    const riff = await recording('riff.wav', 4, [0, 4]);
+    const rest = await recording('rest3.wav', 4, [1.6, 4]);
+    expect(await begins(rest, 4, [clipOf(riff, 88, 4)])).toBeUndefined();
+    const early = await recording('rest4.wav', 8, [5.6, 8]);
+    expect(await begins(early, 8, [clipOf(riff, 92, 4)])).toBe(92);
+  });
+
+  it('a clip that is as good as over in that rest is no try of the same place: it stays', async () => {
+    const file = await recording('verse8.wav', 60, [0, 60]);
+    const rest = await recording('rest5.wav', 20, [1.6, 20]);
+    // The end of the part before, and a pick-up of two beats.
+    const end = audioClip(78, 11.6, [{ file, offset: COUNT_IN * 0.5 }]);
+    expect(await begins(rest, 20, [end])).toBe(89.5);
+    expect(await begins(rest, 20, [clipOf(file, 88, 2)])).toBe(89.5);
+  });
+
   it('nothing there before: the clip begins where REC was pressed, as it always did', async () => {
     const late = await recording('late2.wav', 40, [16.1, 40]);
     expect(await begins(late, 40, [])).toBeUndefined();

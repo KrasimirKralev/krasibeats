@@ -595,7 +595,8 @@ records: only the player stops their take.
 on. 400 during an export, while the last take is not saved yet, when a take records already, when no
 track with an input is armed, and when the loop is on and `from` is not the loop start. The clip
 starts at `from`. When the player waited there over an older recording, for more than half a bar, it
-starts at the first note, and the older one plays on until then.
+starts at the first note, and the older one plays on until then. (Not when the loop went round: then
+each round is a take of the whole loop.)
 
 `transport.retake`: takes the running take away, or the one recorded last, and records again from
 the beat where it started (with the loop on, from the loop start). `thrownAway` is its number: it
