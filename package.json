@@ -1,6 +1,6 @@
 {
   "name": "krasibeats",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "description": "A Linux DAW you can play and your AI agent can drive: record, edit, mix, write drums and bass, export.",
   "license": "AGPL-3.0-or-later",
