@@ -1,8 +1,8 @@
 // Reliability: a real session, replayed. Take 1 (0.9 s after a one-bar count-in from beat 88),
 // take 2 stopped inside the count-in (no clip, number used), take 3 (4.0 s) stacks onto take 1's
 // clip. The clip then plays take 3 but is still called "… take 1" and its badge says "TAKE 2/2".
-// And a re-take started later than the clip it stacks onto plays its count-in pre-roll.
 // `it.fails`: the proof stays runnable while the suite stays green; drop `.fails` with the fix.
+// And a re-take started later than the clip it stacks onto, which once took over the whole clip.
 import { describe, expect, it } from 'vitest';
 import { songWith } from '../../test/song-builders.ts';
 import { applyRecordedTake } from './recording.ts';
@@ -48,7 +48,7 @@ describe('a take that stacks onto an earlier take', () => {
 });
 
 describe('a take that starts later than the clip it stacks onto', () => {
-  it.fails("makes the new take's count-in pre-roll audible at the start of the clip", () => {
+  it("keeps the new take's count-in pre-roll out of the clip", () => {
     // 120 BPM, one-bar count-in: every take file starts 4.5 beats (2.25 s) before its `from`.
     const song = songWith();
     const track = song.tracks[0]!;
@@ -62,7 +62,7 @@ describe('a take that starts later than the clip it stacks onto', () => {
       takeNumber: 1,
     });
     // Take 2: "again from bar 6" (beat 20) to the same end. It covers 12 of take 1's 16 beats,
-    // which is 100 % of the shorter one, so it stacks and the clip stays [16, 32).
+    // which is 100 % of the shorter one, so it stacks.
     applyRecordedTake(song, {
       trackId: track.id,
       file: 'audio/guitar-take-2-x.wav',
@@ -76,15 +76,15 @@ describe('a take that starts later than the clip it stacks onto', () => {
       .map((c) => ({ start: c.start, take: c.takes[c.activeTake]! }))
       .filter((c) => c.take.file === 'audio/guitar-take-2-x.wav');
     expect(playing.length).toBeGreaterThan(0);
-    // The pre-roll stays in the file but is hidden. Wherever take 2 plays, the
-    // file must be past its first 2.25 s. Today the clip starts 0.25 s into the file, so beats
-    // 16-20 (where take 1 played) now play 2 s of whatever the input heard during the count-in.
+    // The pre-roll stays in the file but is hidden. Wherever take 2 plays, the file must be past
+    // its first 2.25 s. As one clip from beat 16 on it would start 0.25 s into the file, and beats
+    // 16-20 (where take 1 played) would play 2 s of whatever the input heard during the count-in.
     expect(playing.map((c) => ({ start: c.start, offset: c.take.offset }))).toEqual(
       playing.map((c) => ({ start: c.start, offset: expect.toSatisfy((o: number) => o >= 2.25) })),
     );
   });
 
-  it.fails('makes a re-take from bar 7 play silence, then its whole count-in pre-roll', () => {
+  it('a re-take from bar 7 leaves bars 5 and 6 as they were', () => {
     const song = songWith();
     const track = song.tracks[0]!;
     applyRecordedTake(song, {
@@ -109,12 +109,17 @@ describe('a take that starts later than the clip it stacks onto', () => {
         c.kind === 'audio' && c.takes[c.activeTake]?.file === 'audio/guitar-take-2-x.wav',
     );
     expect(clip).toBeDefined();
-    // The take's file starts 3.5 beats after the clip: offset −1.75 s. The engine plays a negative
-    // offset as silence first (`engine/src/SongMirror.cpp` applyAudioClip), so beats 16-19.5 go
-    // silent and beats 19.5-24 play all 2.25 s of the count-in pre-roll before the new part.
+    // As one clip from beat 16 on, the take's file would start 3.5 beats into it: offset −1.75 s.
+    // The engine plays a negative offset as silence first (`engine/src/SongMirror.cpp`
+    // applyAudioClip): beats 16-19.5 silent, then all 2.25 s of the count-in, then the new part.
     expect({ start: clip!.start, offset: clip!.takes[clip!.activeTake]!.offset }).toEqual({
       start: clip!.start,
       offset: expect.toSatisfy((o: number) => o >= 2.25),
     });
+    const before = track.clips.find((c): c is AudioClip => c.kind === 'audio' && c.start === 16);
+    expect([before!.length, before!.takes[before!.activeTake]!.file]).toEqual([
+      8,
+      'audio/guitar-take-1-x.wav',
+    ]);
   });
 });

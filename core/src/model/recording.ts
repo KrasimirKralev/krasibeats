@@ -1,10 +1,10 @@
 // Turning a finished recording into clips and takes (the take rules of docs/design-decisions.md,
 // with the pre-roll and the loop passes). Pure: file names in, song edits out.
-import { placeClip } from './clip-core.ts';
+import { canSplitAt, cutForTake, placeClip, setClipStart } from './clip-core.ts';
 import { newId } from './ids.ts';
 import { clipEnd, findTrack } from './lookup.ts';
-import { EPS, MIN_CLIP_BEATS, secondsPerBeat } from './time.ts';
-import type { AudioClip, Beats, Song, Take } from './types.ts';
+import { beatsPerBar, EPS, MIN_CLIP_BEATS, secondsPerBeat } from './time.ts';
+import type { AudioClip, Beats, Song, Take, Track } from './types.ts';
 
 export interface LandingTake {
   trackId: string;
@@ -63,16 +63,8 @@ function regionFor(song: Song, t: LandingTake): Region | null {
   };
 }
 
-/**
- * Lands one take: stacks onto the clip it overlaps by ≥ 50 % of the shorter one (union, new take
- * active), else becomes a new clip that overwrites what is under it. Returns the clip id, or null
- * when nothing playable was recorded.
- */
-export function applyRecordedTake(song: Song, t: LandingTake): string | null {
-  const region = regionFor(song, t);
-  if (!region) return null;
-  const track = findTrack(song, t.trackId);
-  const spb = secondsPerBeat(song.tempo);
+/** The clip a take stacks onto: the one it overlaps most, by ≥ 50 % of the shorter one. */
+function clipUnder(track: Track, region: Region): AudioClip | null {
   const length = region.end - region.start;
   let best: AudioClip | null = null;
   let bestOverlap = 0;
@@ -85,25 +77,88 @@ export function applyRecordedTake(song: Song, t: LandingTake): string | null {
       bestOverlap = overlap;
     }
   }
+  return best;
+}
+
+/**
+ * Cuts the part a take was played over out of the clip under it; what the clip plays before and
+ * after stays as it is, in clips of its own. The end of an old try is not left over as a scrap
+ * (at most half a bar, and a quarter of the part): it goes along with the new one.
+ */
+function cutOut(track: Track, clip: AudioClip, region: Region, song: Song): AudioClip {
+  let part = clip;
+  if (canSplitAt(part, region.start)) {
+    part = cutForTake(part, region.start, song.tempo);
+    track.clips.push(part);
+  }
+  const rest = clipEnd(part) - region.end;
+  const scrap = Math.min(beatsPerBar(song.timeSig) / 2, part.length / 4) + EPS;
+  if (rest > scrap && canSplitAt(part, region.end)) {
+    track.clips.push(cutForTake(part, region.end, song.tempo));
+  }
+  return part;
+}
+
+/** The second of a take's file that plays at beat 0: equal for all pieces of one recording. */
+const origin = (clip: AudioClip, take: Take, spb: number) => take.offset - clip.start * spb;
+
+/**
+ * The tries that would go with the other pieces of the same section under the part (one a take
+ * cut out earlier): they stay choices. A piece belongs to it when they share a take in place; a
+ * copy of the section elsewhere in the song does not.
+ */
+function triesOfPieces(track: Track, part: AudioClip, end: Beats, spb: number): Take[] {
+  const has = (takes: { clip: AudioClip; take: Take }[], clip: AudioClip, take: Take) =>
+    takes.some(
+      (o) =>
+        o.take.file === take.file &&
+        Math.abs(origin(o.clip, o.take, spb) - origin(clip, take, spb)) < 1e-6,
+    );
+  const own = part.takes.map((take) => ({ clip: part, take }));
+  const found: { clip: AudioClip; take: Take }[] = [];
+  for (const clip of track.clips) {
+    if (clip.kind !== 'audio' || clip === part) continue;
+    if (clip.start < part.start - EPS || clipEnd(clip) > end + EPS) continue;
+    if (!clip.takes.some((take) => has(own, clip, take))) continue;
+    for (const take of clip.takes) {
+      if (!has([...own, ...found], clip, take)) found.push({ clip, take });
+    }
+  }
+  return found.map(({ clip, take }) => ({
+    ...take,
+    offset: origin(clip, take, spb) + part.start * spb,
+  }));
+}
+
+/**
+ * Lands one take. It changes only what it was played over: there it stacks onto the clip it
+ * overlaps by ≥ 50 % of the shorter one (new take active), else it becomes a new clip that
+ * overwrites what is under it. Returns the clip id, or null when nothing playable was recorded.
+ */
+export function applyRecordedTake(song: Song, t: LandingTake): string | null {
+  const region = regionFor(song, t);
+  if (!region) return null;
+  const track = findTrack(song, t.trackId);
+  const spb = secondsPerBeat(song.tempo);
+  const length = region.end - region.start;
   const takes = (clipStart: Beats): Take[] =>
     region.offsets.map((offset) => ({
       id: newId('take'),
       file: t.file,
       offset: offset + (clipStart - region.start) * spb,
     }));
-  if (best) {
-    const start = Math.min(best.start, region.start);
-    const end = Math.max(clipEnd(best), region.end);
-    for (const take of best.takes) take.offset -= (best.start - start) * spb;
-    best.start = start;
-    best.length = end - start;
-    const added = takes(start);
-    best.activeTake = best.takes.length + region.active;
-    best.takes.push(...added);
+  const under = clipUnder(track, region);
+  if (under) {
+    const part = cutOut(track, under, region, song);
+    if (region.start < part.start) setClipStart(part, region.start, song.tempo);
+    part.length = Math.max(clipEnd(part), region.end) - part.start;
+    part.takes.push(...triesOfPieces(track, part, clipEnd(part), spb));
+    part.activeTake = part.takes.length + region.active;
+    part.takes.push(...takes(part.start));
     // The grown clip may now reach its neighbours: it wins, like any recording.
-    track.clips = track.clips.filter((c) => c !== best);
-    placeClip(track, best, song.tempo);
-    return best.id;
+    track.clips = track.clips.filter((c) => c !== part);
+    placeClip(track, part, song.tempo);
+    return part.id;
   }
   const clip: AudioClip = {
     id: newId('clip'),

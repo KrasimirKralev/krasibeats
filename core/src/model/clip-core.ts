@@ -3,7 +3,7 @@
 import { newId } from './ids.ts';
 import { clipEnd } from './lookup.ts';
 import { EPS, MIN_CLIP_BEATS, secondsPerBeat } from './time.ts';
-import type { Clip, Track } from './types.ts';
+import type { AudioClip, Clip, Track } from './types.ts';
 
 /** Seconds of a clip at the song tempo. */
 export function clipSeconds(clip: Clip, tempo: number): number {
@@ -61,6 +61,23 @@ export function splitClipAt(clip: Clip, at: number, tempo: number): Clip {
   }
   setClipEnd(clip, at, tempo);
   setClipStart(right, at, tempo);
+  return right;
+}
+
+/** How long each side fades where another recording is put into a clip (`cutForTake`). */
+const SEAM_SECONDS = 0.0015;
+
+/**
+ * Splits at `at` for a take that meets the old one there. The two are cut at any point of their
+ * waves, and the step between them clicks: each side fades for a moment.
+ */
+export function cutForTake(clip: AudioClip, at: number, tempo: number): AudioClip {
+  const right = splitClipAt(clip, at, tempo) as AudioClip;
+  const seam = Math.min(SEAM_SECONDS, clipSeconds(clip, tempo), clipSeconds(right, tempo));
+  clip.fadeIn = Math.min(clip.fadeIn, clipSeconds(clip, tempo) - seam);
+  clip.fadeOut = seam;
+  right.fadeIn = seam;
+  clampFades(right, tempo);
   return right;
 }
 

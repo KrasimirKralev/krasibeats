@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { audioClip, guitar, songWith } from '../../test/song-builders.ts';
 import { applyRecordedTake, nextTakeNumber, slugify, takeFileName } from './recording.ts';
 import type { LandingTake } from './recording.ts';
-import type { AudioClip } from './types.ts';
+import type { AudioClip, Song } from './types.ts';
 
 // Tempo 120 in the default song: one beat = 0.5 s.
 function landing(extra: Partial<LandingTake>): LandingTake {
@@ -15,6 +15,40 @@ function landing(extra: Partial<LandingTake>): LandingTake {
     takeNumber: 1,
     ...extra,
   };
+}
+
+/** What the guitar plays at a beat: the file and the second in it, null in a gap. */
+function heard(song: Song, beat: number): [string, number] | null {
+  const clip = guitar(song).clips.find((c) => c.start <= beat && beat < c.start + c.length);
+  if (!clip || clip.kind !== 'audio') return null;
+  const take = clip.takes[clip.activeTake]!;
+  return [take.file, Math.round((take.offset + (beat - clip.start) * 0.5) * 1e6) / 1e6];
+}
+
+/** Each clip of the guitar as [start, end, its files in order, the playing one]. */
+function laidOut(song: Song): [number, number, string[], string][] {
+  const round = (v: number) => Math.round(v * 1000) / 1000;
+  return (guitar(song).clips as AudioClip[]).map((c) => [
+    round(c.start),
+    round(c.start + c.length),
+    c.takes.map((t) => t.file),
+    c.takes[c.activeTake]!.file,
+  ]);
+}
+
+/** Records take `n` on the guitar from one beat to another. */
+function record(song: Song, n: number, from: number, to: number): string | null {
+  return applyRecordedTake(
+    song,
+    landing({
+      trackId: guitar(song).id,
+      file: `take-${n}`,
+      start: from,
+      from,
+      seconds: (to - from) * 0.5,
+      takeNumber: n,
+    }),
+  );
 }
 
 describe('applyRecordedTake', () => {
@@ -63,12 +97,12 @@ describe('applyRecordedTake', () => {
     expect(existing.activeTake).toBe(1);
   });
 
-  it('a later, shorter stacked take keeps its place via a negative offset', () => {
-    const existing = audioClip(0, 8);
+  it('a try that begins earlier and ends a little earlier keeps its place in the clip', () => {
+    const existing = audioClip(8, 8);
     const song = songWith(existing);
-    applyRecordedTake(song, landing({ trackId: guitar(song).id, start: 2, from: 2, seconds: 2 }));
-    expect([existing.start, existing.length]).toEqual([0, 8]);
-    expect(existing.takes[1]!.offset).toBe(-1);
+    applyRecordedTake(song, landing({ trackId: guitar(song).id, start: 7, from: 7, seconds: 4 }));
+    expect([existing.start, existing.length]).toEqual([7, 9]);
+    expect(existing.takes.map((t) => t.offset)).toEqual([-0.5, 0]);
   });
 
   it('overwrites under 50 % overlap: the old clip is trimmed around the new one', () => {
@@ -85,14 +119,6 @@ describe('applyRecordedTake', () => {
     expect((guitar(song).clips[2] as AudioClip).takes[0]!.offset).toBe(1);
   });
 
-  it('a recording inside a longer clip stacks (100 % of the shorter one)', () => {
-    const existing = audioClip(0, 16);
-    const song = songWith(existing);
-    applyRecordedTake(song, landing({ trackId: guitar(song).id, start: 4, from: 4, seconds: 2 }));
-    expect(guitar(song).clips).toHaveLength(1);
-    expect(existing.takes[1]!.offset).toBe(-2);
-  });
-
   it('stacks on the clip with the largest overlap when two qualify', () => {
     const a = audioClip(0, 4);
     const b = audioClip(4, 4);
@@ -102,12 +128,14 @@ describe('applyRecordedTake', () => {
       landing({ trackId: guitar(song).id, start: 1.5, from: 1.5, seconds: 2.5 }),
     );
     // Recording 1.5..6.5: overlaps a by 2.5, b by 2.5 → first best (a) wins ties; b trimmed.
-    expect(a.takes).toHaveLength(2);
-    expect([a.start, a.length]).toEqual([0, 6.5]);
+    // What a played before the recording stays a clip of its own.
+    expect(a.takes).toHaveLength(1);
     expect(guitar(song).clips.map((c) => [c.start, c.length])).toEqual([
-      [0, 6.5],
+      [0, 1.5],
+      [1.5, 5],
       [6.5, 1.5],
     ]);
+    expect((guitar(song).clips[1] as AudioClip).takes).toHaveLength(2);
   });
 
   it('loop recording: each pass is a take of the loop clip, the last full pass active', () => {
@@ -197,6 +225,184 @@ describe('applyRecordedTake', () => {
     );
     expect(existing.takes.map((t) => t.offset)).toEqual([3, 0, 4]);
     expect(existing.activeTake).toBe(2);
+  });
+});
+
+describe('a take changes only what it was played over', () => {
+  it('recorded over the second half: the first half plays on as it was', () => {
+    const old = audioClip(0, 16, [{ file: 'old', offset: 3 }], { name: 'Verse' });
+    const song = songWith(old);
+    const id = record(song, 2, 8, 16);
+    expect(laidOut(song)).toEqual([
+      [0, 8, ['old'], 'old'],
+      [8, 16, ['old', 'take-2'], 'take-2'],
+    ]);
+    expect(heard(song, 4)).toEqual(['old', 5]);
+    expect(heard(song, 10)).toEqual(['take-2', 1]);
+    // The first half is still the clip it was; the take is in the new one.
+    expect(guitar(song).clips[0]).toBe(old);
+    expect(guitar(song).clips[1]!.id).toBe(id);
+    expect(guitar(song).clips.map((c) => c.name)).toEqual(['Verse', 'Verse']);
+  });
+
+  it('the old take is one click away in the recorded part, in its place', () => {
+    const song = songWith(audioClip(0, 16, [{ file: 'old', offset: 3 }]));
+    record(song, 2, 8, 16);
+    (guitar(song).clips[1] as AudioClip).activeTake = 0;
+    expect(heard(song, 10)).toEqual(['old', 8]);
+  });
+
+  it('recorded into the middle: what comes after it plays on too', () => {
+    // A real one: 40.27 beats, a second try of the bars from 26.25 to 33.55.
+    const song = songWith();
+    record(song, 1, 0, 40.27);
+    record(song, 2, 26.25, 33.55);
+    expect(laidOut(song)).toEqual([
+      [0, 26.25, ['take-1'], 'take-1'],
+      [26.25, 33.55, ['take-1', 'take-2'], 'take-2'],
+      [33.55, 40.27, ['take-1'], 'take-1'],
+    ]);
+    expect(heard(song, 12)).toEqual(['take-1', 6]);
+    expect(heard(song, 38)).toEqual(['take-1', 19]);
+  });
+
+  it('six tries from one place, some shorter than the last: one clip, every try in it', () => {
+    // A real session: every try from beat 0.25, stopped where it went wrong or was over.
+    const song = songWith();
+    const ends = [21.98, 4.16, 20.57, 21.26, 25.4, 79.7];
+    for (const [i, end] of ends.entries()) {
+      record(song, i + 1, 0.25, end);
+      const clips = guitar(song).clips;
+      expect(heard(song, 1), `after try ${i + 1}`).toEqual([`take-${i + 1}`, 0.375]);
+      // Nothing as short as a scrap is left behind a try.
+      for (const c of clips) expect(c.length, `after try ${i + 1}`).toBeGreaterThan(2);
+    }
+    const files = ends.map((_, i) => `take-${i + 1}`);
+    expect(laidOut(song)).toEqual([[0.25, 79.7, files, 'take-6']]);
+  });
+
+  it('a try from the start stopped early: the rest plays on as it was', () => {
+    const song = songWith();
+    record(song, 1, 0, 16);
+    record(song, 2, 0, 5);
+    expect(laidOut(song)).toEqual([
+      [0, 5, ['take-1', 'take-2'], 'take-2'],
+      [5, 16, ['take-1'], 'take-1'],
+    ]);
+    expect(heard(song, 9)).toEqual(['take-1', 4.5]);
+  });
+
+  it('only a scrap left behind the try (half a bar, a quarter of the clip): it goes along', () => {
+    const over = (length: number, end: number) => {
+      const song = songWith(audioClip(0, length, [{ file: 'old' }]));
+      record(song, 2, 0, end);
+      return guitar(song).clips.map((c) => c.start + c.length);
+    };
+    expect(over(16, 14)).toEqual([16]);
+    expect(over(16, 13.9)).toEqual([13.9, 16]);
+    expect(over(4, 3)).toEqual([4]);
+    expect(over(4, 2.9)).toEqual([2.9, 4]);
+  });
+
+  it('a bar put right in the middle ends a little late: the next bar is no scrap', () => {
+    const song = songWith(audioClip(0, 16, [{ file: 'old' }]));
+    record(song, 2, 8, 12.5);
+    expect(laidOut(song).map(([start, end]) => [start, end])).toEqual([
+      [0, 8],
+      [8, 12.5],
+      [12.5, 16],
+    ]);
+  });
+
+  it('tries at a place in the middle stay choices when a longer one covers them', () => {
+    const song = songWith();
+    record(song, 1, 0, 80);
+    record(song, 2, 26, 33);
+    record(song, 3, 26, 35);
+    record(song, 4, 26, 50);
+    expect(laidOut(song)).toEqual([
+      [0, 26, ['take-1'], 'take-1'],
+      [26, 50, ['take-1', 'take-2', 'take-3', 'take-4'], 'take-4'],
+      [50, 80, ['take-1'], 'take-1'],
+    ]);
+    // Each in its place: take 3 began at beat 26.
+    const clip = guitar(song).clips[1] as AudioClip;
+    expect(clip.takes.map((t) => t.offset)).toEqual([13, 0, 0, 0]);
+  });
+
+  it('the whole section again: one clip again, with the parts played into it', () => {
+    const song = songWith();
+    record(song, 1, 0, 32);
+    record(song, 2, 8, 12);
+    record(song, 3, 0, 32);
+    expect(laidOut(song)).toEqual([[0, 32, ['take-1', 'take-2', 'take-3'], 'take-3']]);
+    const clip = guitar(song).clips[0] as AudioClip;
+    clip.activeTake = 1;
+    expect(heard(song, 9)).toEqual(['take-2', 0.5]);
+  });
+
+  it('a repeated section under the take gives no choices of its own', () => {
+    // The same recording twice, the second time as a copy later in the song: another place.
+    const song = songWith(
+      audioClip(0, 12, [{ file: 'old', offset: 2 }]),
+      audioClip(12, 12, [{ file: 'old', offset: 2 }]),
+    );
+    record(song, 2, 0, 24);
+    expect(laidOut(song)).toEqual([[0, 24, ['old', 'take-2'], 'take-2']]);
+  });
+
+  it('a loop inside a longer clip: only the loop has the new takes', () => {
+    const song = songWith(audioClip(0, 32, [{ file: 'old' }]));
+    applyRecordedTake(
+      song,
+      landing({
+        trackId: guitar(song).id,
+        file: 'loop',
+        start: 8,
+        from: 8,
+        seconds: 8,
+        loop: { start: 8, end: 16 },
+      }),
+    );
+    expect(laidOut(song)).toEqual([
+      [0, 8, ['old'], 'old'],
+      [8, 16, ['old', 'loop', 'loop'], 'loop'],
+      [16, 32, ['old'], 'old'],
+    ]);
+    expect((guitar(song).clips[1] as AudioClip).activeTake).toBe(2);
+  });
+
+  it('each part keeps the loudness and the fade it had', () => {
+    const old = audioClip(0, 32, [{ file: 'old' }], { gain: -3, fadeIn: 2, fadeOut: 1.5 });
+    const song = songWith(old);
+    record(song, 2, 8, 16);
+    const clips = guitar(song).clips as AudioClip[];
+    expect(clips.map((c) => c.gain)).toEqual([-3, -3, -3]);
+    expect(clips[0]!.fadeIn).toBe(2);
+    expect(clips[2]!.fadeOut).toBe(1.5);
+  });
+
+  it('where the two recordings meet both fade for 1.5 ms, so the cut does not click', () => {
+    const fades = (song: Song) =>
+      (guitar(song).clips as AudioClip[]).map((c) => [c.fadeIn, c.fadeOut]);
+    let song = songWith(audioClip(0, 32, [{ file: 'old' }]));
+    record(song, 2, 8, 16);
+    expect(fades(song)).toEqual([
+      [0, 0.0015],
+      [0.0015, 0.0015],
+      [0.0015, 0],
+    ]);
+    // Nothing meets at the start of a try that begins with the clip.
+    song = songWith(audioClip(0, 32, [{ file: 'old' }]));
+    record(song, 2, 0, 16);
+    expect(fades(song)).toEqual([
+      [0, 0.0015],
+      [0.0015, 0],
+    ]);
+    // A long fade-in of the clip makes room for it.
+    song = songWith(audioClip(0, 32, [{ file: 'old' }], { fadeIn: 6 }));
+    record(song, 2, 8, 32);
+    expect(fades(song)[0]).toEqual([4 - 0.0015, 0.0015]);
   });
 });
 

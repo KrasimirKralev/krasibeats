@@ -105,9 +105,12 @@ The take is now a clip on the track, **GUITAR TAKE 1**. Press `Home`, then `Spac
 
 ## Takes
 
-Record again over a clip and the new take goes into the same clip, when it covers at least half of
-the shorter of the two. You hear the new one. A take that covers less becomes a clip of its own, and
-cuts away the part of the old clip that it lies on. The recordings stay on disk in both cases.
+Record again over a clip and you hear the new take there. Before it and after it the old one plays
+on: to play only the second half of a part again, click where it starts and record from there.
+
+The old take stays in the recorded part as a choice, when the new one covers at least half of the
+shorter of the two. A take that covers less becomes a clip with only that take. The recordings stay
+on disk in both cases.
 
 To record one take after the other without stopping:
 
@@ -118,10 +121,6 @@ To record one take after the other without stopping:
 
 To choose a take, click **TAKE 3/3** on the clip to go to the next one. Or right-click the clip and
 press a number beside **TAKE**.
-
-To play only the end of a part again, cut the clip there first: click in the clip at that place,
-press `Ctrl+E`, and record from there. Without the cut, a new take inside the clip takes over the
-whole clip: the old playing before your start is no longer heard. Choose the old take to get it back.
 
 To remove a take, choose it, right-click the clip and press **REMOVE TAKE** with its number.
 
