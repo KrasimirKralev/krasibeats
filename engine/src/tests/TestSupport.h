@@ -266,6 +266,7 @@ struct TestEngine
 {
     std::unique_ptr<EngineApp> app;
     std::vector<juce::var> events, replies;
+    std::vector<juce::var> certain; // the events that a client hears of however far it lags behind
     int nextId = 1;
 
     explicit TestEngine (bool realtime = false, juce::File socket = {}, int loopback = 0,
@@ -287,7 +288,13 @@ struct TestEngine
         if (! app->start (error))
             std::cerr << "engine start failed: " << error << std::endl;
 
-        app->onEvent = [this] (const juce::var& e) { events.push_back (e); };
+        app->onEvent = [this] (const juce::var& e, bool mayDrop)
+        {
+            events.push_back (e);
+
+            if (! mayDrop)
+                certain.push_back (e);
+        };
         app->onReply = [this] (const juce::var& r) { replies.push_back (r); };
     }
 

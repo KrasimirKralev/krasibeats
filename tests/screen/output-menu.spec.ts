@@ -58,6 +58,9 @@ test('one click on another output sends the sound there while the song plays', a
   });
   await row(page, 'Automatic').click();
   await expect(out(page)).toHaveText('OUT · LIVING ROOM TV');
+  // Said by the core, which knows: the menu still had the old default.
+  const said = page.locator('.toast.done').last();
+  await expect(said).toHaveText('The sound comes from Living Room TV now.');
   expect(changes(core).slice(1)).toEqual([{ output: null }, { output: null }]);
 });
 
@@ -140,6 +143,38 @@ test('two clicks in a row: the button keeps the name of the last one', async ({ 
   expect(seen.filter((text) => text.includes('LIVING'))).toEqual([]);
 });
 
+test('an engine that starts again for each of two clicks is no alarm in between', async ({
+  page,
+  core,
+}) => {
+  setSound(core, { canMove: false });
+  const first = page.waitForResponse(
+    (reply) => reply.request().postDataJSON()?.args?.output === 'tv',
+  );
+  await page.route('**/api/cmd', async (route) => {
+    // One after the other, as the core does it.
+    if (route.request().postDataJSON().args?.output === 'box') await first;
+    await route.continue();
+  });
+  await openApp(page, core);
+  const said = await page.evaluateHandle(() => {
+    const seen: string[] = [];
+    const look = () =>
+      seen.push(...[...document.querySelectorAll('.banners, .status')].map((e) => e.textContent));
+    const all = { subtree: true, childList: true, characterData: true };
+    new MutationObserver(look).observe(document.body, all);
+    return seen;
+  });
+  await out(page).click();
+  await row(page, 'Living Room TV').click();
+  await out(page).click();
+  await row(page, 'Acme Box').click();
+  await expect(page.locator('.toast.done')).toHaveText('The sound comes from Acme Box now.');
+  const seen = await said.jsonValue();
+  expect(seen.filter((text) => text.includes('STARTING AGAIN'))).not.toEqual([]);
+  expect(seen.filter((text) => /offline/i.test(text))).toEqual([]);
+});
+
 test('an output that is away is red, a banner says why there is no sound, and it leads on', async ({
   page,
   core,
@@ -178,6 +213,60 @@ test('an output that comes back while the menu is open is there without closing 
   await expect(row(page, 'Living Room TV')).toBeFocused();
   await expect(out(page)).toHaveText('OUT · LIVING ROOM TV');
   await expect(alerts(page)).toHaveCount(0);
+});
+
+test('the output under the focus goes away: the arrows go on from the one in use', async ({
+  page,
+  core,
+}) => {
+  await openApp(page, core);
+  await out(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(row(page, 'Automatic')).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(row(page, 'Living Room TV')).toBeFocused();
+  setSound(core, { outputs: [BOX] });
+  tellEngine(core);
+  await expect(row(page, 'Living Room TV')).toHaveCount(0);
+  await expect(row(page, 'Automatic')).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(row(page, 'Acme Box')).toBeFocused();
+  // One that stays keeps the focus.
+  setSound(core, { outputs: [BOX, TV] });
+  tellEngine(core);
+  await expect(row(page, 'Living Room TV')).toBeVisible();
+  await expect(row(page, 'Acme Box')).toBeFocused();
+});
+
+test('a look at the outputs that is answered late does not replace a newer one', async ({
+  page,
+  core,
+}) => {
+  let answer = () => {};
+  const late = new Promise<void>((resolve) => (answer = resolve));
+  let looks = 0;
+  await page.route('**/api/cmd', async (route) => {
+    if (route.request().postDataJSON().name !== 'audio.devices' || ++looks !== 2)
+      return route.continue();
+    const old = await route.fetch();
+    await late;
+    await route.fulfill({ response: old });
+  });
+  await openApp(page, core);
+  await out(page).click();
+  await expect(row(page, 'Living Room TV')).toBeVisible();
+  tellEngine(core);
+  await expect.poll(() => looks).toBe(2);
+  await page.keyboard.press('Escape');
+  setSound(core, { outputs: [BOX] });
+  await out(page).click();
+  await expect(row(page, 'Acme Box')).toBeVisible();
+  await expect(row(page, 'Living Room TV')).toHaveCount(0);
+  const answered = page.waitForResponse('**/api/cmd');
+  answer();
+  await (await answered).finished();
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 50)));
+  await expect(row(page, 'Living Room TV')).toHaveCount(0);
 });
 
 test('a box that is input and output and is unplugged makes one alarm', async ({ page, core }) => {
@@ -251,8 +340,40 @@ test.describe('at 1280×720', () => {
       (el) => [...el.querySelectorAll('.item')].filter((i) => i.scrollWidth > i.clientWidth).length,
     );
     expect(cut).toBe(0);
-    // The last row is on the screen, or a turn of the wheel in the list away.
     await page.keyboard.press('End');
     await expect(menu(page).getByRole('menuitem')).toBeInViewport();
+  });
+
+  test('more outputs than fit turn with the wheel; what is below them stays', async ({
+    page,
+    core,
+  }) => {
+    const many = Array.from({ length: 40 }, (_, i) => {
+      const name = `Device ${String(i).padStart(2, '0')}`;
+      return { ...MIC, id: `d${i}`, name, short: name };
+    });
+    setSound(core, { outputs: many, output: 'd25' });
+    await openApp(page, core);
+    await out(page).click();
+    const at = (await menu(page).boundingBox())!;
+    expect(at.y).toBeGreaterThanOrEqual(8);
+    expect(at.y + at.height).toBeLessThanOrEqual((await out(page).boundingBox())!.y);
+    // It opens where the chosen one is.
+    await expect(row(page, 'Device 25')).toBeFocused();
+    await expect(row(page, 'Device 25')).toBeInViewport({ ratio: 1 });
+    await expect(row(page, 'Device 39')).not.toBeInViewport();
+    await expect(row(page, 'Automatic')).toBeInViewport({ ratio: 1 });
+    await expect(menu(page).getByRole('menuitem')).toBeInViewport({ ratio: 1 });
+    await row(page, 'Device 25').hover();
+    await page.mouse.wheel(0, 2000);
+    await expect(row(page, 'Device 39')).toBeInViewport({ ratio: 1 });
+    await row(page, 'Device 39').click();
+    await expect(out(page)).toHaveText('OUT · DEVICE 39');
+    // Elsewhere the wheel moves the song, and the menu goes.
+    await out(page).click();
+    await expect(menu(page)).toBeVisible();
+    await page.mouse.move(640, 300);
+    await page.mouse.wheel(0, 100);
+    await expect(menu(page)).toHaveCount(0);
   });
 });

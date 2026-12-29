@@ -3,6 +3,7 @@ import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { gate } from '../../test/core-harness.ts';
 import { makeTempDir, waitFor } from '../../test/helpers.ts';
 import { readWavFrames, readWavInfo } from '../audio/wav.ts';
 import { setLogSink } from '../log.ts';
@@ -138,6 +139,40 @@ describe('FakeEngine', () => {
     await engine.request({ type: 'virtual.output', match: 'Box:', on: false });
     await engine.request({ type: 'virtual.output', match: 'Box:', on: true });
     expect(heard.slice(1).map((e) => e.event === 'output' && e.ok)).toEqual([false, true]);
+  });
+
+  it('says nothing of a move that was asked for before it started again', async () => {
+    await started();
+    const heard: EngineEvent[] = [];
+    engine.on('event', (event) => {
+      if (event.event === 'output') heard.push(event);
+    });
+    const [before, after] = [gate(), gate()];
+    engine.moved = before.closed;
+    await engine.request({ type: 'output.set', match: 'Old:' });
+    await engine.close();
+    await started();
+    engine.moved = after.closed;
+    expect(await engine.request({ type: 'output.set', match: 'New:' })).toEqual({ move: 1 });
+    before.open();
+    await sleep(20);
+    expect(heard).toEqual([]);
+    after.open();
+    await waitFor(() => heard.length > 0);
+    expect(heard).toMatchObject([{ port: 'New:playback_1', move: 1 }]);
+  });
+
+  it('starts no take on an output whose delay is not known yet', async () => {
+    await started();
+    const file = join(dir, 'audio', 'take.wav');
+    const tracks = [{ trackId: 't1', input: 'in1' as const, file }];
+    const take = { type: 'record.start', from: 0, countInBars: 0, tracks } as const;
+    await engine.request({ type: 'virtual.output', match: '', on: true, settled: false });
+    expect(await engine.request({ type: 'hello' })).toMatchObject({ output: { ready: false } });
+    await expect(engine.request(take)).rejects.toThrow(/^the output was only just connected/);
+    await engine.request({ type: 'virtual.output', match: '', on: true });
+    await engine.request(take);
+    await engine.request({ type: 'record.stop' });
   });
 
   it('keeps the output that a take began on', async () => {

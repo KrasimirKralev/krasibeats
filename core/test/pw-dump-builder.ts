@@ -166,9 +166,11 @@ export function enginePicks(dump: unknown[], direction: Direction, match: string
     (props['port.physical'] === true ? ports : made).push(port);
   }
   const upper = match.toUpperCase();
-  const physical = ports.filter((p) => p.jack.toUpperCase().includes(upper));
-  const whole = direction === 'output' && match.endsWith(':');
-  return (physical.length > 0 || !whole ? physical : made.filter((p) => p.jack.startsWith(match)))
+  const whole = match.endsWith(':');
+  const hits = ({ jack }: { jack: string }) =>
+    whole ? jack.toUpperCase().startsWith(upper) : jack.toUpperCase().includes(upper);
+  const physical = ports.filter(hits);
+  return (physical.length > 0 || !whole || direction === 'input' ? physical : made.filter(hits))
     .sort((a, b) => (a.jack.toUpperCase() < b.jack.toUpperCase() ? -1 : 1))
     .slice(0, 2)
     .map((p) => p.shown);

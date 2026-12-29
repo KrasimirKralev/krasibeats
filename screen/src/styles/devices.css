@@ -17,7 +17,10 @@
 .status :is(.devbtn, .outbtn)[aria-expanded='true'] { background: var(--accent);
   color: var(--on); }
 
-/* The menu over OUT: a tick at the one that is chosen, and what else there is to say. */
+/* The menu over OUT: a tick at the one that is chosen, and what else there is to say. More
+   outputs than fit scroll; what is below them always shows. */
+.menu .outs { max-height: calc(100vh - 210px); scrollbar-width: thin;
+  scrollbar-color: var(--ink) transparent; }
 .menu.ctx .out-name { margin-right: auto; }
 .menu .out-tick { width: 14px; flex: none; }
 .menu .out-line { padding-left: 20px; font: 700 12px var(--font-ui); text-transform: none; }

@@ -116,7 +116,7 @@ void SocketServer::closeClient()
     }
 }
 
-void SocketServer::send (const juce::String& line, bool isEvent)
+void SocketServer::send (const juce::String& line, bool mayDrop)
 {
     if (clientFd.load() < 0)
         return;
@@ -124,10 +124,10 @@ void SocketServer::send (const juce::String& line, bool isEvent)
     {
         std::lock_guard<std::mutex> lock (queueLock);
 
-        if (isEvent && queue.size() > 2000)
+        if (mayDrop && queue.size() > 2000)
             return;
 
-        queue.emplace_back (line + "\n", isEvent);
+        queue.push_back (line + "\n");
     }
 
     queueCv.notify_one();
@@ -137,7 +137,7 @@ void SocketServer::writerLoop()
 {
     while (running)
     {
-        std::pair<juce::String, bool> item;
+        juce::String line;
 
         {
             std::unique_lock<std::mutex> lock (queueLock);
@@ -146,7 +146,7 @@ void SocketServer::writerLoop()
             if (! running)
                 return;
 
-            item = std::move (queue.front());
+            line = std::move (queue.front());
             queue.pop_front();
         }
 
@@ -155,8 +155,8 @@ void SocketServer::writerLoop()
         if (fd < 0)
             continue;
 
-        const char* data = item.first.toRawUTF8();
-        size_t remaining = item.first.getNumBytesAsUTF8();
+        const char* data = line.toRawUTF8();
+        size_t remaining = line.getNumBytesAsUTF8();
 
         while (remaining > 0)
         {

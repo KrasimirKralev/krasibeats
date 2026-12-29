@@ -17,10 +17,15 @@ export function toggleAudioPanel(): void {
   toggleSongPanel('audio');
 }
 
+/** Changes on their way. The core does them one by one: the first answer does not end the last. */
+let changing = 0;
+
 async function change(devices: DeviceChange): Promise<DeviceReply | null> {
+  changing += 1;
   setUi({ audioChanging: true });
   const res = await run<DeviceReply>('audio.setDevices', devices);
-  setUi({ audioChanging: false });
+  changing -= 1;
+  setUi({ audioChanging: changing > 0 });
   return res?.result ?? null;
 }
 
@@ -38,20 +43,29 @@ export async function applyDevices(devices: DeviceChange): Promise<string | null
   return said;
 }
 
+let looks = 0;
+
+/** What there is now, or null: a later look was asked for meanwhile, and that one counts. */
+async function look(): Promise<DevicesReply | null> {
+  const mine = ++looks;
+  const res = await run<DevicesReply>('audio.devices');
+  return mine === looks ? (res?.result ?? null) : null;
+}
+
 /** Looks which outputs there are, then opens the menu over the one in use. */
 export async function openOutputMenu(): Promise<void> {
-  const res = await run<DevicesReply>('audio.devices');
+  const devices = await look();
   const button = document.querySelector('.outbtn')?.getBoundingClientRect();
-  if (!res || !button) return;
+  if (!devices || !button) return;
   // It would lie over the lists of the panel, which stands on the same corner.
   if (ui.get().songPanel === 'audio') closeSongPanel();
-  setUi({ outputMenu: { at: { x: button.left, y: button.top - 6 }, devices: res.result } });
+  setUi({ outputMenu: { at: { x: button.left, y: button.top - 6 }, devices } });
 }
 
 /** One came or went while the menu is open. */
 export async function lookAtOutputs(): Promise<void> {
-  const res = await run<DevicesReply>('audio.devices');
-  if (res) setUi(({ outputMenu: m }) => ({ outputMenu: m && { ...m, devices: res.result } }));
+  const devices = await look();
+  if (devices) setUi(({ outputMenu: m }) => ({ outputMenu: m && { ...m, devices } }));
 }
 
 /** Two rows clicked one after the other: only the last one still has something to say. */
@@ -66,6 +80,7 @@ export async function sendSoundTo({ id, name }: OutputRow, desktop?: string): Pr
   if (click !== clicks) return;
   setUi({ outputGoing: null });
   if (!reply) return;
+  // Automatic may have taken another one than the menu named: only the core knows.
   if (reply.note) toast(reply.note);
-  else toastDone(`The sound comes from ${id === null && !desktop ? 'there' : to} now.`);
+  else toastDone(`The sound comes from ${reply.output ?? (id === null ? 'there' : name)} now.`);
 }

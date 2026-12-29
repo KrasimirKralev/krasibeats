@@ -72,6 +72,7 @@ private:
     juce::String inputNames[2];
     juce::StringArray midiSources;
     OutputInfo output;
+    bool linking = false; // the outputs are being connected to another device
     juce::String lastOutputs; // watcher thread: the outputs log only on change
     mutable std::mutex stateLock;
 

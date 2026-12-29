@@ -17,6 +17,8 @@ interface Props {
   label: string;
   /** The button it hangs from: a press there is that button's own, to close it. */
   opener?: RefObject<HTMLElement | null>;
+  /** The item to begin at, in a menu where one is chosen. Else it is the first. */
+  start?: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
   children: ReactNode;
 }
@@ -33,11 +35,17 @@ const HELD = new Set(['Control', 'Shift', 'Alt', 'Meta', 'AltGraph']);
  * item focused, the arrows walking its buttons, and every way out — Esc, a press elsewhere, the
  * wheel, a key that is a shortcut — closing it without swallowing what that press was for.
  */
-export function MenuShell({ at, up = false, label, opener, onClose, children }: Props) {
+export function MenuShell({ at, up = false, label, opener, start, onClose, children }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const close = useRef(onClose);
   close.current = onClose;
+
+  const begin = () => {
+    const from = start?.current;
+    const first = ref.current?.querySelector<HTMLButtonElement>('button:not(:disabled)');
+    (from && !from.disabled ? from : first)?.focus();
+  };
 
   // Its corner is at the pointer unless that would put it past the window's edge. This runs
   // before the first paint, so the menu is never seen (or focused) at the unclamped place.
@@ -52,12 +60,24 @@ export function MenuShell({ at, up = false, label, opener, onClose, children }: 
       left: Math.max(8, Math.min(at.x, window.innerWidth - width - 12)),
       top: Math.max(8, up ? at.y - height : Math.min(at.y, window.innerHeight - height - 12)),
     });
-    el.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+    begin();
   }, [at, up]);
+
+  // The item under the focus may go while the menu is open. The page has the focus then, where
+  // the next arrow would close the menu instead of walking on.
+  useLayoutEffect(() => {
+    if (at && document.activeElement === document.body) begin();
+  });
 
   useEffect(() => {
     if (!at) return;
     const shut = () => close.current();
+    // The wheel moves the song under the menu, except over a list in it that is longer than shown.
+    const wheel = (e: WheelEvent) => {
+      const list = (e.target as Element).closest('.list');
+      const rolls = list && list.scrollHeight > list.clientHeight;
+      if (!rolls || !ref.current?.contains(list)) shut();
+    };
     // Any press outside closes it and still does its own work (a click places the cursor). The
     // press that opened the menu came before this listener, so it cannot close it again.
     const down = (e: PointerEvent) => {
@@ -75,13 +95,13 @@ export function MenuShell({ at, up = false, label, opener, onClose, children }: 
     };
     window.addEventListener('pointerdown', down, true);
     window.addEventListener('keydown', key, true);
-    window.addEventListener('wheel', shut, { passive: true });
+    window.addEventListener('wheel', wheel, { passive: true });
     window.addEventListener('resize', shut);
     window.addEventListener('blur', shut);
     return () => {
       window.removeEventListener('pointerdown', down, true);
       window.removeEventListener('keydown', key, true);
-      window.removeEventListener('wheel', shut);
+      window.removeEventListener('wheel', wheel);
       window.removeEventListener('resize', shut);
       window.removeEventListener('blur', shut);
     };

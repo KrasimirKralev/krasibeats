@@ -102,7 +102,7 @@ public:
     AudioBridge& getBridge() { return *bridge; }
     const DrumKit& getKit() const { return kit; } // empty when no kit was found
 
-    std::function<void (const juce::var&)> onEvent; // tests can watch events without a socket
+    std::function<void (const juce::var&, bool mayDrop)> onEvent; // tests can watch events without a socket
     std::function<void (const juce::var&)> onReply; // and late replies (render)
     std::function<void (int exitCode)> onExit;      // the engine cannot go on (Main ends the process)
     void pollNow() { timerCallback(); }
@@ -121,7 +121,8 @@ private:
     juce::var render (const juce::var&, int requestId);
     juce::var virtualCommand (const juce::String& type, const juce::var&);
 
-    void sendEvent (const juce::var&);
+    // mayDrop: a client that lags far behind may miss it, because the next one says it all again.
+    void sendEvent (const juce::var&, bool mayDrop = false);
     void sendReply (const juce::var&);
     void timerCallback() override;
     void deviceChanged (bool ok, const juce::String& message);

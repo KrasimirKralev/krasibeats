@@ -23,8 +23,8 @@ public:
     bool start (juce::String& error);
     void stop();
 
-    // Thread-safe. Events are dropped when the client lags far behind; replies never are.
-    void send (const juce::String& line, bool isEvent);
+    // Thread-safe. What may be dropped is, when the client lags far behind.
+    void send (const juce::String& line, bool mayDrop);
 
     bool hasClient() const noexcept { return clientFd.load() >= 0; }
 
@@ -45,7 +45,7 @@ private:
     std::thread reader, writer;
     std::mutex queueLock;
     std::condition_variable queueCv;
-    std::deque<std::pair<juce::String, bool>> queue;
+    std::deque<juce::String> queue;
     std::atomic<uint64_t> connectionId { 0 };
 };
 

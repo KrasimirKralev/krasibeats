@@ -326,6 +326,23 @@ describe('the sound devices of this PC', () => {
     expect(outputs.map((d) => d.short)).toEqual(['SCREEN', 'SCREEN (2)']);
   });
 
+  it('gives no number that is part of another name already', () => {
+    const dump = new DumpBuilder();
+    const card = dump.card('Graphics Audio', 'alsa_card.pci-0000_01_00.1');
+    ['SCREEN', 'SCREEN', 'SCREEN (2)'].forEach((nick, i) =>
+      dump.node({
+        mediaClass: 'Audio/Sink',
+        name: `alsa_output.pci-0000_01_00.1.pro-output-${i}`,
+        description: `Graphics Audio Pro ${i}`,
+        nick,
+        card,
+        channels: ['AUX0', 'AUX1'],
+      }),
+    );
+    const { outputs } = readAudioGraph(dump.build());
+    expect(outputs.map((d) => d.short)).toEqual(['SCREEN', 'SCREEN (3)', 'SCREEN (2)']);
+  });
+
   it('offers a sink made of others, like both screens at once, as an output', () => {
     const dump = new DumpBuilder();
     addLaptop(dump);
@@ -357,6 +374,28 @@ describe('the sound devices of this PC', () => {
     const chosen = savedDevice(outputs[0]!);
     const args = engineArguments({ output: chosen }, { inputs: [], outputs });
     expect(argument(args, '--output-match')).toBe(outputs[0]!.match);
+  });
+
+  it('tells a device from one whose name ends the same', () => {
+    const dump = new DumpBuilder();
+    const add = (name: string, description: string, physical: boolean) =>
+      dump.node({
+        mediaClass: 'Audio/Sink',
+        name,
+        description,
+        channels: ['FL', 'FR'],
+        physical,
+      });
+    add('acme', 'Acme Audio', true);
+    add('plain', 'Audio', true);
+    add('acme_mix', 'Acme Mix', true);
+    add('mix', 'Mix', false);
+    const list = dump.build();
+    for (const { id, match, twin } of readAudioGraph(list).outputs) {
+      expect([id, twin]).toEqual([id, undefined]);
+      const own = [`${id} playback_FL`, `${id} playback_FR`];
+      expect(enginePicks(list, 'output', match)).toEqual(own);
+    }
   });
 
   it('does not offer the silent sink of a PC without sound cards', () => {

@@ -12,6 +12,21 @@ struct PlaybackPort
     bool physical = false;
 };
 
+// What --input-match and --output-match mean. A text that ends like a client's name ("Audio:") is
+// that whole name, so "Acme Audio:" is another device. Any other text is looked for anywhere.
+inline bool matchesPort (const juce::String& port, const juce::String& match)
+{
+    return match.endsWithChar (':') ? port.startsWithIgnoreCase (match) : port.containsIgnoreCase (match);
+}
+
+// The desktop tells the default sink's own name only. A sink that an application made has that
+// one's name before it in JACK ("mixer/Both screens:").
+inline bool isSinkPort (const juce::String& port, const juce::String& sink)
+{
+    const auto playback = sink + ":playback_";
+    return port.startsWith (playback) || port.contains ("/" + playback);
+}
+
 // Where OUT L / OUT R go. Pure, so the self-tests can check it without a sound server.
 struct OutputChoice
 {
@@ -20,11 +35,10 @@ struct OutputChoice
     juce::String summary;    // for the log, on change
 };
 
-// With a match: the physical playback ports whose names contain it, as --input-match picks
-// capture ports. A match that is a whole client name ("Both screens:") may also be a sink made of
-// others, which has no physical port. Nothing matching connects nothing: falling back to the
-// default sink would move the click from headphones to room speakers. Without a match: the
-// default sink's ports.
+// With a match: the physical playback ports it means, as --input-match picks capture ports. A
+// match that is a whole client name ("Both screens:") may also be a sink made of others, which has
+// no physical port. Nothing matching connects nothing: falling back to the default sink would move
+// the click from headphones to room speakers. Without a match: the default sink's ports.
 inline OutputChoice chooseOutputs (const std::vector<PlaybackPort>& playback, const juce::String& ourPrefix,
                                    const juce::String& outputMatch, const juce::String& defaultSink)
 {
@@ -37,11 +51,18 @@ inline OutputChoice chooseOutputs (const std::vector<PlaybackPort>& playback, co
         if (p.name.startsWith (ourPrefix))
             continue;
 
-        if (outputMatch.isNotEmpty() ? (p.physical && p.name.containsIgnoreCase (outputMatch))
-                                     : (defaultSink.isNotEmpty() && p.name.contains (defaultSink + ":playback_")))
-            found.add (p.name);
-        else if (wholeName && ! p.physical && p.name.startsWith (outputMatch))
-            virtualSink.add (p.name);
+        if (outputMatch.isEmpty())
+        {
+            if (defaultSink.isNotEmpty() && isSinkPort (p.name, defaultSink))
+                found.add (p.name);
+        }
+        else if (matchesPort (p.name, outputMatch))
+        {
+            if (p.physical)
+                found.add (p.name);
+            else if (wholeName)
+                virtualSink.add (p.name);
+        }
     }
 
     if (found.isEmpty())

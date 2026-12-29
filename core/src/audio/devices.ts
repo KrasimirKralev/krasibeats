@@ -260,10 +260,18 @@ function commonStart(names: string[]): string {
 const jackPorts = (nodes: Node[]): string[] =>
   nodes.flatMap((n) => n.ports.map((port) => `${n.client}:${port}`)).sort(byName);
 
+/**
+ * Whether `match` means this JACK port, as the engine reads it (`matchesPort` in OutputRouting.h).
+ * A text that ends like a client's name is that whole name: "Audio:" is not "Acme Audio:".
+ */
+export function matchesPort(port: string, match: string): boolean {
+  const [name, wanted] = [port.toUpperCase(), match.toUpperCase()];
+  return wanted.endsWith(':') ? name.startsWith(wanted) : name.includes(wanted);
+}
+
 /** Whether the engine, given `match`, takes ports of this device only. */
 function picksOnly(match: string, own: string[], others: string[]): boolean {
-  const upper = match.toUpperCase();
-  const hits = (name: string) => name.toUpperCase().includes(upper);
+  const hits = (name: string) => matchesPort(name, match);
   const taken = own.filter(hits).slice(0, 2);
   if (match.trim() === '' || taken.length < Math.min(2, own.length)) return false;
   const last = taken[taken.length - 1]!;
@@ -292,14 +300,19 @@ function nameOf(group: Group, groups: Group[]): { name: string; short: string } 
   return screen ? { name: `${name} (${nick})`, short: shortDeviceName(nick) } : plain(name);
 }
 
-/** The second and every later device of the same name gets a number. */
+/** The second and every later device of the same name gets a number, one that no name has yet. */
 function numbered(devices: FoundDevice[], key: 'name' | 'short'): void {
-  const seen = new Map<string, number>();
+  const taken = new Set(devices.map((d) => d[key]));
+  const seen = new Set<string>();
   for (const device of devices) {
     const name = device[key];
-    const count = (seen.get(name) ?? 0) + 1;
-    seen.set(name, count);
-    if (count > 1) device[key] = `${name} (${count})`;
+    if (seen.has(name)) {
+      let count = 2;
+      while (taken.has(`${name} (${count})`)) count += 1;
+      device[key] = `${name} (${count})`;
+      taken.add(device[key]);
+    }
+    seen.add(name);
   }
 }
 

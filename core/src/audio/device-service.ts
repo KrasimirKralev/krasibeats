@@ -15,6 +15,7 @@ import {
   audioSettings,
   bufferSizeOf,
   findDevice,
+  matchesPort,
   outputMatchOf,
   pwDump,
   readAudioGraph,
@@ -93,6 +94,8 @@ export interface DeviceReply {
   restarted: boolean;
   /** Only for another output of a running engine: whether the sound comes from there now. */
   moved?: boolean;
+  /** Where the sound comes from after such a move, by its short name. */
+  output?: string;
   note?: string;
 }
 
@@ -201,7 +204,7 @@ export class AudioDevices {
     if (found) return found[name];
     // One that came after the last look, or a filter of the player's own, which is in no list.
     const chosen = this.chosen.output;
-    if (chosen && out.port.toLowerCase().includes(chosen.match.toLowerCase()))
+    if (chosen && matchesPort(out.port, chosen.match))
       return name === 'short' ? shortSavedName(chosen) : chosen.name;
     return name === 'short' ? shortDeviceName(client) : client;
   }
@@ -372,7 +375,8 @@ export class AudioDevices {
     try {
       await this.save(next);
       const now = await this.moved(outputMatchOf(next, graph));
-      if (now?.ok) return { restarted: false, moved: true };
+      const place = this.playsInto('short');
+      if (now?.ok) return { restarted: false, moved: true, ...(place ? { output: place } : {}) };
       const { output } = next;
       const note = !now
         ? `Saved, but the sound engine did not say that its sound comes from there: ${DOCTOR}`
@@ -402,9 +406,10 @@ export class AudioDevices {
     engine.on('disconnected', end);
     try {
       const { move } = await engine.request<{ move: number }>({ type: 'output.set', match });
-      // The engine may have moved before its answer was here: `out` knows.
-      while (!gone && (this.out?.move ?? 0) < move)
-        await new Promise<void>((resolve) => (news = resolve));
+      // The engine may have moved before its answer was here: `out` knows. By then the sound may
+      // have gone on to another output, whose delay has to be known as well.
+      const there = () => this.out !== null && this.out.ready && this.out.move >= move;
+      while (!gone && !there()) await new Promise<void>((resolve) => (news = resolve));
       return gone ? null : this.out;
     } catch (error) {
       log.warn('The sound engine did not take the output', error);

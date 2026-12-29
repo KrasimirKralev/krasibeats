@@ -36,7 +36,8 @@ public:
 
     void setReportedLatency (int samples);
     // The output of that name is away until it is plugged in again, like a speaker out of reach.
-    void setOutputPlugged (const juce::String& match, bool plugged);
+    // Not settled: it is there and its delay is not known yet, like a speaker that wakes up.
+    void setOutputPlugged (const juce::String& match, bool plugged, bool settled = true);
     void setCallbackBlock (int frames); // like a JACK server running a smaller period than we prepared
     void setInput (int channel, bool sine, double hz, float amp);
     void addMidi (double secondsFromNow, int note, int velocity);
@@ -90,7 +91,7 @@ private:
     mutable std::mutex outputLock;
     juce::String outputMatch;
     int outputMoves = 0;
-    juce::StringArray outputsAway;
+    juce::StringArray outputsAway, outputsWaking;
 
     std::mutex midiLock;
     std::vector<PendingMidi> pendingMidi;
