@@ -16,6 +16,8 @@ type Sound = Omit<DevicesReply, 'inUse'> & {
   deviceOk: boolean;
   /** Whether the sound goes anywhere; undefined: the engine has not said yet. */
   outputOk?: boolean;
+  /** So long after the answer comes the engine's own word: the two travel different ways. */
+  wordMs?: number;
 };
 
 const sounds = new WeakMap<MockCore, Sound>();
@@ -75,9 +77,15 @@ export function tellEngine(
 
 export function deviceHandlers(kit: MockKit): MockHandlers {
   const { core } = kit;
+  /** The engine's word that a change is done. */
+  const tellDone = () => {
+    const { wordMs } = soundOf(core);
+    if (wordMs === undefined) tellEngine(core);
+    else setTimeout(() => tellEngine(core), wordMs);
+  };
   return {
     'audio.devices': () => {
-      const { device: _device, deviceOk, outputOk, ...reply } = soundOf(core);
+      const { device: _device, deviceOk, outputOk, wordMs: _wordMs, ...reply } = soundOf(core);
       const input = deviceOk ? taken(core, 'input')?.name : undefined;
       const output = outputOk ? taken(core, 'output')?.name : undefined;
       return { ...reply, inUse: { ...(input ? { input } : {}), ...(output ? { output } : {}) } };
@@ -88,7 +96,7 @@ export function deviceHandlers(kit: MockKit): MockHandlers {
         const to = taken(core, 'output');
         const moved = to !== undefined && !to.missing;
         setSound(core, { outputOk: moved });
-        tellEngine(core);
+        tellDone();
         const note = `${to?.name} is not connected: the sound goes there as soon as it is`;
         return { restarted: false, moved, ...(moved ? { output: to.short } : { note }) };
       }
@@ -101,7 +109,7 @@ export function deviceHandlers(kit: MockKit): MockHandlers {
       await new Promise((r) => setTimeout(r, 300));
       const device = taken(core, 'input')?.name;
       setSound(core, { deviceOk: device !== undefined, ...(device ? { device } : {}) });
-      tellEngine(core);
+      tellDone();
       return { restarted: true };
     },
   };
