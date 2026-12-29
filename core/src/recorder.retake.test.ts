@@ -206,6 +206,35 @@ describe('transport.retake after a take', () => {
     expect(clips()).toEqual([[8, [3], 3]]);
   });
 
+  it('a take that was undone and brought back is still the one that goes', async () => {
+    await start();
+    await take(8);
+    await h!.run('undo');
+    await h!.run('redo');
+    expect(await again()).toEqual({ takeNumber: 2, from: 8, thrownAway: 1 });
+    await h!.run('transport.stop');
+  });
+
+  it('after a try with no hit on the pads, what was played before it stays', async () => {
+    // Pads leave no file, so the next take of them has the same number.
+    h = await startHarness();
+    const drums = h.core.song.tracks[2]!;
+    await h.run('track.arm', { trackId: drums.id, on: true });
+    await h.run('countIn.set', { bars: 0 });
+    const hits = () => h!.core.song.tracks[2]!.clips.length;
+    await h.run('transport.record', { from: 0 });
+    await h.engine.request({
+      type: 'virtual.midi',
+      events: [{ at: 0, note: 36, velocity: 100 }],
+    });
+    await h.run('transport.stop');
+    await take(0, 50);
+    expect([hits(), labels()]).toEqual([1, ['Record take 1']]);
+    expect(await again()).toEqual({ takeNumber: 1, from: 0 });
+    expect([hits(), labels()]).toEqual([1, ['Record take 1']]);
+    await h.run('transport.stop');
+  });
+
   it('with another track armed by now the take stays: that is the next instrument', async () => {
     await start();
     await take(8);
