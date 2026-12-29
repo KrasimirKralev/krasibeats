@@ -374,8 +374,22 @@ that pins it. A test is named by its file name.
   finds nothing connects nothing. `engine/src/OutputRouting.h` · `SelfTests.cpp`
 - **A device is offered only when the engine can take it.** The engine finds ports by a piece of
   their name, so each device's text is tried against every port of the computer first, and two
-  devices with the same name are marked, since it may use one channel of each.
-  `core/src/audio/devices.ts` · `devices.test.ts`
+  devices with the same name are marked, since it may use one channel of each. An output made of
+  others, like two screens that play the same, has no hardware port: the engine takes it by its whole
+  name and only when no hardware port has that name. `core/src/audio/devices.ts`,
+  `engine/src/OutputRouting.h` · `devices.test.ts`, `SelfTests.cpp`
+- **Another output is taken by the engine that runs**, so the song plays on; only the input and the
+  block size need a new start. Every move has a number, and the engine reports it when the sound is
+  there and the delay of the new output is known: a take is put right by that delay, so REC is
+  refused until then, and a move is refused during a take. What the server tells at once can be a
+  guess, since a speaker that has to wake up tells its own delay late: it counts after 1.5 s, a later
+  word after half a second without change. An output that is back by itself is measured in the same
+  way. The core listens before it asks, because the report can overtake the answer.
+  `engine/src/JackDriver.cpp`, `engine/src/OutputRouting.h`, `core/src/audio/device-service.ts` ·
+  `SelfTests.cpp`, `output-move.test.ts`
+- **The engine says where its sound goes; the core does not work it out from the choice.** Another
+  program can unplug or move it, and "no sound" has to be seen in the status bar without opening a
+  panel. `engine/src/EngineApp.cpp` · `output-menu.spec.ts`
 - **Automatic means the desktop's default input, and it is followed only while nothing is going
   on.** An interface that comes in a take, an export or a playing song is used after it. One that was
   unplugged is waited for, not replaced by the laptop's microphone.
@@ -491,13 +505,18 @@ that pins it. A test is named by its file name.
   scrolling it lets go as well: a loop would take it away from the hand in every round.
   `screen/src/actions.ts`, `screen/src/components/DrumPlayLine.tsx` · `scroll-strip.spec.ts`,
   `drum-play-line.spec.ts`
-- **In the AUDIO panel only USE THIS changes the sound**, since each change starts the engine again:
+- **In the AUDIO panel only USE THIS changes the sound**, since most changes start the engine again:
   a click, an arrow key or Enter on a line just chooses. An engine that is away for that reason
-  raises no alarm.
-  `screen/src/components/AudioPanel.tsx` · `devices.spec.ts`
+  raises no alarm. The menu over **OUT** changes the output with one click, as nothing stops for it.
+  `screen/src/components/AudioPanel.tsx`, `OutputMenu.tsx` · `devices.spec.ts`,
+  `output-menu.spec.ts`
 - **"Unplugged" is said only of an interface that was there.** A computer without any input says so
   in the status bar, not in a banner that never goes. `screen/src/components/Banners.tsx` ·
   `devices.spec.ts`
+- **A crowded status bar gives way in a fixed order**: the key hints, the words of undo and redo, the
+  names of the devices. Their state, SOLO and the arrows of undo and redo always show: they are what
+  somebody looks for when a song is silent or a step went wrong. `screen/src/styles/app.css`,
+  `devices.css` · `devices.spec.ts`, `first-look.spec.ts`
 - **Keys are matched by physical position**, to work on any layout. Space is play/stop outside text
   fields and lists, on buttons too; F9 records and stops in those as well, where it types nothing.
   `screen/src/interaction/keyboard.ts` · `keyboard.test.ts`, `recording.spec.ts`

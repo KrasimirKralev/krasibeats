@@ -379,7 +379,11 @@ describe('input and output', () => {
       text: 'Input: Duo USB is your choice, but it is not connected',
       todo: 'Plug it in, or choose another one in the AUDIO panel',
     });
-    expect(check('output', { audio: { output: gone } }).state).toBe('fix');
+    expect(check('output', { audio: { output: gone } })).toMatchObject({
+      state: 'fix',
+      text: 'Output: Duo USB is your choice, but it is not connected',
+      todo: 'Connect it, or choose another one: click OUT at the bottom of the window',
+    });
   });
 
   it('none at all: plug one in', () => {

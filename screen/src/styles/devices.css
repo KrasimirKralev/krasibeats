@@ -1,14 +1,26 @@
-/* Styles of the AUDIO panel and the device words in the status bar. */
+/* Styles of the AUDIO panel, the two devices in the status bar and the menu over the output. */
 
-/* The device in use: a button with its name and how it is. A long name gives way, never the word
-   after it. */
-.status .devbtn { flex: none; height: 22px; padding: 0 8px; border: 2px solid var(--ink);
-  background: var(--panel); color: var(--text); font: 800 10px var(--font-ui);
-  letter-spacing: .06em; white-space: nowrap; }
-.status .devbtn .dv-name { display: inline-block; max-width: 190px; overflow: hidden;
-  text-overflow: ellipsis; vertical-align: bottom; }
-.status .devbtn.away { background: var(--rec); color: var(--on); }
-.status .devbtn[aria-expanded='true'] { background: var(--accent); color: var(--on); }
+/* The devices in use, IN and OUT side by side: buttons with a name and how it is. A long name
+   gives way, and in a crowded bar any name down to 40 px; never the words beside it. */
+.status :is(.devbtn, .outbtn) { display: inline-grid; align-items: center; height: 22px;
+  grid-template-columns: auto minmax(40px, max-content) auto; padding: 0 8px;
+  border: 2px solid var(--ink); background: var(--panel); color: var(--text);
+  font: 800 10px var(--font-ui); letter-spacing: .06em; white-space: pre; }
+/* 8 px between the two, whatever the bar's own gap is (app.css, song.css). */
+.status .outbtn { margin-left: -14px; }
+@media (max-width: 1439px) { .status .outbtn { margin-left: -8px; } }
+.status .dv-name { max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+/* Where the window is narrower the two devices come before long names and the driver. */
+@media (max-width: 1599px) { .status .dv-name { max-width: 116px; } }
+@media (max-width: 1679px) { .status .driver { display: none; } }
+.status .away { background: var(--rec); color: var(--on); }
+.status :is(.devbtn, .outbtn)[aria-expanded='true'] { background: var(--accent);
+  color: var(--on); }
+
+/* The menu over OUT: a tick at the one that is chosen, and what else there is to say. */
+.menu.ctx .out-name { margin-right: auto; }
+.menu .out-tick { width: 14px; flex: none; }
+.menu .out-line { padding-left: 20px; font: 700 12px var(--font-ui); text-transform: none; }
 
 /* AUDIO: the lists scroll between the head and USE THIS, which always show. */
 .audiop { width: 480px; display: flex; flex-direction: column; overflow: hidden; }

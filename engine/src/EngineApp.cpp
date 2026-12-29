@@ -239,6 +239,16 @@ bool EngineApp::start (juce::String& error)
         });
     };
 
+    // Posted after the driver's onLatencyChanged, so what the event says is already in use.
+    driver->onOutputChanged = [weak]
+    {
+        juce::MessageManager::callAsync ([weak]
+        {
+            if (weak != nullptr)
+                weak->outputChanged();
+        });
+    };
+
     // Posted after the driver's onDeviceChanged, so the take is saved before the exit.
     driver->onServerLost = [weak]
     {
@@ -389,6 +399,7 @@ juce::var EngineApp::handleRequest (const juce::var& request)
             edit->getTransport().setPosition (mirror->beatToTime (json::num (request, "beat")));
             result = json::object();
         }
+        else if (type == "output.set")          result = outputSet (request);
         else if (type == "record.start")        result = recordStart (request);
         else if (type == "record.stop")         result = recordStop ("stopped");
         else if (type == "render")
@@ -446,6 +457,31 @@ juce::var EngineApp::hello()
 
     json::set (r, "midiInputs", midi);
     json::set (r, "deviceOk", driver->isDeviceOk());
+    json::set (r, "output", outputState());
+    return r;
+}
+
+juce::var EngineApp::outputState() const
+{
+    const auto output = driver->getOutput();
+    auto o = json::object();
+    json::set (o, "ready", output.known);
+    json::set (o, "ok", output.ok());
+    json::set (o, "port", output.port);
+    json::set (o, "move", output.move);
+    json::set (o, "roundTrip", driver->getRoundTripLatency());
+    return o;
+}
+
+// Moves the sound to another output without a pause. The answer only says that it was understood:
+// the "output" event with this number says where the sound goes now, once a take can start on it.
+juce::var EngineApp::outputSet (const juce::var& request)
+{
+    require (! recordRequested, "a take is running: it is put right by the delay of the output it began on");
+    const auto move = driver->setOutputMatch (json::str (request, "match"));
+    require (move > 0, "this engine cannot change its output");
+    auto r = json::object();
+    json::set (r, "move", move);
     return r;
 }
 
@@ -986,6 +1022,7 @@ juce::var EngineApp::virtualCommand (const juce::String& type, const juce::var& 
     }
     else if (type == "virtual.unplug")  vd->setPlugged (false);
     else if (type == "virtual.replug")  vd->setPlugged (true);
+    else if (type == "virtual.output")  vd->setOutputPlugged (json::str (request, "match"), json::flag (request, "on"));
     else if (type == "virtual.capture")
     {
         if (json::flag (request, "on"))
@@ -1115,6 +1152,13 @@ void EngineApp::serverLost()
         if (weak != nullptr && weak->onExit)
             weak->onExit (1);
     });
+}
+
+void EngineApp::outputChanged()
+{
+    auto ev = outputState();
+    json::set (ev, "event", "output");
+    sendEvent (ev);
 }
 
 void EngineApp::deviceChanged (bool ok, const juce::String& message)

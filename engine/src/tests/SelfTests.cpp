@@ -1607,6 +1607,20 @@ public:
             expect (chooseOutputs (fake, us, "Scarlett", {}).ports.isEmpty());
         }
 
+        beginTest ("a match that is a whole client name also takes a sink made of others");
+        {
+            const juce::String left = "mixer/Both screens:playback_FL", right = "mixer/Both screens:playback_FR";
+            const std::vector<PlaybackPort> screens { { right, false }, { "Both screens left:playback_FL", false }, { left, false }, { aux0, true } };
+            expect (chooseOutputs (screens, us, "mixer/Both screens:", {}).ports == juce::StringArray { left, right });
+            expect (chooseOutputs (screens, us, "Both screens:", {}).ports.isEmpty(), "part of a name is not the name");
+        }
+
+        beginTest ("a device comes before a virtual sink of the same name");
+        {
+            const std::vector<PlaybackPort> twins { { "Box:playback_FL", false }, { "Box:playback_FR", false }, { "Box:playback_AUX0", true } };
+            expect (chooseOutputs (twins, us, "Box:", {}).ports == juce::StringArray { "Box:playback_AUX0", "Box:playback_AUX0" });
+        }
+
         beginTest ("our own ports are never picked");
         {
             const std::vector<PlaybackPort> ours { { us + "Scarlett_in", true }, { aux0, true } };
@@ -1628,6 +1642,123 @@ public:
             auto none = chooseOutputs (desk, us, {}, "no_such_sink");
             expect (none.keepAsIs, "a sink with no ports changes nothing, as before");
         }
+
+        // A device that is awake tells its delay with the link. One that has to wake up tells it
+        // later, and until then there is a number too: the one from before, or a block.
+        beginTest ("a delay that is told with the link counts after a while");
+        {
+            DelaySettling s;
+            expect (! s.add (0, 256));
+            expect (! s.add (50, 812)); // the link's own news takes a moment
+            expect (! s.add (50 + DelaySettling::still, 812));
+            expect (! s.add (DelaySettling::guess - 1, 812));
+            expect (s.add (DelaySettling::guess, 812));
+        }
+
+        beginTest ("a delay that is told later counts once it stood still");
+        {
+            DelaySettling s;
+            const double told = DelaySettling::atOnce + 100;
+            expect (! s.add (0, 812));
+            expect (! s.add (told, 10876));
+            expect (! s.add (told + DelaySettling::still - 1, 10876));
+            expect (s.add (told + DelaySettling::still, 10876));
+            DelaySettling sleeper;
+            expect (! sleeper.add (0, 812));
+            expect (! sleeper.add (DelaySettling::guess - 50, 10876));
+            expect (! sleeper.add (DelaySettling::guess, 10876));
+            expect (sleeper.add (DelaySettling::guess - 50 + DelaySettling::still, 10876));
+        }
+
+        beginTest ("a delay that never settles is waited for only so long");
+        {
+            DelaySettling s;
+
+            for (int i = 1; i <= 25; ++i)
+                expect (! s.add (i * 100.0 - 50.0, i));
+
+            expect (s.add (DelaySettling::longest, 26));
+        }
+    }
+};
+
+// output.set: the sound moves to another output while the song goes on, without starting again.
+class OutputMoveTests : public juce::UnitTest
+{
+public:
+    OutputMoveTests() : juce::UnitTest ("output move", "kb") {}
+
+    void runTest() override
+    {
+        const auto toTv = [] { return args ({ { "match", "Living room TV:" } }); };
+
+        beginTest ("hello says where the sound goes");
+        TestEngine te;
+        auto now = te.request ("hello")["output"];
+        expect ((bool) now["ready"] && (bool) now["ok"], json::stringify (now));
+        expect (now["port"].toString().isNotEmpty(), json::stringify (now));
+        expect (now.hasProperty ("move") && (int) now["move"] == 0, json::stringify (now));
+
+        beginTest ("the song goes on while its sound moves");
+        SongBuilder sb;
+        sb.audioClip (sb.track ("g"), "c1", 0.0, 8.0, writeTone ("move-tone.wav", 4.0, 440.0, 0.5f));
+        te.setSong (sb.build());
+        te.request ("transport.play", args ({ { "from", 0.0 } }));
+        const auto before = te.process (0.5);
+        te.events.clear();
+        const auto answer = te.request ("output.set", toTv());
+        expect ((bool) answer["ok"] && (int) answer["move"] == 1, json::stringify (answer));
+        const auto after = te.process (0.5);
+        expect ((bool) te.request ("status")["playing"]);
+
+        for (double at = 0.1; at < 0.5; at += 0.01)
+            expectGreaterThan (peak (before, at, 0.01), 0.4f);
+
+        for (double at = 0.0; at < 0.49; at += 0.01)
+            expectGreaterThan (peak (after, at, 0.01), 0.4f);
+
+        beginTest ("an event says where it goes now");
+        auto moved = te.eventsNamed ("output");
+        expectEquals ((int) moved.size(), 1);
+
+        if (! moved.empty())
+        {
+            expect ((bool) moved.back()["ok"]);
+            expectEquals ((int) moved.back()["move"], (int) answer["move"]);
+            expectEquals (moved.back()["port"].toString(), juce::String ("Living room TV:playback_1"));
+            expectEquals ((int) moved.back()["roundTrip"], te.driver().getRoundTripLatency());
+        }
+
+        expectEquals (te.request ("hello")["output"]["port"].toString(), juce::String ("Living room TV:playback_1"));
+
+        beginTest ("an output that goes away, and one that is back, is an event");
+        te.events.clear();
+        te.request ("virtual.output", args ({ { "match", "Living room TV:" }, { "on", false } }));
+        TestEngine::pump();
+        te.request ("virtual.output", args ({ { "match", "Living room TV:" }, { "on", true } }));
+        TestEngine::pump();
+        moved = te.eventsNamed ("output");
+        expectEquals ((int) moved.size(), 2);
+
+        if (moved.size() == 2)
+        {
+            expect ((bool) moved[0]["ready"] && ! (bool) moved[0]["ok"], json::stringify (moved[0]));
+            expect ((bool) moved[1]["ok"], json::stringify (moved[1]));
+        }
+
+        beginTest ("a running take keeps the output it began on");
+        SongBuilder rec;
+        rec.track ("g", "in1", true);
+        TestEngine live (true);
+        live.setSong (rec.build());
+        const auto file = testRoot().getChildFile ("audio/output-move-take.wav");
+        juce::Array<juce::var> tracks { args ({ { "trackId", "g" }, { "input", "in1" }, { "file", file.getFullPathName() } }) };
+        live.request ("record.start", args ({ { "from", 0.0 }, { "countInBars", 0 }, { "tracks", tracks } }));
+        TestEngine::wait (0.3);
+        expect (! (bool) live.request ("output.set", toTv())["ok"]);
+        TestEngine::wait (0.2);
+        expectEquals (live.request ("record.stop")["takes"].size(), 1);
+        expect ((bool) live.request ("output.set", toTv())["ok"]);
     }
 };
 
@@ -1714,6 +1845,7 @@ static MonitorGeometryTests monitorGeometryTests;
 static AlignmentMatrixTests alignmentMatrixTests;
 static LoopbackFlagTests loopbackFlagTests;
 static OutputRoutingTests outputRoutingTests;
+static OutputMoveTests outputMoveTests;
 static ServerLostTests serverLostTests;
 static ExportHoldTests exportHoldTests;
 static AlignmentTests alignmentTests;

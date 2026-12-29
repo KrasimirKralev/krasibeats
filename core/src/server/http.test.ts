@@ -165,6 +165,8 @@ describe('HTTP API', () => {
         driver: 'virtual',
         deviceOk: true,
         device: 'Virtual input',
+        output: 'Virtual output',
+        outputOk: true,
         sampleRate: 48000,
       },
     });

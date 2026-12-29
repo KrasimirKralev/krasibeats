@@ -8,6 +8,12 @@ export type EngineRequest =
   | { id: number; type: 'transport.play'; from: Beats }
   | { id: number; type: 'transport.stop' }
   | { id: number; type: 'transport.locate'; beat: Beats }
+  /**
+   * Moves the sound, without a pause, to the output that `--output-match` with this text would
+   * take; empty follows the desktop's default. Answered at once with `{ move }`, a number: the
+   * `output` event with that number comes when a take may start on it. Refused in a take.
+   */
+  | { id: number; type: 'output.set'; match: string }
   | {
       id: number;
       type: 'record.start';
@@ -31,7 +37,25 @@ export type EngineRequest =
   | { id: number; type: 'virtual.midi'; events: { at: number; note: number; velocity: number }[] }
   | { id: number; type: 'virtual.unplug' }
   | { id: number; type: 'virtual.replug' }
+  /** The output of that name is away, or back. */
+  | { id: number; type: 'virtual.output'; match: string; on: boolean }
   | { id: number; type: 'virtual.capture'; on: boolean; file?: string };
+
+/** Where the engine's sound goes. */
+export interface OutputState {
+  /**
+   * False until the engine has looked for the first time, and after that while the delay of an
+   * output it has just been connected to is not known: the sound is there, a take has to wait.
+   */
+  ready: boolean;
+  ok: boolean;
+  /** The JACK name of the port that OUT L is connected to; empty when there is none. */
+  port: string;
+  /** The last `output.set` that is done, by the number it was answered with; 0: none yet. */
+  move: number;
+  /** Samples from the outputs back into the inputs, by which a take is put right. */
+  roundTrip: number;
+}
 
 export interface HelloReply {
   engine: string;
@@ -42,6 +66,8 @@ export interface HelloReply {
   inputs: { id: 'in1' | 'in2'; name: string; connected: boolean }[];
   midiInputs: string[];
   deviceOk: boolean;
+  /** Missing in an engine that has to start again for another output (before 1.4). */
+  output?: OutputState;
 }
 
 export interface RecordedTake {
@@ -99,5 +125,6 @@ export type EngineEvent =
       master: [number, number];
     }
   | { event: 'device'; ok: boolean; message: string }
+  | ({ event: 'output' } & OutputState)
   | { event: 'recorded'; result: RecordStopReply; reason: 'stopped' | 'device-lost' }
   | { event: 'log'; level: 'info' | 'warn' | 'error'; message: string };

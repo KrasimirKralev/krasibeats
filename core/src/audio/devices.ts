@@ -4,7 +4,9 @@
 // The engine knows a device only by its JACK port names, `<node.description>:<port.name>`: it takes
 // the hardware ports whose name contains a text, sorts them without case and uses the first two
 // (engine/src/JackDriver.cpp, OutputRouting.h). So a device is offered only when it has hardware
-// ports, and its text is tried against every port of this PC before it is used.
+// ports, and its text is tried against every port of this PC before it is used. An output may also
+// be a sink made of others, like two screens that play the same: the engine takes it by its whole
+// name.
 import { execFile } from 'node:child_process';
 import { UserError } from '../errors.ts';
 
@@ -12,7 +14,9 @@ export interface AudioDevice {
   /** Stays the same when the device is plugged in again. */
   id: string;
   name: string;
-  /** Hardware channels; the engine uses the first two. */
+  /** For the status bar and its menu; no two devices of a list have the same. */
+  short: string;
+  /** Channels; the engine uses the first two. */
   channels: number;
   /** The desktop uses this one unless told otherwise. */
   isDefault: boolean;
@@ -45,6 +49,8 @@ export interface AudioGraph {
 export interface SavedDevice {
   id: string;
   name: string;
+  /** Only where the name does not tell it: a screen's own name. */
+  short?: string;
   match: string;
   card?: string;
 }
@@ -90,6 +96,8 @@ interface Node {
   hidden: boolean;
   /** The names of its hardware ports. */
   ports: string[];
+  /** The names of its other ports for sound, without the monitors. */
+  softPorts: string[];
   priority: number;
   card?: Card;
 }
@@ -169,6 +177,7 @@ function nodesOf(dump: unknown, direction: Direction): Node[] {
       props,
       hidden: mediaClass.endsWith('/Internal'),
       ports: [],
+      softPorts: [],
       priority: Number(props['priority.session']) || 0,
       ...(card ? { card } : {}),
     });
@@ -177,10 +186,11 @@ function nodesOf(dump: unknown, direction: Direction): Node[] {
   for (const object of objectsOf(dump, 'Port')) {
     const props = object.info?.props ?? {};
     const name = text(props['port.name']);
-    // Only hardware ports: monitors, loopbacks and filters do not carry the flag.
-    if (!name || props['port.direction'] !== wanted || !yes(props['port.physical'])) continue;
+    if (!name || props['port.direction'] !== wanted || yes(props['port.monitor'])) continue;
     if (!/audio/.test(text(props['format.dsp']) ?? '')) continue;
-    nodes.get(Number(props['node.id']))?.ports.push(name);
+    // Loopbacks, filters and sinks made of others do not carry the flag.
+    const node = nodes.get(Number(props['node.id']));
+    (yes(props['port.physical']) ? node?.ports : node?.softPorts)?.push(name);
   }
   return [...nodes.values()];
 }
@@ -214,6 +224,23 @@ function groupsOf(nodes: Node[]): Group[] {
     if (behind.length === 1) behind[0]!.aliases.push(front);
   }
   return groups;
+}
+
+/**
+ * The sinks made of others that a player can choose. Not the fronts of a split interface, which are
+ * its own names, and not the silent one the session manager makes while there is no sound card.
+ */
+function madeSinksOf(nodes: Node[], groups: Group[]): Node[] {
+  const fronts = new Set(groups.flatMap((g) => g.aliases));
+  return nodes.filter(
+    (n) =>
+      n.ports.length === 0 &&
+      n.softPorts.length > 0 &&
+      !n.hidden &&
+      !fronts.has(n) &&
+      n.props['api.alsa.split.name'] === undefined &&
+      n.name !== 'auto_null',
+  );
 }
 
 const firstChannel = (node: Node): number =>
@@ -252,20 +279,50 @@ function chooseMatch(group: Group, groups: Group[]): { match: string; twin?: tru
   return match === undefined ? { match: first, twin: true } : { match };
 }
 
-function nameOf(group: Group, groups: Group[]): string {
+function nameOf(group: Group, groups: Group[]): { name: string; short: string } {
   const node = group.nodes[0]!;
   const { card, nick } = node;
+  const plain = (name: string) => ({ name, short: shortDeviceName(name) });
   const onCard = groups.filter((g) => card && g.nodes[0]!.card === card).length;
-  if (onCard === 1 && card?.description) return card.description;
+  if (onCard === 1 && card?.description) return plain(card.description);
   const shared = commonStart(group.nodes.map((n) => n.description)).trim();
   const name = shared || node.description;
   // The ports of a graphics card carry the name of the screen that is plugged in.
   const screen = nick && nick !== card?.nick && !name.toUpperCase().includes(nick.toUpperCase());
-  return screen ? `${name} (${nick})` : name;
+  return screen ? { name: `${name} (${nick})`, short: shortDeviceName(nick) } : plain(name);
+}
+
+/** The second and every later device of the same name gets a number. */
+function numbered(devices: FoundDevice[], key: 'name' | 'short'): void {
+  const seen = new Map<string, number>();
+  for (const device of devices) {
+    const name = device[key];
+    const count = (seen.get(name) ?? 0) + 1;
+    seen.set(name, count);
+    if (count > 1) device[key] = `${name} (${count})`;
+  }
+}
+
+/** A sink made of others: the engine knows it by its whole client name only. */
+function madeSink(node: Node, nodes: Node[], chosen: string | undefined): FoundDevice {
+  const twin = nodes.some((n) => n !== node && n.client === node.client);
+  return {
+    id: node.name,
+    name: node.description,
+    short: shortDeviceName(node.description),
+    channels: node.softPorts.length,
+    isDefault: node.name === chosen,
+    match: `${node.client}:`,
+    ...(twin ? { twin } : {}),
+    clients: [node.client],
+    nodes: [node.name],
+    priority: node.priority,
+  };
 }
 
 function devicesOf(dump: unknown, direction: Direction): FoundDevice[] {
-  const groups = groupsOf(nodesOf(dump, direction));
+  const nodes = nodesOf(dump, direction);
+  const groups = groupsOf(nodes);
   const chosen = defaultNode(dump, `default.audio.${direction === 'input' ? 'source' : 'sink'}`);
   const devices = groups.map((group): FoundDevice => {
     const fronts = [...group.aliases].sort((a, b) => firstChannel(a) - firstChannel(b));
@@ -273,7 +330,7 @@ function devicesOf(dump: unknown, direction: Direction): FoundDevice[] {
     const card = group.nodes[0]!.card?.name;
     return {
       id: all[0]!.name,
-      name: nameOf(group, groups),
+      ...nameOf(group, groups),
       channels: jackPorts(group.nodes).length,
       isDefault: all.some((n) => n.name === chosen),
       ...chooseMatch(group, groups),
@@ -283,13 +340,10 @@ function devicesOf(dump: unknown, direction: Direction): FoundDevice[] {
       priority: Math.max(...all.map((n) => n.priority)),
     };
   });
-  const seen = new Map<string, number>();
-  for (const device of devices) {
-    const { name } = device;
-    const count = (seen.get(name) ?? 0) + 1;
-    seen.set(name, count);
-    if (count > 1) device.name = `${name} (${count})`;
-  }
+  if (direction === 'output')
+    devices.push(...madeSinksOf(nodes, groups).map((node) => madeSink(node, nodes, chosen)));
+  numbered(devices, 'name');
+  numbered(devices, 'short');
   return devices.sort(
     (a, b) => Number(b.isDefault) - Number(a.isDefault) || b.priority - a.priority,
   );
@@ -321,8 +375,14 @@ export function hasSoundCards(dump: unknown): boolean {
 }
 
 export function savedDevice(device: FoundDevice): SavedDevice {
-  const { id, name, match, card } = device;
-  return { id, name, match, ...(card ? { card } : {}) };
+  const { id, name, short, match, card } = device;
+  const told = short === shortDeviceName(name);
+  return { id, name, ...(told ? {} : { short }), match, ...(card ? { card } : {}) };
+}
+
+/** What the status bar calls a chosen device, also while it is away. */
+export function shortSavedName({ name, short }: SavedDevice): string {
+  return short ?? shortDeviceName(name);
 }
 
 /** The saved device among those here now: by its node, or by its card when that has only one. */
@@ -343,9 +403,15 @@ export function bufferSizeOf(audio: AudioSettings | undefined): number {
 }
 
 function savedPart(raw: unknown): SavedDevice | undefined {
-  const { id, name, match, card } = (raw ?? {}) as Record<string, unknown>;
+  const { id, name, short, match, card } = (raw ?? {}) as Record<string, unknown>;
   if (typeof id !== 'string' || typeof name !== 'string' || typeof match !== 'string') return;
-  return { id, name, match, ...(typeof card === 'string' ? { card } : {}) };
+  return {
+    id,
+    name,
+    ...(typeof short === 'string' ? { short } : {}),
+    match,
+    ...(typeof card === 'string' ? { card } : {}),
+  };
 }
 
 /** `settings.audio` as it can be used: a part somebody broke by hand counts as automatic. */
@@ -360,6 +426,20 @@ export function audioSettings(raw: unknown): AudioSettings {
 }
 
 /**
+ * The text that takes the engine's outputs to the saved choice; an empty one follows the desktop's
+ * default. The same for an engine that starts and for one that runs.
+ */
+export function outputMatchOf(
+  audio: AudioSettings | undefined,
+  graph: Pick<AudioGraph, 'outputs'> | null,
+): string {
+  const { output } = audio ?? {};
+  if (!output) return '';
+  const match = findDevice(graph?.outputs ?? [], output)?.match ?? output.match;
+  return match.trim() ? match : '';
+}
+
+/**
  * The engine's arguments for the saved choice. A chosen device that is not here keeps its saved
  * text, so it connects when it is plugged in: sound never moves to another device by itself.
  * Without `--output-match` the engine follows the desktop's default output.
@@ -368,15 +448,15 @@ export function engineArguments(
   audio: AudioSettings | undefined,
   graph: AudioGraph | null,
 ): string[] {
-  const { input, output } = audio ?? {};
+  const { input } = audio ?? {};
   const inputMatch = input
     ? (findDevice(graph?.inputs ?? [], input)?.match ?? input.match)
     : automaticInput(graph)?.match;
-  const outputMatch = output && (findDevice(graph?.outputs ?? [], output)?.match ?? output.match);
+  const outputMatch = outputMatchOf(audio, graph);
   return [
     '--input-match',
     inputMatch?.trim() ? inputMatch : NO_INPUT_MATCH,
-    ...(outputMatch?.trim() ? ['--output-match', outputMatch] : []),
+    ...(outputMatch ? ['--output-match', outputMatch] : []),
     '--block-size',
     String(bufferSizeOf(audio)),
   ];
@@ -386,10 +466,11 @@ const SHORT_NAME = 24;
 
 /** Short enough for the status bar: without the model's generation, cut at a word. */
 export function shortDeviceName(name: string): string {
-  const plain = name
+  let plain = name
     .replace(/\s*\(?\b\d+(st|nd|rd|th) gen\b\)?/i, '')
     .replace(/\s+/g, ' ')
     .trim();
+  if (plain.length > SHORT_NAME) plain = plain.replace(/\s*\([^()]*\)$/, '') || plain;
   if (plain.length <= SHORT_NAME) return plain || name;
   const cut = plain.slice(0, SHORT_NAME + 1);
   const space = cut.lastIndexOf(' ');

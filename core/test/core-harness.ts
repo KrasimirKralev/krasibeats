@@ -89,6 +89,20 @@ export const answerOf = (run: Promise<unknown>): Promise<string> =>
     (error: Error) => error.message,
   );
 
+/** A promise and what fulfils it. */
+export function gate(): { closed: Promise<void>; open: () => void } {
+  let open = () => {};
+  const closed = new Promise<void>((resolve) => (open = resolve));
+  return { closed, open };
+}
+
+/** A track that records what comes in, without a count-in. */
+export async function armTrack(h: Harness): Promise<void> {
+  const { trackId } = await h.run<{ trackId: string }>('track.add', { kind: 'audio' });
+  await h.run('track.arm', { trackId, on: true });
+  await h.run('countIn.set', { bars: 0 });
+}
+
 /** Pastes one audio clip (one take of `file`) on a track; returns its id. */
 export async function addAudioClip(
   h: Harness,

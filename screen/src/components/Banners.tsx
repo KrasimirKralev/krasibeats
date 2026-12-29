@@ -1,10 +1,11 @@
-import { openAudioPanel } from '../actions-devices.ts';
+import { openAudioPanel, openOutputMenu } from '../actions-devices.ts';
 import { server, setUi, ui, useStore } from '../api/store.ts';
 import { PathText } from './PathText.tsx';
 
 /**
- * Problems that must not be missed: core gone, engine gone, the audio interface unplugged, a
- * failed save, a file that could not be read at the start (that one stays until it is closed).
+ * Problems that must not be missed: core gone, engine gone, the audio interface unplugged, an
+ * output that is away, a failed save, a file that could not be read at the start (that one stays
+ * until it is closed).
  */
 export function Banners() {
   const conn = useStore(server, (s) => s.conn);
@@ -17,6 +18,11 @@ export function Banners() {
   const audioOpen = useStore(ui, (s) => s.songPanel === 'audio');
   const agentOpen = useStore(ui, (s) => s.agentOpen);
   const lost = conn !== 'open' && hasSong;
+  // Without a name there never was one: the status bar says so, and nothing went wrong. Not while
+  // another one is being chosen: it would lie over the panel's lists.
+  const running = !lost && engine.connected && !audioOpen;
+  const unplugged = running && !engine.deviceOk && engine.device;
+  const silent = running && engine.outputOk === false && engine.output;
   return (
     <div className={`banners${agentOpen ? ' beside-agent' : ''}`}>
       {notice && notice !== closedNotice && (
@@ -43,15 +49,22 @@ export function Banners() {
           Sound engine offline <span className="lbl">it restarts by itself</span>
         </div>
       )}
-      {/* Without a name there never was one: the status bar says so, and nothing went wrong. Not
-          while another one is being chosen: it would lie over the panel's lists. */}
-      {!lost && engine.connected && !engine.deviceOk && engine.device && !audioOpen && (
+      {unplugged && (
         <div className="banner disp" role="alert">
           Audio interface unplugged{' '}
           <span className="lbl">
             {engine.device}: plug it back in{engine.endedTake && ' · recording stopped'}
           </span>
           <button type="button" className="banner-ok" onClick={openAudioPanel}>
+            CHOOSE ANOTHER
+          </button>
+        </div>
+      )}
+      {/* The same box may be both: once is enough. */}
+      {silent && silent !== unplugged && (
+        <div className="banner disp" role="alert">
+          No sound <span className="lbl">{silent} is not connected</span>
+          <button type="button" className="banner-ok" onClick={() => void openOutputMenu()}>
             CHOOSE ANOTHER
           </button>
         </div>

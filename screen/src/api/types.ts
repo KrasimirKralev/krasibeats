@@ -15,6 +15,10 @@ export interface HelloEvent {
     sampleRate?: number;
     /** The input in use, or the one that is missing; absent when there never was one. */
     device?: string;
+    /** The output that the sound goes to, or the one it waits for. */
+    output?: string;
+    /** False: the sound goes nowhere. Absent while the engine has not said. */
+    outputOk?: boolean;
   };
   /** The last song did not open as saved: what the core did about it (until another song opens). */
   notice?: string;
@@ -56,6 +60,8 @@ export interface EngineEvent {
   deviceOk: boolean;
   message?: string;
   device?: string;
+  output?: string;
+  outputOk?: boolean;
 }
 
 export interface AgentFocus {

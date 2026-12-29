@@ -3,7 +3,14 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, describe, expect, it } from 'vitest';
-import { addAudioClip, answerOf, holdRequest, startHarness } from '../../test/core-harness.ts';
+import {
+  addAudioClip,
+  answerOf,
+  armTrack,
+  gate,
+  holdRequest,
+  startHarness,
+} from '../../test/core-harness.ts';
 import type { Harness } from '../../test/core-harness.ts';
 import { waitFor } from '../../test/helpers.ts';
 import { DumpBuilder } from '../../test/pw-dump-builder.ts';
@@ -93,6 +100,7 @@ class Desk implements AudioHost {
     const engine = this.h!.engine;
     await engine.close();
     await this.coming;
+    engine.defaultOutput = 'Duo USB 3rd Gen Pro:';
     engine.helloAs = {
       driver: 'jack',
       blockSize,
@@ -137,20 +145,6 @@ const settings = async () =>
     audio?: Record<string, unknown>;
   };
 
-/** A track that records what comes in, without a count-in. */
-async function armTrack(): Promise<void> {
-  const { trackId } = await h.run<{ trackId: string }>('track.add', { kind: 'audio' });
-  await h.run('track.arm', { trackId, on: true });
-  await h.run('countIn.set', { bars: 0 });
-}
-
-/** A promise and what fulfils it. */
-function gate(): { closed: Promise<void>; open: () => void } {
-  let open = () => {};
-  const closed = new Promise<void>((resolve) => (open = resolve));
-  return { closed, open };
-}
-
 const CHANGING = 'The audio device is changing: try again in a moment';
 
 afterEach(async () => {
@@ -163,11 +157,17 @@ describe('audio.devices', () => {
     await start(desk, desk);
     const reply = await h.run<DevicesReply>('audio.devices');
     expect(reply.inputs).toEqual([
-      { id: DUO, name: 'Duo USB 3rd Gen', channels: 2, isDefault: true },
-      { id: LAPTOP, name: 'Built-in Audio', channels: 2, isDefault: false },
+      { id: DUO, name: 'Duo USB 3rd Gen', short: 'Duo USB', channels: 2, isDefault: true },
+      {
+        id: LAPTOP,
+        name: 'Built-in Audio',
+        short: 'Built-in Audio',
+        channels: 2,
+        isDefault: false,
+      },
     ]);
     expect(reply.outputs).toEqual([
-      { id: DUO_OUT, name: 'Duo USB 3rd Gen', channels: 2, isDefault: true },
+      { id: DUO_OUT, name: 'Duo USB 3rd Gen', short: 'Duo USB', channels: 2, isDefault: true },
     ]);
     expect(reply).toMatchObject({
       input: null,
@@ -175,6 +175,7 @@ describe('audio.devices', () => {
       bufferSize: 256,
       inUse: { input: 'Duo USB 3rd Gen', output: 'Duo USB 3rd Gen' },
       canRestart: true,
+      canMove: true,
     });
   });
 
@@ -267,7 +268,7 @@ describe('audio.setDevices', () => {
   it('refuses in a take that the engine has not answered yet', async () => {
     const desk = new Desk();
     await start(desk, desk);
-    await armTrack();
+    await armTrack(h);
     const { reached, release } = holdRequest(h.engine, 'record.start');
     const rec = h.run('transport.record', { from: 0 });
     await reached;
@@ -282,7 +283,7 @@ describe('audio.setDevices', () => {
   it('lets nothing begin on the engine from the choice until the engine is back', async () => {
     const desk = new Desk();
     await start(desk, desk);
-    await armTrack();
+    await armTrack(h);
     const names = [
       'transport.record',
       'transport.play',
@@ -337,6 +338,7 @@ describe('audio.setDevices', () => {
     expect(inputs).toContainEqual({
       id: DUO,
       name: 'Duo USB 3rd Gen',
+      short: 'Duo USB',
       channels: 0,
       isDefault: false,
       missing: true,
@@ -545,7 +547,7 @@ describe('automatic follows the desktop', () => {
     desk.comesBackWith = { client: 'Built-in Audio Analog Stereo' };
     await start(desk, desk);
     await settle();
-    await armTrack();
+    await armTrack(h);
     const { reached, release } = holdRequest(h.engine, 'record.start');
     const rec = h.run('transport.record', { from: 0 });
     await reached;
@@ -565,7 +567,7 @@ describe('automatic follows the desktop', () => {
     desk.comesBackWith = { client: 'Built-in Audio Analog Stereo' };
     await start(desk, desk);
     await settle();
-    await armTrack();
+    await armTrack(h);
     const ended = gate();
     desk.ending = ended.closed;
     desk.comesBackWith = { client: 'Duo USB 3rd Gen Pro' };
@@ -601,7 +603,7 @@ describe('automatic follows the desktop', () => {
     desk.comesBackWith = { client: 'Built-in Audio Analog Stereo' };
     await start(desk, desk);
     await settle();
-    await armTrack();
+    await armTrack(h);
     const read = gate();
     let looks = 0;
     desk.dump = async () => {

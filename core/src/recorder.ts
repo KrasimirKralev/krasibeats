@@ -79,6 +79,7 @@ export class Recorder {
   /** transport.record (inside the queue). */
   async start(fromArg?: number): Promise<{ takeNumber: number }> {
     this.core.requireFreeEngine('Already recording');
+    this.core.audio.refuseWhileMoving();
     // Before anything is waited for: exports and a change of the audio device do not wait in the
     // queue, and would take the engine away under this take.
     this.starting = true;
@@ -97,6 +98,7 @@ export class Recorder {
   async again(): Promise<{ takeNumber: number; from: number; thrownAway?: number }> {
     const { core } = this;
     if (!this.active) core.requireFreeEngine();
+    core.audio.refuseWhileMoving();
     // Nothing beside the queue may take the engine between the two takes.
     this.starting = true;
     let thrown = false;

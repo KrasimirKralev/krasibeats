@@ -12,6 +12,7 @@ import type { Engine, EngineEvents, EngineRequestBody } from './engine.ts';
 import type {
   EngineEvent,
   HelloReply,
+  OutputState,
   RecordedMidi,
   RecordedTake,
   RecordStopReply,
@@ -86,6 +87,15 @@ export class FakeEngine extends EventEmitter<EngineEvents> implements Engine {
   helloAs: Partial<HelloReply> = {};
   /** Test hook: seconds at the start of the next takes in which nobody plays. */
   waits = 0;
+  /** The output that was asked for last, as `output.set` names it. */
+  outputMatch = '';
+  /** Test hook: the desktop's default output, which an empty match takes. */
+  defaultOutput = 'Virtual output:';
+  /**
+   * Test hook: when the sound has moved. Usually right after the answer; null: before the answer
+   * is out, as when both arrive in one piece.
+   */
+  moved: Promise<void> | null = Promise.resolve();
   private readonly tickMs: number;
   private isConnected = false;
   private hello: HelloReply | null = null;
@@ -96,6 +106,10 @@ export class FakeEngine extends EventEmitter<EngineEvents> implements Engine {
   private lastTickAt = 0;
   private lastMetersAt = 0;
   private deviceOk = true;
+  private readonly outputsAway = new Set<string>();
+  private outputAsked = 0;
+  /** The last move that is done. */
+  private output = { match: '', move: 0 };
   private rec: Recording | null = null;
 
   constructor(opts: FakeEngineOptions = {}) {
@@ -114,6 +128,8 @@ export class FakeEngine extends EventEmitter<EngineEvents> implements Engine {
   start(): void {
     if (this.isConnected) return;
     this.isConnected = true;
+    this.output = { match: this.outputMatch, move: 0 };
+    this.outputAsked = 0;
     this.hello = this.helloReply();
     this.lastMetersAt = performance.now();
     this.timer = setInterval(() => this.tick(), this.tickMs);
@@ -220,6 +236,9 @@ export class FakeEngine extends EventEmitter<EngineEvents> implements Engine {
         this.lastTickAt = performance.now();
         this.emitState();
         return {};
+      case 'output.set':
+        if (this.rec) throw new Error('a take is running');
+        return this.moveOutput(req.match);
       case 'record.start':
         return this.startRecording(req);
       case 'record.stop': {
@@ -243,6 +262,11 @@ export class FakeEngine extends EventEmitter<EngineEvents> implements Engine {
         this.deviceOk = true;
         this.emitEvent({ event: 'device', ok: true, message: 'Virtual device back' });
         return {};
+      case 'virtual.output':
+        if (req.on) this.outputsAway.delete(req.match);
+        else this.outputsAway.add(req.match);
+        if (req.match === this.output.match) this.emitOutput();
+        return {};
       case 'virtual.midi':
         this.rec?.midi.push(...req.events);
         return {};
@@ -252,6 +276,31 @@ export class FakeEngine extends EventEmitter<EngineEvents> implements Engine {
       default:
         throw new Error(`Unknown request ${(req as { type: string }).type}`);
     }
+  }
+
+  private moveOutput(match: string): { move: number } {
+    const move = ++this.outputAsked;
+    this.outputMatch = match;
+    const done = () => {
+      // Another one was asked for meanwhile: that one is told.
+      if (this.outputAsked !== move || !this.isConnected) return;
+      this.output = { match, move };
+      this.emitOutput();
+    };
+    if (this.moved) void this.moved.then(() => setImmediate(done));
+    else done();
+    return { move };
+  }
+
+  private outputState(): OutputState {
+    const { match, move } = this.output;
+    const ok = !this.outputsAway.has(match);
+    const port = ok ? `${match || this.defaultOutput}playback_1` : '';
+    return { ready: true, ok, port, move, roundTrip: 0 };
+  }
+
+  private emitOutput(): void {
+    this.emitEvent({ event: 'output', ...this.outputState() });
   }
 
   private helloReply(): HelloReply {
@@ -267,6 +316,7 @@ export class FakeEngine extends EventEmitter<EngineEvents> implements Engine {
       ],
       midiInputs: ['Virtual MIDI'],
       deviceOk: this.deviceOk,
+      output: this.outputState(),
       ...this.helloAs,
     };
   }

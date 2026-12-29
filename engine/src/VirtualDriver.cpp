@@ -87,6 +87,46 @@ void VirtualDriver::setReportedLatency (int samples)
         onLatencyChanged();
 }
 
+// Every name is an output of this card, unless a test said that it is away.
+OutputInfo VirtualDriver::getOutput() const
+{
+    std::lock_guard<std::mutex> lock (outputLock);
+    const auto device = outputMatch.isEmpty() ? juce::String ("Virtual output:") : outputMatch;
+    const auto port = outputsAway.contains (outputMatch) ? juce::String() : device + "playback_1";
+    return { port, outputMoves, true };
+}
+
+int VirtualDriver::setOutputMatch (const juce::String& match)
+{
+    int move = 0;
+    {
+        std::lock_guard<std::mutex> lock (outputLock);
+        outputMatch = match;
+        move = ++outputMoves;
+    }
+
+    if (onOutputChanged)
+        onOutputChanged();
+
+    return move;
+}
+
+void VirtualDriver::setOutputPlugged (const juce::String& match, bool plugged)
+{
+    const auto before = getOutput();
+    {
+        std::lock_guard<std::mutex> lock (outputLock);
+
+        if (plugged)
+            outputsAway.removeString (match);
+        else
+            outputsAway.addIfNotAlreadyThere (match);
+    }
+
+    if (! (getOutput() == before) && onOutputChanged)
+        onOutputChanged();
+}
+
 bool VirtualDriver::startCapture (const juce::File& file)
 {
     stopCapture();

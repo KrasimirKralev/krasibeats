@@ -1,5 +1,5 @@
 // Shapes the core emits and takes (events, options, the agent service) and its command queue.
-import type { AudioHost, AudioTimes } from './audio/device-service.ts';
+import type { AudioHost, AudioTimes, ShownDevices } from './audio/device-service.ts';
 import type { Core } from './core.ts';
 import type { Engine } from './engine/engine.ts';
 import type { ReadingState, RecordReaderOptions } from './import/record-reader.ts';
@@ -50,8 +50,8 @@ export interface CoreEvents {
   transport: [TransportState];
   meters: [MetersEvent];
   saved: [{ at: string; ok: boolean; error?: string }];
-  /** `device`: the input in use, or the one that was unplugged, short for the status bar. */
-  engine: [{ connected: boolean; deviceOk: boolean; message: string; device?: string }];
+  /** With the devices in use, or the ones that are missing, short for the status bar. */
+  engine: [{ connected: boolean; deviceOk: boolean; message: string } & ShownDevices];
   agent: [AgentEvent];
   recording: [{ takeNumber: number; tracks: string[] }];
   /** `nothing` (with `takeNumber`) only when a take that ran added no clip (docs/api.md). */

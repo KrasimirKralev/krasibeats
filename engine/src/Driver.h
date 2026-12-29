@@ -99,6 +99,17 @@ struct InputInfo
     bool connected = false;
 };
 
+// Where OUT L goes.
+struct OutputInfo
+{
+    juce::String port;  // a playback port's name, empty while nothing is connected
+    int move = 0;       // the last setOutputMatch() that is done, not one on its way
+    bool known = false; // false until the driver has looked, and while a new port's delay is not settled
+
+    bool ok() const { return port.isNotEmpty(); }
+    bool operator== (const OutputInfo& o) const { return port == o.port && move == o.move && known == o.known; }
+};
+
 class Driver
 {
 public:
@@ -121,12 +132,23 @@ public:
     // Samples between a sound leaving the outputs and coming back in (for record alignment).
     virtual int getRoundTripLatency() const { return 0; }
 
+    virtual OutputInfo getOutput() const { return {}; }
+
+    // Moves the outputs to another device while the song goes on; an empty match follows the
+    // default sink. Returns the number of this move, which getOutput() has once it is done and
+    // getRoundTripLatency() is the new device's. 0: this driver cannot.
+    virtual int setOutputMatch (const juce::String&) { return 0; }
+
     // Called from any thread when the interface disappears or comes back.
     std::function<void (bool ok, const juce::String& message)> onDeviceChanged;
 
     // Called from any thread when getRoundTripLatency() changes: JACK knows it only once the
     // ports are connected, after start().
     std::function<void()> onLatencyChanged;
+
+    // Called from any thread when getOutput() is another: after the first look, after each
+    // setOutputMatch(), when the device goes away or comes back, and when its delay is known.
+    std::function<void()> onOutputChanged;
 
     // Called from any thread when the sound server itself goes away: a JACK client cannot get
     // it back, so the engine exits and its unit starts it again.

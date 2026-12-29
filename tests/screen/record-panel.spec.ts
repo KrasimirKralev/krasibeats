@@ -241,7 +241,7 @@ test('closed it goes on: the status bar says so and brings it back, a toast tell
   await expect(button(page, 'Half · 64')).toBeEnabled();
 });
 
-for (const width of [1280, 1440, 1570])
+for (const width of [1280, 1440, 1570, 1600])
   test(`at ${width} px it leaves the undo buttons their place, beside a solo and a long device name`, async ({
     page,
     core,

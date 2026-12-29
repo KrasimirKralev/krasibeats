@@ -134,6 +134,7 @@ test('plain words: a reverb that is off says OFF, a drum hit is louder or softer
 
 for (const [width, height] of [
   [1280, 720],
+  [1440, 900],
   [1570, 824],
 ] as const) {
   test.describe(`at ${width}×${height}`, () => {

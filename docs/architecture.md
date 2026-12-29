@@ -56,8 +56,9 @@ Three rules follow from this picture:
 - **The core answers only this machine.** It listens on `127.0.0.1` and wants a token on every API
   request. See [Safety](agents.md#safety).
 
-The sound device is a setting. The core lists the devices PipeWire knows, saves your choice and
-starts the engine again with it. With no choice, it follows the desktop's default device.
+The sound device is a setting. The core lists the devices PipeWire knows and saves your choice.
+Another output is taken by the running engine, without a pause; for another input or block size the
+core starts the engine again. With no choice, it takes the desktop's default device.
 
 ## The life of an edit
 
