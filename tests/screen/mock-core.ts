@@ -206,6 +206,7 @@ export async function startMockCore(opts: MockOptions = {}): Promise<MockCore> {
   let refuse = false;
   let transport = { playing: false, recording: false, countIn: false, looping: false, beat: 0 };
   let recordFrom = 0;
+  let takes = 0;
   let ticker: ReturnType<typeof setInterval> | null = null;
   let turns = 0;
   let holdTurns = false;
@@ -326,6 +327,25 @@ export async function startMockCore(opts: MockOptions = {}): Promise<MockCore> {
       last = now;
       core.emit('transport', transport);
     }, 33);
+  };
+
+  /** Take 4, and one more for each time it is thrown away. */
+  const startTake = (from: number) => {
+    recordFrom = from;
+    takes += 1;
+    const { countInBars } = core.song.session;
+    const pre = opts.countIn ? prerollBeats(countInBars, core.song.timeSig) : 0;
+    transport = {
+      ...transport,
+      playing: true,
+      recording: true,
+      countIn: pre > 0,
+      beat: from - pre,
+    };
+    const takeNumber = takes + 3;
+    core.emit('recording', { takeNumber, tracks: ['t99'] });
+    tick();
+    return { takeNumber };
   };
 
   // Like the core: a tool event names the command and carries its label as `summary`.
@@ -1072,19 +1092,16 @@ export async function startMockCore(opts: MockOptions = {}): Promise<MockCore> {
       tick();
     },
     'transport.record': (a) => {
-      recordFrom = a.from ?? transport.beat;
-      const { countInBars } = core.song.session;
-      const pre = opts.countIn ? prerollBeats(countInBars, core.song.timeSig) : 0;
-      transport = {
-        ...transport,
-        playing: true,
-        recording: true,
-        countIn: pre > 0,
-        beat: recordFrom - pre,
-      };
-      core.emit('recording', { takeNumber: 4, tracks: ['t99'] });
+      takes = 0;
+      return startTake(a.from ?? transport.beat);
+    },
+    // As the core: the take goes, the window hears that it is over, and the next one begins.
+    'transport.retake': () => {
+      if (takes === 0) throw new Error('Nothing to try again yet: record a take first');
+      transport = { ...transport, playing: false, recording: false, countIn: false };
       tick();
-      return { takeNumber: 4 };
+      const thrownAway = takes + 3;
+      return { ...startTake(recordFrom), from: recordFrom, thrownAway };
     },
     'transport.stop': () => {
       transport = { ...transport, playing: false, recording: false, countIn: false };

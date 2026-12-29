@@ -389,7 +389,8 @@ export function afterTaps(action: Action): boolean {
   }
   const { playing, recording, countIn } = server.get().transport;
   const taking = recording || countIn;
-  const starts = action === 'record' ? !taking : action === 'playStop' && !playing && !taking;
+  const records = action === 'record' || action === 'retake';
+  const starts = records ? !taking : action === 'playStop' && !playing && !taking;
   if (!starts || tapState.get().bpm === null) return false;
   performAfter(setTapped(), action);
   return true;

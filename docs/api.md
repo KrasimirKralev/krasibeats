@@ -567,6 +567,7 @@ a track. `clear: true` lets go. A preview that is not refreshed for 3 s ends by 
 | `transport.stop` | `{}` | `{}` | – |
 | `transport.locate` | `{ beat }` | `{}` | – |
 | `transport.record` ‡ | `{ from? }` | `{ takeNumber }` | yes: the take, when it lands |
+| `transport.retake` ‡ | `{}` | `{ takeNumber, from, thrownAway? }` | yes: the old take's going, and the new one |
 
 `transport.play`, `transport.locate`, `transport.record` and, outside a take, `transport.stop` need
 the sound engine: without it they answer 400 "The sound engine is not running", and while it starts
@@ -583,6 +584,13 @@ records: only the player stops their take.
 `transport.record`: without `from` it starts at the play line, or at the loop start when the loop is
 on. 400 during an export, while the last take is not saved yet, when a take records already, when no
 track with an input is armed, and when the loop is on and `from` is not the loop start.
+
+`transport.retake`: takes the running take away, or the one recorded last, and records again from
+the beat where it started (with the loop on, from the loop start). `thrownAway` is its number: it
+goes as an undo step of its own, "Throw take N away". A take that is not the newest step any more
+stays, and so does one from other tracks than the armed ones or from another place; the recording
+starts all the same. 400 when nothing was recorded in this song since the core started or opened it,
+and whenever `transport.record` is refused: the take is still there then.
 
 ## Undo
 

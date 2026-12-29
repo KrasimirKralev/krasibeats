@@ -32,7 +32,7 @@ import { StatusBar } from './components/StatusBar.tsx';
 import { Timeline } from './components/Timeline.tsx';
 import { TopBar } from './components/TopBar.tsx';
 import { clampView, fitRange, songEnd } from './interaction/coords.ts';
-import { actionFor, isField, keysToFocus, repeats } from './interaction/keyboard.ts';
+import { actionFor, isField, isTakeKey, keysToFocus, repeats } from './interaction/keyboard.ts';
 import { inAnotherSong } from './interaction/record-job.ts';
 import { NOT_A_LINK } from './interaction/record-panel.ts';
 import { pruneSelection } from './interaction/selection.ts';
@@ -74,7 +74,7 @@ function useKeyboard(): void {
       perform(action, e.timeStamp);
     };
     const rest = (e: KeyboardEvent) => {
-      if (e.code !== 'F9') onKey(e);
+      if (!isTakeKey(e.code)) onKey(e);
     };
 
     // The key goes by its place on the keyboard, the browser's paste by its letter: where these are
@@ -116,12 +116,12 @@ function useKeyboard(): void {
     const follow = (e: Event) => {
       hand = e.target instanceof Element ? e.target.closest(BESIDE) : null;
     };
-    // Before anything that is open sees the key: F9, which no field or menu has a use for, and
-    // what takes clips away (Delete, Backspace, Ctrl+X). That is for the clips only when the hand
-    // is on the song, else the one chosen behind a menu or panel went. In the clip's own menu
+    // Before anything that is open sees the key: F9 and F10, which no field or menu has a use for,
+    // and what takes clips away (Delete, Backspace, Ctrl+X). That is for the clips only when the
+    // hand is on the song, else the one chosen behind a menu or panel went. In the clip's own menu
     // it means the clip.
     const first = (e: KeyboardEvent) => {
-      if (e.code === 'F9') return onKey(e);
+      if (isTakeKey(e.code)) return onKey(e);
       const action = read(e, isField(document.activeElement));
       if (action !== 'delete' && action !== 'cut') return;
       const over = !ui.get().ctxMenu && document.querySelector(OVER) !== null;
@@ -178,16 +178,19 @@ function useDroppedLinks(): void {
 }
 
 /**
- * The agent's own window has none of the song's keys but this one: F9 stops a take. The window with
- * the song starts it, at its cursor.
+ * The agent's own window has none of the song's keys but these two, and only during a take: F9
+ * stops it, F10 starts it again. The window with the song starts one, at its cursor.
  */
-function useStopKey(): void {
+function useTakeKeys(): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== 'F9') return;
+      if (!isTakeKey(e.code)) return;
       e.preventDefault();
       const { recording, countIn } = server.get().transport;
-      if (!e.repeat && (recording || countIn)) void run('transport.stop');
+      if (e.repeat || !(recording || countIn)) return;
+      const action = read(e, false);
+      if (action === 'record') void run('transport.stop');
+      else if (action === 'retake') void run('transport.retake');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -343,7 +346,7 @@ export function App() {
 
 export function AgentRoot() {
   useBodyStyle();
-  useStopKey();
+  useTakeKeys();
   return (
     <div className="solo">
       {/* Without a token the panel would look usable while every message fails. */}

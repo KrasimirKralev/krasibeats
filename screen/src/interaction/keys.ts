@@ -19,6 +19,7 @@ type Group = 'PLAY AND RECORD' | 'VIEW' | 'EDIT' | 'PANELS';
 const WORDS: Record<Action, readonly [Group, string]> = {
   playStop: ['PLAY AND RECORD', 'Play, or stop'],
   record: ['PLAY AND RECORD', 'Record, or stop the take'],
+  retake: ['PLAY AND RECORD', 'Throw the take away, record it again'],
   loop: ['PLAY AND RECORD', 'Loop the selection, or loop off'],
   home: ['PLAY AND RECORD', 'Back to bar 1'],
   marker: ['PLAY AND RECORD', 'Put a marker at the play line'],

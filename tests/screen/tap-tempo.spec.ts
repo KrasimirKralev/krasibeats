@@ -202,6 +202,29 @@ for (const [name, start, command] of [
   });
 }
 
+test('F10 right after the taps: the song has the tempo first, then the place is recorded again', async ({
+  page,
+  core,
+}) => {
+  await openApp(page, core);
+  await page.keyboard.press('F9');
+  await expect(page.locator('.t-rec')).toHaveClass(/rolling/);
+  await page.keyboard.press('F9');
+  await expect(page.locator('.t-rec')).not.toHaveClass(/rolling/);
+  await holdTime(page);
+  core.holdCommand('song.setTempo', true);
+  await tap(page, 4, 400);
+  await expect(number(page)).toHaveText('150');
+  await page.keyboard.press('F10');
+  await core.waitFor('song.setTempo');
+  await page.clock.runFor(200);
+  const names = () => core.edits().map((c) => c.name);
+  expect(names()).toEqual(['transport.record', 'transport.stop', 'song.setTempo']);
+  core.holdCommand('song.setTempo', false);
+  await core.waitFor('transport.retake');
+  expect(names().slice(2)).toEqual(['song.setTempo', 'transport.retake']);
+});
+
 test('the core refuses: the number goes back and the reason is said', async ({ page, core }) => {
   await openApp(page, core);
   await holdTime(page);

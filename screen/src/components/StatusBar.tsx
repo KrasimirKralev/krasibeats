@@ -9,6 +9,9 @@ import { ReadingPill } from './RecordPanel.tsx';
 
 // CTRL+K stands on the AGENT button; `?` shows every other key.
 const DEFAULT_HINT = 'SPACE PLAY · F9 REC · CTRL+Z UNDO · ? KEYS';
+/** While a take runs, and as long as it is the newest step: the key that throws it away. */
+const TAKE_HINT = 'F9 STOP · F10 TRY AGAIN FROM THE START';
+const TAKEN_HINT = 'SPACE PLAY · F10 TRY AGAIN · CTRL+Z UNDO';
 
 function useNow(ms: number): number {
   const [now, setNow] = useState(() => Date.now());
@@ -52,6 +55,10 @@ export function StatusBar() {
   const canRedo = useStore(server, (s) => s.canRedo);
   const undoLabel = useStore(server, (s) => s.undoLabel);
   const redoLabel = useStore(server, (s) => s.redoLabel);
+  const taking = useStore(server, (s) => s.transport.recording || s.transport.countIn);
+  const taken = canUndo && undoLabel?.startsWith('Record take ') === true;
+  // In a take the pointer still lies where the start was clicked, and nobody's hand is on it.
+  const hints = taking ? TAKE_HINT : (hint ?? (taken ? TAKEN_HINT : DEFAULT_HINT));
   const now = useNow(1000);
   // What ↶ and ↷ would do, in the core's own words for the step.
   const undoText = canUndo ? `Undo ${undoLabel || 'the last step'} (Ctrl+Z)` : 'Nothing to undo';
@@ -146,7 +153,7 @@ export function StatusBar() {
           <span className="hl">{canRedo ? redoLabel || 'Redo' : 'Redo'}</span>
         </button>
       </span>
-      <span className="hints">{hint ?? DEFAULT_HINT}</span>
+      <span className="hints">{hints}</span>
     </footer>
   );
 }

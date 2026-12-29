@@ -4,6 +4,7 @@
 export type Action =
   | 'playStop'
   | 'record'
+  | 'retake'
   | 'split'
   | 'duplicate'
   | 'join'
@@ -48,13 +49,21 @@ export interface KeyInput {
   shift: boolean;
   alt: boolean;
   meta: boolean;
-  /** Focus is in a text field or a select: only Esc, F9 and Ctrl+K stay global. */
+  /** Focus is in a text field or a select: only Esc, Ctrl+K and `TAKE_KEYS` stay global. */
   inField: boolean;
+}
+
+/** They type nothing, so a take starts, stops and starts again from wherever the hand is. */
+const TAKE_KEYS: Record<string, Action> = { F9: 'record', F10: 'retake' };
+
+/** A key for the take: no field, menu or panel has a use for it, and none may keep it. */
+export function isTakeKey(code: string): boolean {
+  return TAKE_KEYS[code] !== undefined;
 }
 
 const PLAIN: Record<string, Action> = {
   Space: 'playStop',
-  F9: 'record',
+  ...TAKE_KEYS,
   Delete: 'delete',
   Backspace: 'delete',
   Equal: 'zoomIn',
@@ -109,9 +118,8 @@ export function actionFor(k: KeyInput): Action | null {
   if (k.alt) return mod || k.inField ? null : ((k.shift ? ALT_SHIFT : ALT)[k.code] ?? null);
   if (k.inField) {
     if (k.code === 'Escape') return 'escape';
-    // It types nothing: a take starts and stops from wherever the hand is.
-    if (k.code === 'F9' && !mod && !k.shift) return 'record';
-    return mod && k.code === 'KeyK' ? 'agent' : null;
+    if (mod) return k.code === 'KeyK' ? 'agent' : null;
+    return k.shift ? null : (TAKE_KEYS[k.code] ?? null);
   }
   if (mod) {
     if (k.code === 'KeyZ' && k.shift) return 'redo';

@@ -19,9 +19,9 @@ import {
   nextTakeNumber,
   takeFileName,
 } from './model/recording.ts';
-import { defaultTrackSession, makeTrack } from './model/song-factory.ts';
+import { defaultTrackSession, makeTrack, takeContent } from './model/song-factory.ts';
 import { beatsPerBar, fileStamp, MIN_CLIP_BEATS, secondsPerBeat } from './model/time.ts';
-import type { Song } from './model/types.ts';
+import type { Song, Track } from './model/types.ts';
 import { deleteJournal, readJournal, writeJournal } from './store/journal.ts';
 import type { Journal, JournalTrack } from './store/journal.ts';
 
@@ -33,8 +33,13 @@ export function prerollBeats(countInBars: number, timeSig: [number, number]): nu
   return countInBars > 0 ? countInBars * beatsPerBar(timeSig) + (0.5 * 4) / timeSig[1] : 0;
 }
 
+/** What the history calls a landed take. */
+const takeLabel = (takeNumber: number) => `Record take ${takeNumber}`;
+
 export class Recorder {
   private active: Journal | null = null;
+  /** The take that ran last, for `again`. */
+  private last: { songDir: string; journal: Journal } | null = null;
   /** REC was pressed and the engine has not answered yet: this may take seconds. */
   private starting = false;
   /** Every take file landed by this core, so a late duplicate never lands twice. */
@@ -53,6 +58,11 @@ export class Recorder {
   /** A take counts from the start of `transport.record` until it is in the song. */
   get isRecording(): boolean {
     return this.starting || this.active !== null;
+  }
+
+  /** The journal of the running take. */
+  get running(): Journal | null {
+    return this.active;
   }
 
   /** The running take as the `recording` event names it (for clients that connect mid-take). */
@@ -78,7 +88,56 @@ export class Recorder {
     }
   }
 
-  private async begin(fromArg?: number): Promise<{ takeNumber: number }> {
+  /**
+   * transport.retake (inside the queue): the running take, or the one recorded last, was no good.
+   * It goes, as a step of its own so that undo has it, and the same place is recorded again. A
+   * take the player went on from stays: a later edit, other tracks armed, a loop somewhere else.
+   */
+  async again(): Promise<{ takeNumber: number; from: number; thrownAway?: number }> {
+    const { core } = this;
+    if (!this.active) core.requireFreeEngine();
+    // Nothing beside the queue may take the engine between the two takes.
+    this.starting = true;
+    let thrown = false;
+    try {
+      if (this.active) {
+        await this.stop('again');
+        if (this.active) {
+          throw new UserError('The take did not stop: wait a moment, then try again');
+        }
+        core.transportStopped();
+      }
+      if (this.last?.songDir !== core.songDir) {
+        throw new UserError('Nothing to try again yet: record a take first');
+      }
+      const { takeNumber, start, tracks } = this.last.journal;
+      // Whatever is refused is refused here, while the take is still there.
+      const { armed, from } = await this.plan(core.song.session.loop.on ? undefined : start);
+      const samePlace =
+        Math.abs(from - start) < 1e-9 &&
+        armed.length === tracks.length &&
+        armed.every((t) => tracks.some((k) => k.trackId === t.id));
+      const before = samePlace ? core.undo.before(takeLabel(takeNumber)) : undefined;
+      if (before) {
+        core.applyInternalEdit(`Throw take ${takeNumber} away`, (draft) =>
+          takeContent(draft, before),
+        );
+        thrown = true;
+      }
+      const next = await this.begin(from);
+      return { ...next, from, ...(thrown ? { thrownAway: takeNumber } : {}) };
+    } catch (error) {
+      this.starting = false;
+      // Nothing records in its place, so it comes back.
+      if (thrown) core.undoStep();
+      throw error;
+    } finally {
+      this.starting = false;
+    }
+  }
+
+  /** The tracks a take from here would record, and its start; refuses what cannot be recorded. */
+  private async plan(fromArg?: number): Promise<{ armed: Track[]; from: number }> {
     const { core } = this;
     // A new journal would replace the one that still protects the last, unsaved take.
     if (this.unsavedJournal) await core.saveNow().catch(() => {});
@@ -107,7 +166,14 @@ export class Recorder {
         `The play line is past beat ${MAX_BEAT}, where a song ends. Move it back, then record`,
       );
     }
-    const songDir = core.songDir;
+    return { armed, from };
+  }
+
+  private async begin(fromArg?: number): Promise<{ takeNumber: number }> {
+    const { core } = this;
+    const { armed, from } = await this.plan(fromArg);
+    const { song, songDir } = core;
+    const loop = song.session.loop;
     await mkdir(join(songDir, 'audio'), { recursive: true });
     const existing = await readdir(join(songDir, 'audio')).catch(() => [] as string[]);
     const takeNumber = nextTakeNumber(existing);
@@ -158,6 +224,7 @@ export class Recorder {
       log.warn(`record.start got no answer; take ${takeNumber} is kept as running`, error);
     }
     this.active = journal;
+    this.last = { songDir, journal };
     core.emit('recording', { takeNumber, tracks: tracks.map((t) => t.trackId) });
     log.info(`Recording take ${takeNumber} on ${tracks.length} track(s) from beat ${from}`);
     return { takeNumber };
@@ -196,7 +263,7 @@ export class Recorder {
   }
 
   /** transport.stop while recording (inside the queue): finalise and land right here. */
-  async stop(): Promise<void> {
+  async stop(why: 'stopped' | 'again' = 'stopped'): Promise<void> {
     const { engine } = this.core;
     let result: RecordStopReply;
     try {
@@ -207,15 +274,19 @@ export class Recorder {
       this.armFallback(1000);
       return;
     }
-    await this.land(result, 'stopped');
+    await this.land(result, why);
     await engine.request({ type: 'transport.stop' }).catch(() => {});
   }
 
-  /** Applies a recording result once (inside the queue). Returns the clip ids that got audio. */
-  async land(result: RecordStopReply, reason: string): Promise<string[]> {
+  /**
+   * Applies a recording result once (inside the queue). Returns the clip ids that got audio.
+   * `of`: the take that ran when the engine sent it by itself. After a take that ended with the
+   * stop's answer it comes once more, and must not end the one that runs by then.
+   */
+  async land(result: RecordStopReply, reason: string, of = this.active): Promise<string[]> {
     const { core } = this;
     const songDir = core.songDir;
-    const journal = this.active ?? (await readJournal(songDir));
+    const journal = of === this.active ? (of ?? (await readJournal(songDir))) : null;
     const song = core.song;
     const referenced = new Set(
       song.tracks.flatMap((t) =>
@@ -240,7 +311,7 @@ export class Recorder {
     const from = journal?.start;
     let clipIds: string[] = [];
     if (takes.length > 0 || midi.length > 0) {
-      clipIds = core.applyInternalEdit(`Record take ${takeNumber}`, (draft) => {
+      clipIds = core.applyInternalEdit(takeLabel(takeNumber), (draft) => {
         const ids: string[] = [];
         for (const take of takes) {
           ensureTrack(draft, take.trackId, 'audio', journal);
@@ -278,8 +349,11 @@ export class Recorder {
       this.clearFallback();
     }
     if (journal || clipIds.length > 0) {
+      // A take started again in its count-in needs no word: the player is at the next one.
       const nothing =
-        journal && clipIds.length === 0 ? nothingRecorded(journal, result, takes, song) : null;
+        journal && clipIds.length === 0 && reason !== 'again'
+          ? nothingRecorded(journal, result, takes, song)
+          : null;
       core.emit('recorded', { clipIds, ...(nothing ? { takeNumber, nothing } : {}) });
       log.info(
         `Take ${takeNumber} landed (${reason}): ${clipIds.length} clip(s)` +
@@ -315,6 +389,7 @@ export class Recorder {
     if (this.recordsOurs(journal, status)) {
       if (!this.active) {
         this.active = journal;
+        this.last = { songDir, journal };
         core.emit('recording', {
           takeNumber: journal.takeNumber,
           tracks: journal.tracks.map((t) => t.trackId),
