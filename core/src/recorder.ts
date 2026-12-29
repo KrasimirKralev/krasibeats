@@ -19,11 +19,13 @@ import {
   nextTakeNumber,
   takeFileName,
 } from './model/recording.ts';
+import type { LandingTake } from './model/recording.ts';
 import { defaultTrackSession, makeTrack, takeContent } from './model/song-factory.ts';
 import { beatsPerBar, fileStamp, MIN_CLIP_BEATS, secondsPerBeat } from './model/time.ts';
 import type { Song, Track } from './model/types.ts';
 import { deleteJournal, readJournal, writeJournal } from './store/journal.ts';
 import type { Journal, JournalTrack } from './store/journal.ts';
+import { playedFrom } from './take-start.ts';
 
 /**
  * Pre-roll (quarter beats) the engine records before `from` with a count-in: the count-in bars
@@ -312,22 +314,27 @@ export class Recorder {
     // Without a journal the file names say which take this is (1 when they do not).
     const takeNumber = journal?.takeNumber ?? (highestTakeNumber(takes.map((t) => t.rel)) || 1);
     const from = journal?.start;
+    const landing: LandingTake[] = [];
+    for (const take of takes) {
+      const next: LandingTake = {
+        trackId: take.trackId,
+        file: take.rel,
+        start: take.start,
+        seconds: take.seconds,
+        from: from ?? take.start,
+        takeNumber,
+        ...(take.loop ? { loop: take.loop } : {}),
+      };
+      landing.push({ ...next, playedFrom: await playedFrom(songDir, song, next) });
+    }
     let clipIds: string[] = [];
     if (takes.length > 0 || midi.length > 0) {
       const newest = core.undo.newest;
       clipIds = core.applyInternalEdit(`Record take ${takeNumber}`, (draft) => {
         const ids: string[] = [];
-        for (const take of takes) {
+        for (const take of landing) {
           ensureTrack(draft, take.trackId, 'audio', journal);
-          const id = applyRecordedTake(draft, {
-            trackId: take.trackId,
-            file: take.rel,
-            start: take.start,
-            seconds: take.seconds,
-            from: from ?? take.start,
-            takeNumber,
-            ...(take.loop ? { loop: take.loop } : {}),
-          });
+          const id = applyRecordedTake(draft, take);
           if (id) ids.push(id);
         }
         for (const m of midi) {
@@ -426,18 +433,25 @@ export class Recorder {
   private async recoverFromDisk(journal: Journal, why: string): Promise<void> {
     const songDir = this.core.songDir;
     const takes: RecordedTake[] = [];
+    const { loop } = journal;
+    // One that ended in the first round is a take like any other, as the engine has it: the rest
+    // of the loop was not played over.
+    const firstRound = loop
+      ? (loop.end - journal.fileStart) * secondsPerBeat(this.core.song.tempo)
+      : 0;
     for (const t of journal.tracks) {
       if (t.input === 'midi' || !isSafeTakeFile(t.file)) continue;
       const file = takePath(songDir, t.file);
       try {
         const repaired = await repairWavHeader(file);
+        const seconds = repaired.frames / repaired.sampleRate;
         takes.push({
           trackId: t.trackId,
           file,
           start: journal.fileStart,
-          seconds: repaired.frames / repaired.sampleRate,
+          seconds,
           channels: repaired.channels,
-          ...(journal.loop ? { loop: journal.loop } : {}),
+          ...(loop && seconds > firstRound ? { loop } : {}),
         });
         if (repaired.repaired) log.info(`Repaired the header of ${t.file}`);
       } catch (error) {

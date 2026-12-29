@@ -140,6 +140,58 @@ test('F10 after a take, and in the count-in: it is the same place, and the curso
   expect(stack.consoleLines).toEqual([]);
 });
 
+test('bars waited through in the loop: the old recording plays on until the first note', async ({
+  stack,
+}) => {
+  await stack.cmd('click.set', { on: false });
+  const { song } = await stack.song();
+  const { id } = song.tracks.find((t) => t.name === 'GUITAR')!;
+  await stack.placeTone(id, 0, 24, { hz: 440 });
+  await stack.cmd('loop.set', { on: true, start: 4, end: 24 });
+  await stack.cmd('track.arm', { trackId: id, on: true });
+  await stack.virtual('virtual.input', { channel: 1, kind: 'silence' });
+  const since = stack.mark();
+  await stack.cmd('transport.record');
+  // Two bars go by before the part comes.
+  await stack.waitEvent('transport', rolls(12.2), { since, timeoutMs: 20_000 });
+  await sine(stack, 880);
+  await stack.waitEvent('transport', rolls(16), { since });
+  await stack.cmd('transport.stop');
+  const clips = (s: Song) => s.tracks.find((t) => t.id === id)!.clips as AudioClip[];
+  const landed = await stack.diskSong((s) => clips(s).length === 3, 'the take in the section');
+
+  const [before, take, after] = clips(landed);
+  expect(before!.start).toBe(0);
+  expect(before!.start + before!.length).toBe(take!.start);
+  // On the sixteenth before the note, which came a moment after beat 12.2.
+  expect(take!.start * 4).toBe(Math.round(take!.start * 4));
+  expect(take!.start).toBeGreaterThanOrEqual(12);
+  expect(take!.start).toBeLessThan(13);
+  expect(take!.takes).toHaveLength(2);
+  expect(after!.start + after!.length).toBeCloseTo(24, 9);
+
+  // What plays: the old one, less than a sixteenth of nothing, the new one, the old one again.
+  await stack.cmd('loop.set', { on: false });
+  const x = mono(await stack.capture('waited', () => stack.playFor(0, 11)));
+  const start = x.findIndex((v) => Math.abs(v) > 0.05);
+  const second = (beat: number) => start + ((beat * 60) / landed.tempo) * SR;
+  const hz = (beat: number) => frequency(x, SR, second(beat), second(beat) + 0.4 * SR);
+  for (const beat of [1, 5, 8, take!.start - 1]) expect(Math.abs(hz(beat) - 440)).toBeLessThan(2);
+  for (const beat of [13.5, 14.5]) expect(Math.abs(hz(beat) - 880)).toBeLessThan(2);
+  expect(Math.abs(hz(18) - 440)).toBeLessThan(2);
+  let silent = 0;
+  let longest = 0;
+  for (let i = second(0); i < second(20); i += SR / 100) {
+    silent = rmsDb(x, i, i + SR / 100) < -40 ? silent + 1 : 0;
+    longest = Math.max(longest, silent);
+  }
+  expect(longest).toBeLessThanOrEqual(15);
+  // One step takes it out, and the old one is whole.
+  await stack.cmd('undo');
+  const bare = await stack.diskSong((s) => clips(s).length === 1, 'the section as it was');
+  expect([clips(bare)[0]!.start, clips(bare)[0]!.length]).toEqual([0, 24]);
+});
+
 // The audio library wants to show a box when a take has no sound in it yet, and the engine used to
 // wait for a click on it for ever. Many rounds: the stop must come within the first 10 ms.
 test('stopped or started again the moment it began: the engine always answers', async ({

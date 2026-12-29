@@ -15,6 +15,8 @@ export interface LandingTake {
   seconds: number;
   /** Where recording was asked to start (record.start `from`). */
   from: Beats;
+  /** Later than `from`: the first note, after waiting over an older recording (take-start.ts). */
+  playedFrom?: Beats;
   takeNumber: number;
   loop?: { start: Beats; end: Beats };
 }
@@ -33,7 +35,7 @@ interface Region {
 function regionFor(song: Song, t: LandingTake): Region | null {
   const spb = secondsPerBeat(song.tempo);
   if (!t.loop) {
-    const start = Math.max(t.start, t.from);
+    const start = Math.max(t.start, t.playedFrom ?? t.from);
     const end = t.start + t.seconds / spb;
     if (end - start < MIN_CLIP_BEATS) return null;
     return { start, end, offsets: [(start - t.start) * spb], active: 0 };
@@ -80,10 +82,15 @@ function clipUnder(track: Track, region: Region): AudioClip | null {
   return best;
 }
 
+/** What an old try leaves over is a scrap up to half a bar, and a quarter of the clip. */
+export function scrapBeats(song: Song, clip: AudioClip): Beats {
+  return Math.min(beatsPerBar(song.timeSig) / 2, clip.length / 4) + EPS;
+}
+
 /**
  * Cuts the part a take was played over out of the clip under it; what the clip plays before and
- * after stays as it is, in clips of its own. The end of an old try is not left over as a scrap
- * (at most half a bar, and a quarter of the part): it goes along with the new one.
+ * after stays as it is, in clips of its own. The end of an old try is not left over as a scrap:
+ * it goes along with the new one.
  */
 function cutOut(track: Track, clip: AudioClip, region: Region, song: Song): AudioClip {
   let part = clip;
@@ -92,8 +99,7 @@ function cutOut(track: Track, clip: AudioClip, region: Region, song: Song): Audi
     track.clips.push(part);
   }
   const rest = clipEnd(part) - region.end;
-  const scrap = Math.min(beatsPerBar(song.timeSig) / 2, part.length / 4) + EPS;
-  if (rest > scrap && canSplitAt(part, region.end)) {
+  if (rest > scrapBeats(song, part) && canSplitAt(part, region.end)) {
     track.clips.push(cutForTake(part, region.end, song.tempo));
   }
   return part;

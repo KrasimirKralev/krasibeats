@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { audioClip, guitar, songWith } from '../../test/song-builders.ts';
+import { trimClip } from './clip-ops.ts';
 import { applyRecordedTake, nextTakeNumber, slugify, takeFileName } from './recording.ts';
 import type { LandingTake } from './recording.ts';
 import type { AudioClip, Song } from './types.ts';
@@ -447,6 +448,72 @@ describe('a take changes only what it was played over', () => {
       [0, 0, 0.0015],
       [12, 0.0015, 0],
     ]);
+  });
+});
+
+describe('a take that waited over an older recording', () => {
+  // REC at beat 88 with a bar of count-in, over 60 beats that are there; the first note at 104.
+  const waited = () => {
+    const song = songWith(audioClip(88, 60, [{ file: 'old', offset: 2.25 }]));
+    const id = applyRecordedTake(
+      song,
+      landing({
+        trackId: guitar(song).id,
+        file: 'take-2',
+        start: 83.5,
+        from: 88,
+        seconds: 2.25 + 35,
+        playedFrom: 104,
+        takeNumber: 2,
+      }),
+    );
+    return { song, id };
+  };
+
+  it('the old one plays on until the first note, and is a choice from there', () => {
+    const { song, id } = waited();
+    expect(laidOut(song)).toEqual([
+      [88, 104, ['old'], 'old'],
+      [104, 158, ['old', 'take-2'], 'take-2'],
+    ]);
+    expect(guitar(song).clips[1]!.id).toBe(id);
+    expect(heard(song, 96)).toEqual(['old', 2.25 + 4]);
+    expect(heard(song, 110)).toEqual(['take-2', 2.25 + 11]);
+    (guitar(song).clips[1] as AudioClip).activeTake = 0;
+    expect(heard(song, 110)).toEqual(['old', 2.25 + 11]);
+  });
+
+  it('what it recorded before the first note comes back when its edge is dragged there', () => {
+    const { song, id } = waited();
+    trimClip(song, guitar(song).clips[0]!.id, 'end', 96);
+    trimClip(song, id!, 'start', 90);
+    expect(laidOut(song).map(([start, end]) => [start, end])).toEqual([
+      [88, 96],
+      [96, 158],
+    ]);
+    expect(heard(song, 98)).toEqual(['take-2', 2.25 + 5]);
+  });
+
+  it('on a clip of its own it is named and placed like any take', () => {
+    const song = songWith(audioClip(88, 10, [{ file: 'old' }]));
+    const id = applyRecordedTake(
+      song,
+      landing({
+        trackId: guitar(song).id,
+        start: 83.5,
+        from: 88,
+        seconds: 2.25 + 20,
+        playedFrom: 104,
+        takeNumber: 5,
+      }),
+    );
+    expect(guitar(song).clips.map((c) => [c.start, c.length])).toEqual([
+      [88, 10],
+      [104, 24],
+    ]);
+    const clip = guitar(song).clips[1] as AudioClip;
+    expect([clip.id, clip.name]).toEqual([id, `${guitar(song).name} take 5`]);
+    expect(clip.takes[0]!.offset).toBeCloseTo(2.25 + 8, 9);
   });
 });
 

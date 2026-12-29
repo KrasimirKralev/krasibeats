@@ -2,6 +2,16 @@
 
 What people can notice, newest first. Versions follow [semantic versioning](https://semver.org).
 
+## 1.3.2 (2026-12-29)
+
+**Fixed**
+
+- The bars you wait through before your first note no longer cover an older recording. With the loop
+  on, or with REC pressed some bars early, the silence went over the take that was there. Now the old
+  take plays on until your first note. (A rest of half a bar or less still belongs to the new take.)
+- When the computer or the sound engine stopped during the first round of a loop, the rescued take
+  silenced the rest of the loop. It now ends where the recording ended.
+
 ## 1.3.1 (2026-12-29)
 
 There is no release 1.3.0: the last check found the Arch problem below, and it was not published.
