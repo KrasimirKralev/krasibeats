@@ -90,6 +90,35 @@ test('BASS and NOTES leave a free strip on the track head in the smallest window
   expect(Math.max(...free)).toBeLessThan(200);
 });
 
+test('the notes are in their place when they come, and do not jump there', async ({
+  page,
+  core,
+}) => {
+  await openApp(page, core);
+  const place = (when: 'first' | 'later') =>
+    page.evaluate(
+      (at) =>
+        new Promise<number>((done) => {
+          const top = () => document.querySelectorAll('.bnote')[1]?.getBoundingClientRect().top;
+          if (at === 'later') {
+            requestAnimationFrame(() => requestAnimationFrame(() => done(top()!)));
+            return;
+          }
+          // Read as soon as they are in the page, before anything of it is drawn.
+          new MutationObserver((_, watch) => {
+            const y = top();
+            if (y === undefined) return;
+            watch.disconnect();
+            done(y);
+          }).observe(document.body, { childList: true, subtree: true });
+        }),
+      when,
+    );
+  const first = place('first');
+  await page.getByRole('button', { name: 'Bass for LEAD' }).click();
+  expect(await first).toBe(await place('later'));
+});
+
 test('a note dragged to another pitch and time is written with WRITE, all in one take', async ({
   page,
   core,
