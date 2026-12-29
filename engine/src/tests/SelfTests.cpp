@@ -278,7 +278,11 @@ public:
             expectEquals (boxes.seen, 0, "a box nobody can click");
             expect ((bool) result["ok"], json::stringify (result));
 
-            // 10 ms or less is no take; a longer one is there with its file.
+            // 10 ms or less is no take; a longer one is there with its file. Without a count-in
+            // that is from the third block on.
+            if (countIn == 0)
+                expectEquals (json::array (result, "takes").size(), blocks > 2 ? 1 : 0);
+
             for (const auto& take : json::array (result, "takes"))
                 expect ((double) take["seconds"] > 0.01 && juce::File (take["file"].toString()).existsAsFile(),
                         json::stringify (take));
