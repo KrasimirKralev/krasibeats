@@ -128,6 +128,15 @@ export const RUNTIME_COMMANDS: CommandDef[] = [
     run: ({ core }, a) => core.recorder.start(a.from),
   }),
   defineCommand({
+    name: 'transport.retake',
+    description:
+      'Throw the running take away, or the one just recorded, and record the same place again.',
+    args: none,
+    undo: 'none',
+    tool: false,
+    run: ({ core }) => core.recorder.again(),
+  }),
+  defineCommand({
     name: 'undo',
     description: 'Undo the last change.',
     args: none,

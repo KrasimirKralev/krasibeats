@@ -98,6 +98,8 @@ Start in an empty song: open the song menu, press **NEW SONG**, type a name and 
 
 The take is now a clip on the track, **GUITAR TAKE 1**. Press `Home`, then `Space`, to hear it.
 
+- Not good? Press `F10`, during the take or after it. The take is thrown away and the same place is
+  recorded again, with its count. To get the old one back, stop and press `Ctrl+Z` twice.
 - To record a voice and a guitar at once, arm both tracks, one on **IN 1** and one on **IN 2**.
 - A take that may have clipped says so in a message when you stop.
 - Closing the window does not stop a take. See also
@@ -465,6 +467,7 @@ Press `?` or `F1` to see the keys in the window.
 | **Play and record**               |                                                  |
 | `SPACE`                           | Play, or stop                                    |
 | `F9`                              | Record, or stop the take                         |
+| `F10`                             | Throw the take away, record it again             |
 | `L` `CTRL+L`                      | Loop the selection, or loop off                  |
 | `HOME`                            | Back to bar 1                                    |
 | `K`                               | Put a marker at the play line                    |

@@ -380,32 +380,37 @@ test('POP OUT opens the agent alone in its own window with the same conversation
   await expect(panel.locator('.ai').last()).toContainText('VOCALS +3 dB');
 });
 
-test('F9 in the agent’s own window stops a take; it starts none, the cursor is not there', async ({
-  page,
-  core,
-}) => {
-  await page.goto(`${core.url}/#view=agent&t=${core.token}`);
-  const field = page.getByRole('textbox', { name: 'Tell the agent' });
-  await field.fill('louder');
-  await page.keyboard.press('F9');
-  await page.waitForTimeout(200);
-  expect(core.edits()).toEqual([]);
-  core.emit('transport', {
-    playing: true,
-    recording: true,
-    countIn: false,
-    looping: false,
-    beat: 97,
+for (const [key, does, command] of [
+  ['F9', 'stops a take', 'transport.stop'],
+  ['F10', 'starts a take again', 'transport.retake'],
+] as const) {
+  test(`${key} in the agent’s own window ${does}; it starts none, the cursor is not there`, async ({
+    page,
+    core,
+  }) => {
+    await page.goto(`${core.url}/#view=agent&t=${core.token}`);
+    const field = page.getByRole('textbox', { name: 'Tell the agent' });
+    await field.fill('louder');
+    await page.keyboard.press(key);
+    await page.waitForTimeout(200);
+    expect(core.edits()).toEqual([]);
+    core.emit('transport', {
+      playing: true,
+      recording: true,
+      countIn: false,
+      looping: false,
+      beat: 97,
+    });
+    // This window shows nothing of a take, so the key is tried until the event is in.
+    await expect
+      .poll(async () => {
+        if (core.edits().length === 0) await page.keyboard.press(key);
+        return core.edits().map((c) => c.name);
+      })
+      .toEqual([command]);
+    await expect(field).toHaveValue('louder');
   });
-  // This window shows nothing of a take, so the key is tried until the event is in.
-  await expect
-    .poll(async () => {
-      if (core.edits().length === 0) await page.keyboard.press('F9');
-      return core.edits().map((c) => c.name);
-    })
-    .toEqual(['transport.stop']);
-  await expect(field).toHaveValue('louder');
-});
+}
 
 // F6 (real agent turns): a reply's line breaks collapsed into one run-on
 // paragraph. Each line stays a line, in both styles; the pop-up keeps its size.

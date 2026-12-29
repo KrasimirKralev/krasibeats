@@ -22,7 +22,7 @@ import {
 } from './api/contract.ts';
 import { afterBurst } from './api/key-burst.ts';
 import { live, shownBeat } from './api/live.ts';
-import { askTake, dropAsk } from './api/take.ts';
+import { askTake, dropAsk, liveTake } from './api/take.ts';
 import {
   answerAsk,
   askChoice,
@@ -98,6 +98,20 @@ export function record(): void {
   void run('transport.record', args).then((res) => {
     if (!res) dropAsk();
   });
+}
+
+/**
+ * F10: the take that runs, or the one just recorded, was no good. The core takes it away and
+ * records the same place again; the cursor goes there too, so that Space then plays the new one.
+ */
+export async function retake(): Promise<void> {
+  const last = liveTake.state.from;
+  if (last !== null) askTake(last, performance.now());
+  const res = await run<{ from: number; thrownAway?: number }>('transport.retake');
+  if (!res) return dropAsk();
+  const { from, thrownAway: n } = res.result;
+  setUi({ cursor: from });
+  if (n) notify(`Take ${n} thrown away · CTRL+Z twice after this one brings it back`);
 }
 
 export function goHome(): void {
@@ -616,6 +630,8 @@ export function perform(action: Action, at = performance.now()): void {
       return playStop();
     case 'record':
       return record();
+    case 'retake':
+      return void retake();
     case 'split':
       return split();
     case 'duplicate':

@@ -4,7 +4,17 @@
 // and before the transport says the take stopped).
 import type { Locator, Page } from '@playwright/test';
 import type { AudioClip, Song } from '../../core/src/model/types.ts';
-import { beatX, charShows, expect, gapBetween, holdTime, laneY, openApp, test } from './helpers.ts';
+import {
+  beatX,
+  charShows,
+  expect,
+  gapBetween,
+  holdTime,
+  laneY,
+  meanwhile,
+  openApp,
+  test,
+} from './helpers.ts';
 import type { MockCore } from './mock-core.ts';
 
 const VOCALS = 't99';
@@ -54,11 +64,13 @@ function landTake(core: MockCore, at: number, length: number) {
     songDir: '/home/test/Music/KrasiBeats/Guitar-Test',
     canUndo: true,
     canRedo: false,
+    undoLabel: 'Record take 4',
   });
 }
 
 const vocalsHeader = (page: Page) => page.locator('.hd').filter({ hasText: 'VOCALS' });
 const block = (page: Page) => page.locator(`.takeblock[data-take-track="${VOCALS}"]`);
+const hints = (page: Page) => page.locator('.status .hints');
 const px = async (page: Page, sel: string, prop: 'left' | 'width') =>
   page.locator(sel).evaluate((el, p) => parseFloat((el as HTMLElement).style[p]), prop);
 const firstBar = (page: Page) =>
@@ -311,7 +323,82 @@ test('a take stopped in its count-in says so in one line; a landed take says not
   await expect(page.locator('.toast')).toHaveCount(0);
 });
 
-test('F9 starts and stops a take wherever the focus is: it types nothing', async ({
+test('F10 in a take throws it away and records the same place again', async ({ page, core }) => {
+  await openApp(page, core);
+  await page.keyboard.press('F9');
+  expect((await core.waitFor('transport.record')).args).toEqual({ from: 96 });
+  await expect(page.locator('.t-rec')).toContainText(/take 4 · recording/i);
+  await expect(hints(page)).toHaveText('F9 STOP · F10 TRY AGAIN FROM THE START');
+  const left = await px(page, '.takeblock', 'left');
+  expect(Math.abs(left - (96 - 64) * PPB)).toBeLessThan(1);
+
+  await page.keyboard.press('F10');
+  expect((await core.waitFor('transport.retake')).args).toEqual({});
+  await expect(page.locator('.t-rec')).toContainText(/take 5 · recording/i);
+  await expect(page.locator('.notice')).toHaveText(
+    'Take 4 thrown away · CTRL+Z twice after this one brings it back',
+  );
+  await expect(block(page)).toHaveCount(1);
+  await expect(block(page)).toHaveAttribute('data-phase', 'rec');
+  expect(await px(page, '.takeblock', 'left')).toBe(left);
+  // As often as it takes; a key that is held is one press.
+  await page.keyboard.down('F10');
+  await page.keyboard.down('F10');
+  await page.keyboard.down('F10');
+  await page.keyboard.up('F10');
+  await expect(page.locator('.t-rec')).toContainText(/take 6 · recording/i);
+
+  await page.keyboard.press('F9');
+  await core.waitFor('transport.stop');
+  await expect(page.locator('.t-rec')).not.toHaveClass(/rolling/);
+  expect(core.edits().map((c) => c.name)).toEqual([
+    'transport.record',
+    'transport.retake',
+    'transport.retake',
+    'transport.stop',
+  ]);
+});
+
+test('F10 after a take records its place again, wherever the cursor went meanwhile', async ({
+  page,
+  core,
+}) => {
+  await openApp(page, core);
+  await expect(hints(page)).toHaveText('SPACE PLAY · F9 REC · CTRL+Z UNDO · ? KEYS');
+  await page.keyboard.press('F9');
+  await expect(page.locator('.t-rec')).toHaveClass(/rolling/);
+  landTake(core, 96, 4);
+  core.emit('recorded', { clipIds: ['clip-take4'] });
+  await page.keyboard.press('F9');
+  await core.waitFor('transport.stop');
+  await expect(hints(page)).toHaveText('SPACE PLAY · F10 TRY AGAIN · CTRL+Z UNDO');
+  await page.keyboard.press('Home');
+  await expect(page.locator('.t-pos b')).toHaveText('1.1.1');
+
+  await page.keyboard.press('F10');
+  await core.waitFor('transport.retake');
+  await expect(page.locator('.t-rec')).toContainText(/take 5 · recording/i);
+  await page.keyboard.press('F9');
+  await expect(page.locator('.t-rec')).not.toHaveClass(/rolling/);
+  // The new take is what the ear wants next: Space plays it from its start.
+  await page.keyboard.press('Space');
+  expect((await core.waitFor('transport.play')).args).toEqual({ from: 96 });
+  await page.keyboard.press('Space');
+
+  // Once something else was done the foot names the everyday keys again.
+  await meanwhile(core, 'track.setVolume', { trackId: 't1', volume: -3 });
+  await expect(hints(page)).toHaveText('SPACE PLAY · F9 REC · CTRL+Z UNDO · ? KEYS');
+});
+
+test('F10 before the first take says so and starts nothing', async ({ page, core }) => {
+  await openApp(page, core);
+  await page.keyboard.press('F10');
+  await expect(page.locator('.toast')).toHaveText('Nothing to try again yet: record a take first');
+  await expect(page.locator('.takeblock, .recbadge')).toHaveCount(0);
+  await expect(page.locator('.t-rec')).not.toHaveClass(/rolling/);
+});
+
+test('F9 and F10 start, stop and restart a take wherever the focus is: they type nothing', async ({
   page,
   core,
 }) => {
@@ -352,6 +439,9 @@ test('F9 starts and stops a take wherever the focus is: it types nothing', async
     await page.keyboard.press('F9');
     await core.waitFor('transport.record', takes);
     await expect(page.locator('.t-rec'), name).toHaveClass(/rolling/);
+    await page.keyboard.press('F10');
+    await core.waitFor('transport.retake', takes);
+    await expect(page.locator('.t-rec'), name).toContainText(/take 5/i);
     await page.keyboard.press('F9');
     await core.waitFor('transport.stop', takes);
     await expect(page.locator('.t-rec'), name).not.toHaveClass(/rolling/);
@@ -372,6 +462,24 @@ for (const [width, height] of [
 ] as const) {
   test.describe(`at ${width}×${height}`, () => {
     test.use({ viewport: { width, height } });
+
+    test('the keys of a take stand whole at the foot', async ({ page, core }) => {
+      await openApp(page, core);
+      // The longest the save's own words get in the first hour, and an audio device with a longer
+      // name than the mock's: the least room there is.
+      core.emit('saved', { at: Date.now() - 50_000, ok: true });
+      await expect(page.locator('.status')).toContainText(/AUTOSAVE 5\d S AGO/i);
+      await page.locator('.status').evaluate((el) => (el.style.paddingRight = '60px'));
+      const whole = () => hints(page).evaluate((el) => el.scrollWidth <= el.clientWidth);
+      await page.keyboard.press('F9');
+      await expect(hints(page)).toHaveText(/TRY AGAIN FROM THE START$/);
+      expect(await whole()).toBe(true);
+      landTake(core, 96, 4);
+      core.emit('recorded', { clipIds: ['clip-take4'] });
+      await page.keyboard.press('F9');
+      await expect(hints(page)).toHaveText(/F10 TRY AGAIN · CTRL\+Z UNDO$/);
+      expect(await whole()).toBe(true);
+    });
 
     test('the count and its label fit inside the position box during a two-bar count-in', async ({
       page,

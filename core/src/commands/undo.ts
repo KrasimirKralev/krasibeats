@@ -73,6 +73,12 @@ export class UndoManager {
     if (this.undoStack.length > this.limit) this.undoStack.shift();
   }
 
+  /** The song as it was before the newest step, when that step is the one called `label`. */
+  before(label: string): Song | undefined {
+    const newest = this.undoStack[this.undoStack.length - 1];
+    return newest?.label === label ? newest.song : undefined;
+  }
+
   undo(current: Song): { song: Song; label: string } | null {
     return this.step(this.undoStack, this.redoStack, current);
   }

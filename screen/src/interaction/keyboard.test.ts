@@ -15,6 +15,7 @@ describe('key map', () => {
   it('maps the plain keys', () => {
     expect(actionFor(k('Space'))).toBe('playStop');
     expect(actionFor(k('F9'))).toBe('record');
+    expect(actionFor(k('F10'))).toBe('retake');
     expect(actionFor(k('Delete'))).toBe('delete');
     expect(actionFor(k('Backspace'))).toBe('delete');
     expect(actionFor(k('Equal'))).toBe('zoomIn');
@@ -61,7 +62,7 @@ describe('key map', () => {
     expect(actionFor(k('KeyZ', { ctrl: true }))).toBe('undo');
   });
 
-  it('leaves text fields alone except Esc, F9 and Ctrl+K', () => {
+  it('leaves text fields alone except Esc, Ctrl+K and the keys of a take', () => {
     const f = { inField: true };
     expect(actionFor(k('Space', f))).toBeNull();
     expect(actionFor(k('KeyZ', { ...f, ctrl: true }))).toBeNull();
@@ -71,10 +72,14 @@ describe('key map', () => {
     expect(actionFor(k('KeyM', f))).toBeNull();
     expect(actionFor(k('Escape', f))).toBe('escape');
     expect(actionFor(k('KeyK', { ...f, ctrl: true }))).toBe('agent');
-    // F9 types nothing: a take can be stopped from anywhere. With a modifier it is nobody's.
+    // F9 and F10 type nothing: a take can be stopped, or thrown away for another try, from
+    // anywhere. With a modifier they are nobody's.
     expect(actionFor(k('F9', f))).toBe('record');
-    for (const held of [{ ctrl: true }, { shift: true }, { alt: true }])
-      expect(actionFor(k('F9', { ...f, ...held }))).toBeNull();
+    expect(actionFor(k('F10', f))).toBe('retake');
+    for (const code of ['F9', 'F10'])
+      for (const held of [{ ctrl: true }, { shift: true }, { alt: true }])
+        expect(actionFor(k(code, { ...f, ...held }))).toBeNull();
+    expect(repeats('retake')).toBe(false);
   });
 
   it('ignores Alt chords and unknown keys', () => {

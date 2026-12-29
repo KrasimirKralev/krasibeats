@@ -587,10 +587,15 @@ export class Core extends EventEmitter<CoreEvents> {
       });
   }
 
-  private engineDisconnected(reason: string): void {
-    this.deviceOk = false;
+  /** Tells the window that nothing rolls, before the engine says so. */
+  transportStopped(): void {
     this.transport = { ...this.transport, playing: false, recording: false, countIn: false };
     this.emit('transport', this.transport);
+  }
+
+  private engineDisconnected(reason: string): void {
+    this.deviceOk = false;
+    this.transportStopped();
     this.engineChanged(`Sound engine lost (${reason})`);
     // Without this a take stays "recording" until the engine is back, and nothing can land it.
     this.recorder.engineLost();
@@ -614,11 +619,14 @@ export class Core extends EventEmitter<CoreEvents> {
         this.engineChanged(event.message);
         void this.audio.deviceChanged(event.ok);
         break;
-      case 'recorded':
+      case 'recorded': {
+        // By the time this has its turn, the next take may run.
+        const { running } = this.recorder;
         this.queue
-          .run(() => this.recorder.land(event.result, event.reason))
+          .run(() => this.recorder.land(event.result, event.reason, running))
           .catch((error) => log.error('Could not land the recording', error));
         break;
+      }
       case 'log':
         log[event.level](`engine: ${event.message}`);
         break;
