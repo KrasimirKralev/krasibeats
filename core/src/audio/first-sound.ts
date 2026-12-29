@@ -12,8 +12,9 @@ const NOTE_BLOCKS = 5;
 const OVER_NOISE_DB = 10;
 const LOWEST_DB = -60;
 const HIGHEST_DB = -40;
-/** A shorter count-in tells nothing about the noise. */
+/** A shorter count-in tells nothing about the noise, and more of a long one nothing new. */
 const MIN_COUNT_IN = 0.5;
+const MAX_COUNT_IN = 30;
 
 /** The levels in dB of `count` blocks from a second on; outside the file it is silent. */
 async function levels(
@@ -46,9 +47,11 @@ async function levels(
 
 /** The level in dB from which a take is playing and not noise; its count-in shows the noise. */
 export async function playingLevel(path: string, countInSeconds: number): Promise<number> {
-  if (countInSeconds < MIN_COUNT_IN) return LOWEST_DB;
   const info = await readWavInfo(path);
-  const { db } = await levels(path, info, 0, Math.floor(countInSeconds * BLOCKS_PER_SECOND));
+  // How long it was comes from the song and its journal: only what the file holds is read.
+  const seconds = Math.min(countInSeconds, MAX_COUNT_IN, info.frames / info.sampleRate);
+  if (!(seconds >= MIN_COUNT_IN)) return LOWEST_DB;
+  const { db } = await levels(path, info, 0, Math.floor(seconds * BLOCKS_PER_SECOND));
   // Its quiet part: players hit a string or two while it counts.
   const quiet = db.sort((a, b) => a - b)[Math.floor(db.length / 5)]!;
   return Math.min(HIGHEST_DB, Math.max(LOWEST_DB, quiet + OVER_NOISE_DB));
@@ -67,7 +70,8 @@ export async function firstSound(
   const info = await readWavInfo(path);
   const end = Math.min(to, info.frames / info.sampleRate);
   let loud = 0;
-  for (let at = from; at < end;) {
+  // From the file's first sample at the earliest: a broken song may name a place far before it.
+  for (let at = Math.max(0, from); at < end;) {
     const { db, blockSeconds } = await levels(path, info, at, BLOCKS_PER_SECOND);
     for (const [block, value] of db.entries()) {
       if (at + (block + 1) * blockSeconds > end + blockSeconds / 2) return null;

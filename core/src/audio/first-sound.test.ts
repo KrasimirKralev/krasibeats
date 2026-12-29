@@ -57,6 +57,21 @@ describe('firstSound', () => {
     expect(await firstSound(path, level, 8)).toBeNull();
   });
 
+  it('a place no recording has, from a broken song file, is no search without an end', async () => {
+    const path = await file('place.wav', tone(noise(3, -70), 1, 3, -12));
+    expect(await firstSound(path, -60, -1e300)).toBeCloseTo(1, 1);
+    expect(await firstSound(path, -60, -Infinity)).toBeCloseTo(1, 1);
+    expect(await firstSound(path, -60, Infinity)).toBeNull();
+    expect(await firstSound(path, -60, NaN)).toBeNull();
+  });
+
+  it('a count-in longer than the file is read as far as the file goes', async () => {
+    const path = await file('long-count.wav', noise(2, -52));
+    expect(await playingLevel(path, 1e12)).toBeCloseTo(-42, 0);
+    expect(await playingLevel(path, Infinity)).toBeCloseTo(-42, 0);
+    expect(await playingLevel(path, NaN)).toBe(-60);
+  });
+
   it('hum of the input is not playing: the count-in says how loud it is', async () => {
     const path = await file('hum.wav', tone(noise(6, -52), 4, 6, -20));
     const level = await playingLevel(path, 2);
