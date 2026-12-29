@@ -1,6 +1,6 @@
 // Each place where docs/api.md leaves a reading open lives here, once (see
 // docs/design-decisions.md).
-import type { Beats, Clip, DrumId, Song } from '../../../core/src/model/types.ts';
+import type { Beats, Clip, DrumId, Song, Track } from '../../../core/src/model/types.ts';
 import { barNumber, barSpan, beatsPerBar } from '../interaction/format.ts';
 import type { HistoryResult, RecordedEvent } from './types.ts';
 
@@ -64,27 +64,41 @@ export function addNoteArgs(
 export interface ClipboardTrack {
   /** Row offset from the first copied track. */
   row: number;
+  /** The track it was copied from. */
+  trackId: string;
+  /** None when the copied stretch of time was empty there. */
   clips: Clip[];
 }
 
 /**
- * `clip.paste` takes one track, while a copy can span several: each copied row is pasted onto the
- * track that many rows below the selected one (one command, so one undo step, per row).
+ * The track each copied row is pasted onto. With one of the copy's own tracks chosen it goes back
+ * onto those: the click before a paste says when, and has to land on one of them. Else it goes from
+ * the chosen track down. All of it or nothing (null): half of a copy would pass for the whole.
  */
-export function pasteCommands(
-  rows: readonly ClipboardTrack[],
-  trackOrder: readonly string[],
-  firstTrackId: string,
-  at: Beats,
-): { clips: Clip[]; trackId: string; at: Beats }[] {
-  const first = trackOrder.indexOf(firstTrackId);
-  if (first < 0) return [];
-  const out: { clips: Clip[]; trackId: string; at: Beats }[] = [];
-  for (const row of rows) {
-    const trackId = trackOrder[first + row.row];
-    if (trackId && row.clips.length > 0) out.push({ clips: row.clips, trackId, at });
-  }
-  return out;
+export function pasteTargets(
+  copied: readonly ClipboardTrack[],
+  tracks: readonly Pick<Track, 'id' | 'kind'>[],
+  chosenId: string,
+): { trackId: string; clips: Clip[] }[] | null {
+  const rows = copied.filter((r) => r.clips.length > 0);
+  const top = rows[0];
+  if (!top) return null;
+  const onto = (trackOf: (row: ClipboardTrack) => Pick<Track, 'id' | 'kind'> | undefined) => {
+    const out: { trackId: string; clips: Clip[] }[] = [];
+    for (const row of rows) {
+      const track = trackOf(row);
+      if (!track || row.clips.some((c) => c.kind !== track.kind)) return null;
+      out.push({ trackId: track.id, clips: row.clips });
+    }
+    return out;
+  };
+  const own = copied.some((r) => r.trackId === chosenId);
+  const home = own ? onto((r) => tracks.find((t) => t.id === r.trackId)) : null;
+  if (home) return home;
+  // A copy from one track goes where it was told to: the core says why when it cannot.
+  if (rows.length === 1) return [{ trackId: chosenId, clips: top.clips }];
+  const first = tracks.findIndex((t) => t.id === chosenId) - top.row;
+  return onto((r) => tracks[first + r.row]);
 }
 
 /** No play-range command exists: Space on a time selection plays from its start. */

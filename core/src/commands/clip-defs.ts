@@ -7,6 +7,7 @@ import { fileExists, readWavInfo } from '../audio/wav.ts';
 import { UserError } from '../errors.ts';
 import {
   consolidatedJoin,
+  copyClips,
   deleteClips,
   duplicateClips,
   mergeJoin,
@@ -33,7 +34,7 @@ import { effectForStretch, STRETCH_STYLES } from '../music/range-effect.ts';
 import { defineCommand } from './registry.ts';
 import type { CommandDef } from './registry.ts';
 import { beat, clipId, clipIds, name, trackId, trackIds } from './specs.ts';
-import { any, arr, int, num, obj, oneOf, opt } from './validate.ts';
+import { any, arr, bool, int, num, obj, oneOf, opt } from './validate.ts';
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
@@ -43,6 +44,9 @@ const rangeArgs = {
   end: beat('Selection end (beats from the song start)'),
 };
 const range = obj(rangeArgs);
+
+/** Clips to paste, starts relative to 0; the model checks each one. */
+const pasted = arr(any({ jsonSchema: { type: 'object' } }), { minItems: 1, maxItems: 2000 });
 
 /**
  * Every recording the join would mix must be readable: the renderer plays a missing one as
@@ -90,25 +94,36 @@ export const CLIP_COMMANDS: CommandDef[] = [
   defineCommand({
     name: 'clip.move',
     description:
-      'Move clips by delta beats (negative = earlier); toTrackId moves them all to that track. ' +
+      'Move clips by delta beats (negative = earlier); toTrackId moves them all to that track, ' +
+      'rows moves each one that many tracks down. With copy the clips stay and copies go there. ' +
       'Clips underneath are overwritten. Answers how far they really moved: a clip stops at ' +
       'the song start, so check `moved` before you say it moved.',
     args: obj({
       clipIds,
       delta: num({ min: -MAX_BEAT, max: MAX_BEAT, description: 'Beats to move by' }),
       toTrackId: opt(trackId),
+      rows: opt(int({ min: -1000, max: 1000, description: 'Tracks down (negative = up)' })),
+      copy: opt(bool({ description: 'Leave the clips and put copies there' })),
     }),
     undo: 'yes',
-    label: (a) => plural(a.clipIds.length, 'Move clip', 'Move clips'),
+    label: (a) =>
+      a.copy
+        ? plural(a.clipIds.length, 'Copy clip', 'Copy clips')
+        : plural(a.clipIds.length, 'Move clip', 'Move clips'),
     run: ({ song }, a) => {
-      const moved = moveClips(song, a.clipIds, a.delta, a.toTrackId);
+      const { clipIds, delta, toTrackId, rows } = a;
+      const done = a.copy
+        ? copyClips(song, clipIds, delta, toTrackId, rows)
+        : { moved: moveClips(song, clipIds, delta, toTrackId, rows) };
       // The song start can hold a move back: say so, so nobody reports a move that did not happen.
-      if (moved === a.delta) return { moved };
-      const note =
-        moved === 0
+      if (done.moved === delta) return done;
+      const why = 'a clip cannot start before the song start.';
+      const note = a.copy
+        ? `Copied to beat 0: ${why}`
+        : done.moved === 0
           ? 'Nothing moved: the clip already starts at the song start, and a clip cannot go before it.'
-          : `Moved by ${moved} beats, not ${a.delta}: a clip cannot start before the song start.`;
-      return { moved, note };
+          : `Moved by ${done.moved} beats, not ${delta}: ${why}`;
+      return { ...done, note };
     },
   }),
   defineCommand({
@@ -185,7 +200,7 @@ export const CLIP_COMMANDS: CommandDef[] = [
     description:
       'Paste clips (as returned by range_copy, starts relative to 0) at a beat on a track.',
     args: obj({
-      clips: arr(any({ jsonSchema: { type: 'object' } }), { minItems: 1, maxItems: 2000 }),
+      clips: pasted,
       trackId,
       at: beat(),
     }),
@@ -307,6 +322,21 @@ export const CLIP_COMMANDS: CommandDef[] = [
     undo: 'none',
     unqueued: true,
     run: ({ song }, a) => ({ clips: rangeCopy(structuredClone(song), a.trackIds, a.start, a.end) }),
+  }),
+  defineCommand({
+    name: 'range.paste',
+    description: 'Paste what range_copy gave, each part onto its track, at a beat; one undo step.',
+    args: obj({
+      clips: arr(obj({ trackId, clips: pasted }), { minItems: 1, maxItems: 500 }),
+      at: beat(),
+    }),
+    undo: 'yes',
+    label: 'Paste',
+    // The agent has clip_paste, and its whole turn is one step anyway.
+    tool: false,
+    run: ({ song }, a) => ({
+      created: a.clips.flatMap((row) => pasteClips(song, row.clips, row.trackId, a.at)),
+    }),
   }),
   defineCommand({
     name: 'range.effect',

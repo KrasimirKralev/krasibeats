@@ -98,7 +98,8 @@ const BESIDE: readonly KeySection[] = [
     rows: [
       { keys: ['CTRL+WHEEL'], words: 'Zoom where you point' },
       { keys: ['SHIFT+WHEEL'], words: 'Along the song' },
-      { keys: ['SHIFT+CLICK'], words: 'Select one more clip' },
+      { keys: ['SHIFT+CLICK', 'CTRL+CLICK'], words: 'Select one more clip' },
+      { keys: ['CTRL+DRAG'], words: 'Copy the clips you drag' },
     ],
   },
 ];

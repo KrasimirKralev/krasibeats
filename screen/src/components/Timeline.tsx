@@ -9,16 +9,27 @@ import {
 import type { Beats, Clip, Song, Track, TrackSession } from '../../../core/src/model/types.ts';
 import { trackMoveIndex } from '../api/contract.ts';
 import { addPainter, interpolateBeat, live, shownBeat } from '../api/live.ts';
-import { commitPreview, run, server, setUi, ui, useStore, type Preview } from '../api/store.ts';
+import {
+  commitPreview,
+  notify,
+  run,
+  server,
+  setUi,
+  ui,
+  useStore,
+  type Preview,
+} from '../api/store.ts';
 import { liveTake } from '../api/take.ts';
 import { addTrack, bassOpen, chooseLater, scrollByPx, zoom } from '../actions.ts';
 import { isWrittenBass } from '../interaction/bass-roll.ts';
 import { rightClickPatch } from '../interaction/context-menu.ts';
 import { beatToX, follow, xToBeat, type View } from '../interaction/coords.ts';
 import {
+  DRAG_THRESHOLD,
   LANE_H,
   clipZone,
   freeSpan,
+  hopTracks,
   landingOf,
   moveDelta,
   passedThreshold,
@@ -29,7 +40,13 @@ import {
   type ClipZone,
 } from '../interaction/drag.ts';
 import { beatsPerBar } from '../interaction/format.ts';
-import { findClip, rangeSelection, toggleClip } from '../interaction/selection.ts';
+import {
+  dragGroup,
+  findClip,
+  rangeSelection,
+  sweptClips,
+  toggleClip,
+} from '../interaction/selection.ts';
 import { SIGNS } from '../interaction/signs.ts';
 import { gridStep, snapBeat } from '../interaction/snap.ts';
 import { jobBadge, type TrackJob } from '../interaction/track-menu.ts';
@@ -63,6 +80,7 @@ type Gesture =
       y0: number;
       beat0: Beats;
       shift: boolean;
+      ctrl: boolean;
       id: number;
     }
   | {
@@ -70,6 +88,8 @@ type Gesture =
       clipIds: string[];
       grabbed: Clip;
       fromRow: number;
+      /** Tracks the hand is below the one it started on. */
+      rows: number;
       minStart: Beats;
       x0: number;
       y0: number;
@@ -94,6 +114,20 @@ interface RepeatPreview {
 }
 
 const MAX_REPEATS = 64;
+
+/** Copies under the hand, or on their way: where they will lie. */
+interface Ghost {
+  key: string;
+  trackId: string;
+  name: string;
+  start: Beats;
+  length: Beats;
+}
+
+type MovePreview = Extract<Preview, { kind: 'move' }>;
+
+/** On Linux the window manager may keep Super for itself; where it comes through it is Ctrl. */
+const withCtrl = (e: { ctrlKey: boolean; metaKey: boolean }) => e.ctrlKey || e.metaKey;
 
 interface Placed {
   clip: Clip;
@@ -210,7 +244,6 @@ export function Timeline({ song }: { song: Song }) {
     y0: number;
     on: boolean;
   } | null>(null);
-  const [dropRow, setDropRow] = useState<number | null>(null);
   const [repeat, setRepeat] = useState<RepeatPreview | null>(null);
 
   const step = () => gridStep(ui.get().grid, song.timeSig);
@@ -278,7 +311,6 @@ export function Timeline({ song }: { song: Song }) {
   const letGo = () => {
     gesture.current = null;
     setReorder(null);
-    setDropRow(null);
     setRepeat(null);
     setUi({ drag: null });
     if (lanesRef.current) lanesRef.current.dataset.cursor = 'text';
@@ -298,6 +330,27 @@ export function Timeline({ song }: { song: Song }) {
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [reorder]);
+
+  const showMove = (drag: MovePreview) => {
+    setUi({ drag });
+    if (lanesRef.current) lanesRef.current.dataset.cursor = drag.copy ? 'copy' : 'grabbing';
+  };
+
+  // Ctrl makes a move a copy, and back, while the hand holds still too.
+  useEffect(() => {
+    const onCtrl = (e: KeyboardEvent) => {
+      const { drag } = ui.get();
+      if (e.key !== 'Control' && e.key !== 'Meta') return;
+      if (gesture.current?.kind !== 'move' || drag?.kind !== 'move') return;
+      showMove({ ...drag, copy: e.type === 'keydown' });
+    };
+    window.addEventListener('keydown', onCtrl);
+    window.addEventListener('keyup', onCtrl);
+    return () => {
+      window.removeEventListener('keydown', onCtrl);
+      window.removeEventListener('keyup', onCtrl);
+    };
+  }, []);
 
   // What the mouse holds ends with its song (a copied one has the same ids), and when an agent or
   // a key takes it out of the song.
@@ -407,6 +460,13 @@ export function Timeline({ song }: { song: Song }) {
     };
   };
 
+  /** The clips a drag from here takes along; null: it selects time. */
+  const groupAt = (clipId: string, bar: boolean, shift: boolean, ctrl: boolean) => {
+    const { selection, selectedClips: selected, picked } = ui.get();
+    const swept = sweptClips(selection, (id) => placed.get(id) ?? []);
+    return dragGroup({ clipId, bar, shift, ctrl, selected, picked, swept });
+  };
+
   const pointerPos = (e: { clientX: number; clientY: number }) => {
     const rect = lanesRef.current?.getBoundingClientRect();
     return { x: e.clientX - (rect?.left ?? 0), y: e.clientY - (rect?.top ?? 0) };
@@ -431,12 +491,17 @@ export function Timeline({ song }: { song: Song }) {
     } else if (clipEl) {
       const r = clipEl.getBoundingClientRect();
       const zone = clipZone(e.clientX - r.left, r.width, e.clientY - r.top, BAR_ZONE_H);
+      const clipId = clipEl.dataset.clipId ?? '';
+      const group = groupAt(clipId, zone === 'bar', e.shiftKey, withCtrl(e));
       if (zone === 'start' || zone === 'end') {
         mode = 'resize';
         hint = 'DRAG: TRIM THE CLIP';
-      } else if (zone === 'bar') {
+      } else if (group) {
         mode = 'grab';
-        hint = 'DRAG: MOVE ANYWHERE · CLICK: SELECT · SHIFT ADDS';
+        hint =
+          group.length > 1
+            ? `DRAG: MOVE ALL ${group.length} · CTRL+DRAG: COPY · ESC: NONE`
+            : 'DRAG: MOVE · CTRL+DRAG: COPY · SHIFT+CLICK: ADD';
       } else hint = 'CLICK: CURSOR · DRAG: SELECT TIME · RIGHT-CLICK: MENU';
     } else hint = 'CLICK: CURSOR · DRAG: SELECT TIME · RIGHT-CLICK: PASTE';
     if (el.dataset.cursor !== mode) el.dataset.cursor = mode;
@@ -490,6 +555,7 @@ export function Timeline({ song }: { song: Song }) {
       y0: y,
       beat0: xToBeat(view, x),
       shift: e.shiftKey,
+      ctrl: withCtrl(e),
       id: e.pointerId,
     };
   };
@@ -499,12 +565,19 @@ export function Timeline({ song }: { song: Song }) {
       const ref = shown(g.clipId);
       return ref ? { kind: 'trim', clip: ref.clip, edge: g.zone, x0: g.x0, id: g.id } : null;
     }
-    if (g.clipId && g.zone === 'bar') {
+    const group = g.clipId ? groupAt(g.clipId, g.zone === 'bar', g.shift, g.ctrl) : null;
+    if (g.clipId && group) {
       const ref = shown(g.clipId);
       if (!ref) return null;
-      const current = ui.get().selectedClips;
-      const group = current.includes(g.clipId) ? current : [g.clipId];
-      if (!current.includes(g.clipId)) setUi({ selectedClips: group, selTrackId: ref.trackId });
+      const { selectedClips: was } = ui.get();
+      if (!was.includes(g.clipId))
+        setUi({
+          selection: null,
+          selectedClips: group,
+          // Added to what was chosen, so picked by hand; the clips of a stretch of time are not.
+          picked: was.length > 0 && group.length > 1 ? group : null,
+          selTrackId: ref.trackId,
+        });
       const groupClips = group.map((id) => shown(id)).filter((r) => r !== null);
       const minStart = Math.min(...groupClips.map((r) => r.clip.start));
       const { x0, y0, id } = g;
@@ -513,6 +586,7 @@ export function Timeline({ song }: { song: Song }) {
         clipIds: group,
         grabbed: ref.clip,
         fromRow: ref.row,
+        rows: 0,
         minStart,
         x0,
         y0,
@@ -546,28 +620,23 @@ export function Timeline({ song }: { song: Song }) {
       g = startDrag(g);
       gesture.current = g;
       if (!g) return;
-      if (lanesRef.current)
-        lanesRef.current.dataset.cursor =
-          g.kind === 'move' ? 'grabbing' : g.kind === 'trim' ? 'resize' : 'text';
+      if (lanesRef.current) lanesRef.current.dataset.cursor = g.kind === 'trim' ? 'resize' : 'text';
     }
     const u = ui.get();
     if (g.kind === 'move') {
-      const delta = moveDelta(
-        g.grabbed.start,
-        (x - g.x0) / view.pxPerBeat,
-        g.minStart,
-        step(),
-        u.snap,
-      );
-      const row = trackIndexAt(y, LANE_H, song.tracks.length);
-      const groupTracks = new Set(g.clipIds.map((id) => shown(id)?.trackId));
-      const target = song.tracks[row];
-      const source = song.tracks[g.fromRow];
-      // Only a one-track group can change track, and only to a track of the same kind.
-      const canHop = groupTracks.size === 1 && target && source && target.kind === source.kind;
-      const toTrackId = canHop && target.id !== source.id ? target.id : null;
-      setDropRow(toTrackId ? row : null);
-      setUi({ drag: { kind: 'move', clipIds: g.clipIds, delta, toTrackId } });
+      const { clipIds, grabbed, minStart } = g;
+      const far = x - g.x0;
+      // Straight down is no move in time, even for a clip that does not start on the grid.
+      const delta =
+        Math.abs(far) < DRAG_THRESHOLD
+          ? 0
+          : moveDelta(grabbed.start, far / view.pxPerBeat, minStart, step(), u.snap);
+      g.rows = trackIndexAt(y, LANE_H, song.tracks.length) - g.fromRow;
+      const group = clipIds.map((clipId) => ({ clipId, row: shown(clipId)?.row ?? -1 }));
+      const tracks = hopTracks(song.tracks, group, g.rows);
+      const [toTrackId = null, ...others] = new Set(Object.values(tracks ?? {}));
+      const onto = tracks && others.length > 0 ? { toTrackId: null, tracks } : { toTrackId };
+      showMove({ kind: 'move', clipIds, delta, ...onto, copy: withCtrl(e) });
     } else if (g.kind === 'trim') {
       // The edge follows the pointer's travel, so grabbing it 10 px inside does not make it jump.
       const edgeBeat = g.edge === 'start' ? g.clip.start : g.clip.start + g.clip.length;
@@ -589,29 +658,42 @@ export function Timeline({ song }: { song: Song }) {
     const u = ui.get();
     const track = song.tracks[g.row];
     const beat = Math.max(0, snapBeat(g.beat0, step(), u.snap));
-    if (g.clipId && g.zone !== 'body') {
+    const adds = g.shift || g.ctrl;
+    if (g.clipId) {
+      const selectedClips = toggleClip(u.selectedClips, g.clipId, adds);
       setUi({
-        selectedClips: toggleClip(u.selectedClips, g.clipId, g.shift),
+        selectedClips,
+        picked: adds ? selectedClips : null,
         selTrackId: track?.id ?? null,
         selection: null,
+        ...(g.zone === 'body' ? { cursor: beat } : {}),
       });
-    } else if (g.clipId) {
-      setUi({
-        selectedClips: toggleClip(u.selectedClips, g.clipId, g.shift),
-        selTrackId: track?.id ?? null,
-        selection: null,
-        cursor: beat,
-      });
-    } else {
+    } else if (!adds || u.selectedClips.length === 0) {
       setUi({ cursor: beat, selTrackId: track?.id ?? null, selection: null, selectedClips: [] });
     }
+  };
+
+  /** Dropped with Ctrl held: the ghosts stay until the copies are there, and those are chosen. */
+  const dropCopies = async (preview: MovePreview, args: object) => {
+    const { picked } = ui.get();
+    const byHand = picked !== null && preview.clipIds.every((id) => picked.includes(id));
+    const choose = chooseLater();
+    const res = await run<{ created: string[]; note?: string }>('clip.move', {
+      ...args,
+      copy: true,
+    });
+    setUi((s) => (s.drag === preview ? { drag: null } : {}));
+    if (!res) return;
+    const { created, note } = res.result;
+    // The hand goes on with the copies as it held the clips.
+    choose({ selectedClips: created, picked: byHand ? created : null });
+    if (note) notify(note);
   };
 
   const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
     const g = gesture.current;
     if (!g || g.id !== e.pointerId) return;
     gesture.current = null;
-    setDropRow(null);
     if (lanesRef.current) lanesRef.current.dataset.cursor = 'text';
     const preview = ui.get().drag;
     if (g.kind === 'repeat') {
@@ -624,15 +706,19 @@ export function Timeline({ song }: { song: Song }) {
     } else if (g.kind === 'pending') {
       click(g);
     } else if (g.kind === 'move' && preview?.kind === 'move') {
-      if (Math.abs(preview.delta) < 1e-9 && !preview.toTrackId) setUi({ drag: null });
+      const { clipIds, delta, toTrackId, tracks } = preview;
+      const landsOn = tracks?.[g.grabbed.id] ?? toTrackId;
+      if (Math.abs(delta) < 1e-9 && !landsOn) setUi({ drag: null });
       else {
         const args = {
-          clipIds: preview.clipIds,
-          delta: preview.delta,
-          ...(preview.toTrackId ? { toTrackId: preview.toTrackId } : {}),
+          clipIds,
+          delta,
+          ...(toTrackId ? { toTrackId } : {}),
+          ...(tracks ? { rows: g.rows } : {}),
         };
-        if (preview.toTrackId) setUi({ selTrackId: preview.toTrackId });
-        void commitPreview(preview, 'clip.move', args, landingOf(song, waiting(), preview));
+        if (landsOn) setUi({ selTrackId: landsOn });
+        if (preview.copy) void dropCopies(preview, args);
+        else void commitPreview(preview, 'clip.move', args, landingOf(song, waiting(), preview));
       }
     } else if (g.kind === 'trim' && preview?.kind === 'trim') {
       const old = preview.edge === 'start' ? g.clip.start : g.clip.start + g.clip.length;
@@ -776,19 +862,28 @@ export function Timeline({ song }: { song: Song }) {
         gripEnd = p.start + p.length;
         gripClipId = p.clip.id;
       }
-  const ghosts = repeat
-    ? repeat.clipIds.flatMap((id) => {
-        const ref = shown(id);
-        if (!ref) return [];
-        return Array.from({ length: repeat.n }, (_, i) => ({
-          key: `${id}:${i + 1}`,
-          trackId: ref.trackId,
-          name: ref.clip.name,
-          start: ref.clip.start + (i + 1) * repeat.span,
-          length: ref.clip.length,
-        }));
-      })
-    : [];
+  const ghosts: Ghost[] = (repeat?.clipIds ?? []).flatMap((id) => {
+    const ref = shown(id);
+    if (!ref || !repeat) return [];
+    return Array.from({ length: repeat.n }, (_, i) => ({
+      key: `${id}:${i + 1}`,
+      trackId: ref.trackId,
+      name: ref.clip.name,
+      start: ref.clip.start + (i + 1) * repeat.span,
+      length: ref.clip.length,
+    }));
+  });
+  const move = drag?.kind === 'move' ? drag : null;
+  if (move?.copy)
+    for (const id of move.clipIds) {
+      const ref = shown(id);
+      if (!ref) continue;
+      const { start, length, name } = ref.clip;
+      const at = { start, length, anchor: start, trackId: ref.trackId };
+      const to = placeClip(id, at, [{ ...move, copy: false }]);
+      ghosts.push({ key: `${id}:copy`, trackId: to.trackId, name, start: to.start, length });
+    }
+  const dropsOn = new Set(move?.tracks ? Object.values(move.tracks) : [move?.toTrackId]);
 
   return (
     <section className="arr" aria-label="Song" ref={arrRef}>
@@ -878,12 +973,12 @@ export function Timeline({ song }: { song: Song }) {
                 }}
               />
             )}
-            {song.tracks.map((track, i) => (
+            {song.tracks.map((track) => (
               <div
                 // By the folder too, as the headers are: a name being typed or a fade in the
                 // hand belongs to the song it was begun on, not to its copy.
                 key={`${songDir}:${track.id}`}
-                className={`lane${dropRow === i ? ' drop' : ''}`}
+                className={`lane${dropsOn.has(track.id) ? ' drop' : ''}`}
                 data-lane={track.id}
               >
                 <div className="lanesep" />

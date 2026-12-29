@@ -125,6 +125,9 @@ that pins it. A test is named by its file name.
 - **Trimming stops at the neighbouring clip and at beat 0**, because dragging an edge must not
   destroy the next clip. A group move stops at the song start, keeps its shape and reports how far
   it went. `core/src/model/clip-ops.ts` · `clip-ops.test.ts`
+- **A group changes tracks as one or not at all.** Every clip goes as many tracks down as the hand;
+  where one of them would leave the song or land on the other kind of track, all stay on theirs.
+  `core/src/model/clip-ops.ts` (`planMove`) · `clip-ops.test.ts`
 - **A clip cannot be pulled to start before its recording**, which would only add silence; the
   answer says what stopped the edge. Its end may pass the recording's end, so that a loop played a
   little short can fill its bar and repeat in time. `core/src/model/trim.ts` ·
@@ -439,6 +442,14 @@ that pins it. A test is named by its file name.
 - **The clip open in the drum grid stays.** Opening it chooses it, and Delete in there is for a hit.
   So CUT and DELETE are grey in its menu, and the keys say why. `leaving` in
   `screen/src/actions.ts` · `drums.spec.ts`
+- **A drag on the body of a clip selects time, except on clips picked one by one**, which somebody
+  collected to move. Clips just pasted are chosen too, but the next drag there often marks a stretch
+  to cut out. The top bar, Shift and Ctrl take hold of clips in any case.
+  `screen/src/interaction/selection.ts` (`dragGroup`) · `selection.test.ts`, `several-clips.spec.ts`
+- **A copy from several tracks goes back onto them when one of them is clicked**: the click before a
+  paste says when, and it has to land on some track. Else it goes from the chosen track down, all of
+  it or nothing, because half of a copy would pass for the whole. `screen/src/api/contract.ts`
+  (`pasteTargets`) · `contract.test.ts`, `several-clips.spec.ts`
 - **What was copied last is what is pasted.** `Ctrl+V` is for clips and for links to a record: the one
   that came later counts. `screen/src/App.tsx` · `clipboard.spec.ts`
 - **One record is one part.** WRITE DRUMS for a record whose clip is still in the song writes that clip
@@ -495,7 +506,6 @@ that pins it. A test is named by its file name.
   which one plays.
 - A sync reading against the grid or drum notes cannot be used to fix.
 - The first play of a longer delay time can drop out.
-- A paste across several tracks makes one undo step per track.
 - There is no play-range command: Space on a selection plays on past its end.
 - A written bass note sounds for up to 4.4 s with the recorded sounds, and for up to 16 s with the
   computed ones. The grid draws its whole length.

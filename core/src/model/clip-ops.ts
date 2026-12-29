@@ -25,26 +25,72 @@ import { EPS, MIN_CLIP_BEATS, secondsPerBeat } from './time.ts';
 import { DRUM_IDS } from './types.ts';
 import type { AudioClip, Clip, DrumId, Song, Track } from './types.ts';
 
+/**
+ * The clips to move or copy with the track each goes to, in time order, and how far they go: the
+ * group keeps its shape and stops at the song start. `rows` counts tracks down (negative: up).
+ */
+function planMove(
+  song: Song,
+  clipIds: string[],
+  delta: number,
+  toTrackId: string | undefined,
+  rows: number,
+): { goes: { clip: Clip; from: Track; to: Track }[]; shift: number } {
+  if (toTrackId !== undefined && rows !== 0)
+    throw new UserError('Give toTrackId or rows, not both');
+  const goes = findClips(song, clipIds)
+    .map(({ clip, track }) => {
+      const to =
+        toTrackId === undefined
+          ? song.tracks[song.tracks.indexOf(track) + rows]
+          : findTrack(song, toTrackId);
+      if (!to) {
+        const far = Math.abs(rows) === 1 ? '1 track' : `${Math.abs(rows)} tracks`;
+        const way = rows > 0 ? 'down' : 'up';
+        throw new UserError(`${clip.name} cannot go ${far} ${way}: the song has no track there`);
+      }
+      assertKindFits(clip, to);
+      return { clip, from: track, to };
+    })
+    .sort((a, b) => a.clip.start - b.clip.start);
+  const earliest = Math.min(...goes.map(({ clip }) => clip.start));
+  return { goes, shift: Math.max(delta, -earliest) || 0 }; // `|| 0`: a clip at the start gives -0
+}
+
 /** Returns how far the clips really moved: less than `delta` when the song start held them back. */
 export function moveClips(
   song: Song,
   clipIds: string[],
   delta: number,
   toTrackId?: string,
+  rows = 0,
 ): number {
-  const refs = findClips(song, clipIds);
-  const target = toTrackId === undefined ? undefined : findTrack(song, toTrackId);
-  if (target) for (const ref of refs) assertKindFits(ref.clip, target);
-  const earliest = Math.min(...refs.map((r) => r.clip.start));
-  // The group keeps its shape; it stops at the song start.
-  const shift = Math.max(delta, -earliest) || 0; // `|| 0`: a clip at the start gives -0
-  for (const ref of refs) ref.track.clips = ref.track.clips.filter((c) => c !== ref.clip);
-  const ordered = [...refs].sort((a, b) => a.clip.start - b.clip.start);
-  for (const ref of ordered) {
-    ref.clip.start += shift;
-    placeClip(target ?? ref.track, ref.clip, song.tempo);
+  const { goes, shift } = planMove(song, clipIds, delta, toTrackId, rows);
+  // All of them leave first: one that lands where another was must not cut it.
+  for (const { clip, from } of goes) from.clips = from.clips.filter((c) => c !== clip);
+  for (const { clip, to } of goes) {
+    clip.start += shift;
+    placeClip(to, clip, song.tempo);
   }
   return shift;
+}
+
+/** As `moveClips`, but the clips stay and copies go; `created` is in time order. */
+export function copyClips(
+  song: Song,
+  clipIds: string[],
+  delta: number,
+  toTrackId?: string,
+  rows = 0,
+): { moved: number; created: string[] } {
+  const { goes, shift } = planMove(song, clipIds, delta, toTrackId, rows);
+  // Copied before the first one lands: it may lie over a clip that is still to be copied.
+  const copies = goes.map(({ clip, to }) => ({ copy: copyClip(clip), to }));
+  for (const { copy, to } of copies) {
+    copy.start += shift;
+    placeClip(to, copy, song.tempo);
+  }
+  return { moved: shift, created: copies.map(({ copy }) => copy.id) };
 }
 
 export function trimClip(song: Song, clipId: string, edge: 'start' | 'end', to: number): void {

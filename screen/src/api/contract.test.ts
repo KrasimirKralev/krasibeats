@@ -7,7 +7,7 @@ import {
   loopArgs,
   agentParagraphs,
   latestUndoGroup,
-  pasteCommands,
+  pasteTargets,
   playSelectionArgs,
   recordArgs,
   recordedNotice,
@@ -18,6 +18,7 @@ import {
   undoFlags,
   undoLabels,
   undoPlace,
+  type ClipboardTrack,
 } from './contract.ts';
 
 describe('contract readings', () => {
@@ -159,20 +160,49 @@ describe('contract readings', () => {
     });
   });
 
-  it('pastes each copied row onto the tracks below the selected one', () => {
-    const clip = { id: 'x', start: 0 } as Clip;
-    const rows = [
-      { row: 0, clips: [clip] },
-      { row: 2, clips: [clip] },
-      { row: 1, clips: [] },
+  describe('where a copy goes', () => {
+    const audio = { id: 'x', kind: 'audio', start: 0 } as Clip;
+    const hits = { id: 'h', kind: 'drums', start: 0 } as unknown as Clip;
+    const kinds = ['audio', 'audio', 'drums', 'audio', 'drums', 'audio'] as const;
+    const tracks = kinds.map((kind, i) => ({ id: 'abcdef'[i]!, kind }));
+    const goes = (rows: ClipboardTrack[], chosen: string, on = tracks) =>
+      pasteTargets(rows, on, chosen)?.map((r) => r.trackId) ?? null;
+    const two = [
+      { row: 0, trackId: 'b', clips: [audio] },
+      { row: 1, trackId: 'c', clips: [hits] },
     ];
-    expect(pasteCommands(rows, ['a', 'b', 'c', 'd'], 'b', 32)).toEqual([
-      { clips: [clip], trackId: 'b', at: 32 },
-      { clips: [clip], trackId: 'd', at: 32 },
-    ]);
-    // Rows past the last track are dropped, an unknown track pastes nothing.
-    expect(pasteCommands(rows, ['a', 'b'], 'b', 0)).toHaveLength(1);
-    expect(pasteCommands(rows, ['a'], 'zz', 0)).toEqual([]);
+
+    it('from one track: onto the chosen one, and the core says when it does not fit', () => {
+      const one = [{ row: 0, trackId: 'a', clips: [audio] }];
+      expect(goes(one, 'd')).toEqual(['d']);
+      expect(goes(one, 'c')).toEqual(['c']);
+      // A stretch of time over two tracks, with nothing in it on the upper one, which is chosen.
+      const lower = [
+        { row: 0, trackId: 'a', clips: [] },
+        { row: 1, trackId: 'b', clips: [audio] },
+      ];
+      expect(goes(lower, 'a')).toEqual(['b']);
+      expect(goes(lower, 'd')).toEqual(['d']);
+    });
+
+    it('from several: back onto their own when one of those was clicked, else from there down', () => {
+      expect(goes(two, 'b')).toEqual(['b', 'c']);
+      expect(goes(two, 'c')).toEqual(['b', 'c']);
+      expect(goes(two, 'd')).toEqual(['d', 'e']);
+      // Rows left out between them stay left out.
+      const apart = [two[0]!, { row: 2, trackId: 'd', clips: [audio] }];
+      expect(goes(apart, 'd')).toEqual(['b', 'd']);
+      expect(goes(apart, 'a')).toBeNull();
+    });
+
+    it('all of it or nothing', () => {
+      expect(goes(two, 'a')).toBeNull();
+      expect(goes(two, 'f')).toBeNull();
+      // One of their own tracks is gone: they are not at home any more.
+      const without = tracks.filter((t) => t.id !== 'c');
+      expect(goes(two, 'b', without)).toBeNull();
+      expect(goes(two, 'd', without)).toEqual(['d', 'e']);
+    });
   });
 
   it('plays a selection from its start and reads saved.at either way', () => {

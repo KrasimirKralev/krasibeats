@@ -1,5 +1,5 @@
 // Math for mouse gestures on the song: hit zones on a clip, move and trim previews, track reorder.
-import type { Beats, Clip, Song } from '../../../core/src/model/types.ts';
+import type { Beats, Clip, Song, Track } from '../../../core/src/model/types.ts';
 import { findClip } from './selection.ts';
 import { floorToStep, snapBeat } from './snap.ts';
 
@@ -76,7 +76,16 @@ export function trimmedSpan(
 
 /** A drag on the song: clips moved by `delta` (maybe to another track), or a clip edge moved. */
 export type Preview =
-  | { kind: 'move'; clipIds: string[]; delta: Beats; toTrackId: string | null }
+  | {
+      kind: 'move';
+      clipIds: string[];
+      delta: Beats;
+      toTrackId: string | null;
+      /** A group from several tracks that changes them: the new track of each clip. */
+      tracks?: Record<string, string>;
+      /** The clips stay: copies of them go there. */
+      copy?: boolean;
+    }
   | { kind: 'trim'; clipId: string; edge: 'start' | 'end'; to: Beats };
 
 /** Where a clip shows: its span, the beat its audio and hits hang from, and its track. */
@@ -98,8 +107,8 @@ export function placeClip(
 ): Placement {
   let p = at;
   for (const pv of previews) {
-    if (pv?.kind === 'move' && pv.clipIds.includes(clipId)) {
-      const trackId = pv.toTrackId ?? p.trackId;
+    if (pv?.kind === 'move' && !pv.copy && pv.clipIds.includes(clipId)) {
+      const trackId = pv.tracks?.[clipId] ?? pv.toTrackId ?? p.trackId;
       p = { start: p.start + pv.delta, length: p.length, anchor: p.anchor + pv.delta, trackId };
     } else if (pv?.kind === 'trim' && pv.clipId === clipId) {
       p = { ...p, ...trimmedSpan(p, pv.edge, pv.to) };
@@ -197,6 +206,25 @@ export function freeSpan(
     else start = Math.max(start, clip.start + clip.length);
   }
   return { start, length: end - start };
+}
+
+/**
+ * The track each clip of a group lands on when the hand goes `rows` tracks down (negative: up).
+ * Null: they stay on their own, since one of them would leave the song or land on the other kind.
+ */
+export function hopTracks(
+  tracks: readonly Pick<Track, 'id' | 'kind'>[],
+  group: readonly { clipId: string; row: number }[],
+  rows: number,
+): Record<string, string> | null {
+  if (rows === 0) return null;
+  const to: Record<string, string> = {};
+  for (const { clipId, row } of group) {
+    const target = tracks[row + rows];
+    if (!target || target.kind !== tracks[row]?.kind) return null;
+    to[clipId] = target.id;
+  }
+  return to;
 }
 
 export function trackIndexAt(y: number, laneH: number, count: number): number {

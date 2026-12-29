@@ -155,6 +155,7 @@ button:disabled { cursor: default; }
 .lanes[data-cursor='text'] { cursor: text; }
 .lanes[data-cursor='grab'] { cursor: grab; }
 .lanes[data-cursor='grabbing'] { cursor: grabbing; }
+.lanes[data-cursor='copy'] { cursor: copy; }
 .lanes[data-cursor='resize'] { cursor: ew-resize; }
 .gridcv { position: absolute; left: 0; top: 0; pointer-events: none; }
 .loopl { position: absolute; top: 0; bottom: 0; background: var(--loopfill); pointer-events: none; }
