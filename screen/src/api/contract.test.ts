@@ -202,6 +202,11 @@ describe('contract readings', () => {
       const without = tracks.filter((t) => t.id !== 'c');
       expect(goes(two, 'b', without)).toBeNull();
       expect(goes(two, 'd', without)).toEqual(['d', 'e']);
+      // Nor does the part of the missing one land on the track that took its place.
+      const guitars = [two[0]!, { row: 1, trackId: 'x', clips: [audio] }];
+      const left = tracks.filter((t) => t.kind === 'audio');
+      expect(goes(guitars, 'b', left)).toBeNull();
+      expect(goes(guitars, 'a', left)).toEqual(['a', 'b']);
     });
   });
 

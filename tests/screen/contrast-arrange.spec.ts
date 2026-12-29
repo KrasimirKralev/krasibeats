@@ -56,6 +56,17 @@ for (const style of ['cream', 'night'] as const) {
     low.push(...(await lowIn(page, 'a fade in the hand')));
     await page.keyboard.press('Escape');
     await page.mouse.up();
+
+    // LEAD's first clip with Ctrl held: the copy in the hand, over the clip after it.
+    await page.keyboard.down('Control');
+    await page.mouse.move(await beatX(page, 100), await laneY(page, 2, 20));
+    await page.mouse.down();
+    await page.mouse.move(await beatX(page, 108), await laneY(page, 2, 20), { steps: 4 });
+    await expect(page.locator('.clip.ghost')).toHaveCount(1);
+    low.push(...(await lowIn(page, 'a copy in the hand')));
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await page.keyboard.up('Control');
     expect(low).toEqual([]);
   });
 

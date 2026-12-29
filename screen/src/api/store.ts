@@ -136,7 +136,7 @@ export interface UiState {
   selTrackId: string | null;
   selection: TimeSelection | null;
   selectedClips: string[];
-  /** The clips picked one by one, with Shift or Ctrl; null after a plain click (`dragGroup`). */
+  /** The clips picked one by one, with Shift or Ctrl (`dragGroup`); null after any other choice. */
   picked: string[] | null;
   grid: number;
   snap: boolean;
@@ -277,7 +277,11 @@ export const ui = createStore<UiState>({
 });
 
 export function setUi(patch: Partial<UiState> | ((s: UiState) => Partial<UiState>)): void {
-  ui.set((s) => ({ ...s, ...(typeof patch === 'function' ? patch(s) : patch) }));
+  ui.set((s) => {
+    const next = typeof patch === 'function' ? patch(s) : patch;
+    // Who chooses clips one by one says so; every other choice ends it.
+    return { ...s, ...(next.selectedClips ? { picked: null } : {}), ...next };
+  });
 }
 
 export function setStyle(style: StyleName): void {

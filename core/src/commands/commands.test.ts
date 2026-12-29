@@ -277,6 +277,22 @@ describe('several clips at once', () => {
     await h.run('undo');
     expect([starts(guitar), starts(vocals)]).toEqual([[0], [2]]);
   });
+
+  it('range.paste takes a copy with nothing in it on one of the tracks', async () => {
+    await pair();
+    const { guitar, vocals } = ids();
+    type Copied = { clips: { trackId: string; clips: object[] }[] };
+    const copied = async (start: number, end: number) =>
+      (await h.run<Copied>('range.copy', { trackIds: [guitar, vocals], start, end })).clips;
+    const clips = await copied(0, 2);
+    expect(clips.map((row) => row.clips.length)).toEqual([1, 0]);
+    const { created } = await h.run<{ created: string[] }>('range.paste', { clips, at: 16 });
+    expect(created).toHaveLength(1);
+    expect([starts(guitar), starts(vocals)]).toEqual([[0, 16], [2]]);
+    const before = steps().length;
+    await bad('range.paste', { clips: await copied(100, 104), at: 32 }, /nothing in this copy/i);
+    expect(steps()).toHaveLength(before);
+  });
 });
 
 describe('clip commands', () => {

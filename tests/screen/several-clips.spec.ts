@@ -151,6 +151,11 @@ test('Ctrl held at the drop: the clips stay, copies lie there and are chosen, in
   await showsAt(page, first, 64);
   await page.keyboard.down('Control');
   await expect(ghosts(page)).toHaveCount(2);
+  // With both of the keys that copy down, one of them is enough.
+  await page.keyboard.down('Meta');
+  await page.keyboard.up('Meta');
+  await page.waitForTimeout(100);
+  await expect(ghosts(page)).toHaveCount(2);
 
   await page.mouse.up();
   await page.keyboard.up('Control');

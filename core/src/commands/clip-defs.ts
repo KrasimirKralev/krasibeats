@@ -45,8 +45,8 @@ const rangeArgs = {
 };
 const range = obj(rangeArgs);
 
-/** Clips to paste, starts relative to 0; the model checks each one. */
-const pasted = arr(any({ jsonSchema: { type: 'object' } }), { minItems: 1, maxItems: 2000 });
+/** A clip to paste, its start relative to 0; the model checks it. */
+const pasted = any({ jsonSchema: { type: 'object' } });
 
 /**
  * Every recording the join would mix must be readable: the renderer plays a missing one as
@@ -200,7 +200,7 @@ export const CLIP_COMMANDS: CommandDef[] = [
     description:
       'Paste clips (as returned by range_copy, starts relative to 0) at a beat on a track.',
     args: obj({
-      clips: pasted,
+      clips: arr(pasted, { minItems: 1, maxItems: 2000 }),
       trackId,
       at: beat(),
     }),
@@ -327,16 +327,24 @@ export const CLIP_COMMANDS: CommandDef[] = [
     name: 'range.paste',
     description: 'Paste what range_copy gave, each part onto its track, at a beat; one undo step.',
     args: obj({
-      clips: arr(obj({ trackId, clips: pasted }), { minItems: 1, maxItems: 500 }),
+      // A track with nothing in the copied stretch has an empty part.
+      clips: arr(obj({ trackId, clips: arr(pasted, { maxItems: 2000 }) }), {
+        minItems: 1,
+        maxItems: 500,
+      }),
       at: beat(),
     }),
     undo: 'yes',
     label: 'Paste',
     // The agent has clip_paste, and its whole turn is one step anyway.
     tool: false,
-    run: ({ song }, a) => ({
-      created: a.clips.flatMap((row) => pasteClips(song, row.clips, row.trackId, a.at)),
-    }),
+    run: ({ song }, a) => {
+      const parts = a.clips.filter((row) => row.clips.length > 0);
+      if (parts.length === 0) throw new UserError('There is nothing in this copy to paste');
+      return {
+        created: parts.flatMap((row) => pasteClips(song, row.clips, row.trackId, a.at)),
+      };
+    },
   }),
   defineCommand({
     name: 'range.effect',

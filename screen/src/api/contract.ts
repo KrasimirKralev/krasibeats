@@ -92,9 +92,9 @@ export function pasteTargets(
     }
     return out;
   };
-  const own = copied.some((r) => r.trackId === chosenId);
-  const home = own ? onto((r) => tracks.find((t) => t.id === r.trackId)) : null;
-  if (home) return home;
+  // One of them gone: its part must not land on the track that took its place.
+  if (copied.some((r) => r.trackId === chosenId))
+    return onto((r) => tracks.find((t) => t.id === r.trackId));
   // A copy from one track goes where it was told to: the core says why when it cannot.
   if (rows.length === 1) return [{ trackId: chosenId, clips: top.clips }];
   const first = tracks.findIndex((t) => t.id === chosenId) - top.row;

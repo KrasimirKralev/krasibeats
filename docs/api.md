@@ -260,8 +260,9 @@ changed), and "Stop recording first" during a take.
 `range.duplicate`: the copy lands at `end`.
 
 `range.paste`: takes `clips` as `range.copy` gives them, with any `trackId`, and puts each part onto
-its track at `at`, as `clip.paste` does for one. 400 when a clip cannot go on that kind of track:
-nothing is pasted then.
+its track at `at`, as `clip.paste` does for one. A track without clips in the copy stays as it is.
+400 when a clip cannot go on that kind of track, or when there is no clip at all: nothing is pasted
+then.
 
 `range.effect`: an effect for one stretch (an intro, a break, the last bar). On each track the
 stretch moves to a new track right below with the same effects, volume, pan, send, color, mute and

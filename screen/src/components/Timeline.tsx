@@ -342,7 +342,7 @@ export function Timeline({ song }: { song: Song }) {
       const { drag } = ui.get();
       if (e.key !== 'Control' && e.key !== 'Meta') return;
       if (gesture.current?.kind !== 'move' || drag?.kind !== 'move') return;
-      showMove({ ...drag, copy: e.type === 'keydown' });
+      showMove({ ...drag, copy: e.type === 'keydown' || withCtrl(e) });
     };
     window.addEventListener('keydown', onCtrl);
     window.addEventListener('keyup', onCtrl);

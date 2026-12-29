@@ -342,8 +342,10 @@ export async function paste(): Promise<void> {
   if (!rows) {
     const n = clipboard.filter((r) => r.clips.length > 0).length;
     toast(
-      `Nothing pasted: the copy is from ${n} tracks and does not fit from ${track.name} down. ` +
-        `Click one of the tracks it is from, or the first of ${n} that fit`,
+      clipboard.some((r) => r.trackId === track.id)
+        ? `Nothing pasted: one of the ${n} tracks the copy is from is gone. Copy again`
+        : `Nothing pasted: the copy is from ${n} tracks and does not fit from ${track.name} down. ` +
+            `Click one of the tracks it is from, or the first of ${n} that fit`,
     );
     return;
   }
