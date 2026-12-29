@@ -108,7 +108,9 @@ The take is now a clip on the track, **GUITAR TAKE 1**. Press `Home`, then `Spac
 ## Takes
 
 Record again over a clip and you hear the new take there. Before it and after it the old one plays
-on: to play only the second half of a part again, click where it starts and record from there.
+on: to play only the second half of a part again, click where it starts and record from there. Only
+a short rest at the end, half a bar or less, does not play on: a try that stops a little early is
+still a try of the whole part.
 
 The old take stays in the recorded part as a choice, when the new one covers at least half of the
 shorter of the two. A take that covers less becomes a clip with only that take. The recordings stay

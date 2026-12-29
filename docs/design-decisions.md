@@ -85,15 +85,19 @@ that pins it. A test is named by its file name.
   `recording.test.ts`
 - **Where a take meets the old one, both fade for 1.5 ms.** The two are cut at any point of their
   waves: on a real guitar the step was three times as large as any step inside either take, which
-  clicks. `core/src/model/clip-core.ts` (`cutForTake`) · `recording.test.ts`
+  clicks. A long fade that is cut through ends at the cut, as with SPLIT: the song file has whole
+  fades only, and carried on, the old one would begin from silence right behind the take.
+  `core/src/model/clip-core.ts` (`fadeSeam`) · `recording.test.ts`
 - **F10 throws a take away as a step of its own**, so undo has it, and records the same place. A
   take the player went on from stays (a later edit, other tracks armed, a loop somewhere else):
-  there the key only means "again". What is refused is refused before the take goes.
-  `core/src/recorder.ts` (`again`) · `recorder.retake.test.ts`
+  there the key only means "again". The take is known by its undo step, not by its number: hits on
+  pads leave no file, so two takes of them can have the same one. What is refused is refused before
+  the take goes. `core/src/recorder.ts` (`again`) · `recorder.retake.test.ts`
 - **A take's result comes twice**, as the answer to the stop and as an event that names no take. The
   event counts for the take that ran when it arrived, because after F10 the next one runs by then,
-  and the late copy ended it. `core/src/core.ts`, `core/src/recorder.ts` (`land`) ·
-  `recorder.retake.test.ts`
+  and the late copy ended it. A take runs from the moment the engine is asked for it: the interface
+  can go before the answer is read. `core/src/core.ts`, `core/src/recorder.ts` (`land`) ·
+  `recorder.test.ts`, `recorder.retake.test.ts`
 - **Each loop pass is a take, and the last full pass plays**, since a few seconds of a started pass
   are rarely the wanted take; a final pass under 0.1 s is dropped. `core/src/model/recording.ts` ·
   `recording.test.ts`

@@ -64,20 +64,26 @@ export function splitClipAt(clip: Clip, at: number, tempo: number): Clip {
   return right;
 }
 
-/** How long each side fades where another recording is put into a clip (`cutForTake`). */
+/** How long each side fades where a take meets the old one. */
 const SEAM_SECONDS = 0.0015;
 
 /**
- * Splits at `at` for a take that meets the old one there. The two are cut at any point of their
- * waves, and the step between them clicks: each side fades for a moment.
+ * The two are cut at any point of their waves, and the step between them clicks: each fades for a
+ * moment. A long fade that was cut through ends there: carried on, the old one would begin from
+ * silence right behind the take.
  */
-export function cutForTake(clip: AudioClip, at: number, tempo: number): AudioClip {
-  const right = splitClipAt(clip, at, tempo) as AudioClip;
-  const seam = Math.min(SEAM_SECONDS, clipSeconds(clip, tempo), clipSeconds(right, tempo));
-  clip.fadeIn = Math.min(clip.fadeIn, clipSeconds(clip, tempo) - seam);
-  clip.fadeOut = seam;
+function fadeSeam(left: AudioClip, right: AudioClip, tempo: number): void {
+  const seam = Math.min(SEAM_SECONDS, clipSeconds(left, tempo), clipSeconds(right, tempo));
+  left.fadeIn = Math.min(left.fadeIn, clipSeconds(left, tempo) - seam);
+  left.fadeOut = seam;
   right.fadeIn = seam;
   clampFades(right, tempo);
+}
+
+/** Splits at `at` for a take that meets the old one there. */
+export function cutForTake(clip: AudioClip, at: number, tempo: number): AudioClip {
+  const right = splitClipAt(clip, at, tempo) as AudioClip;
+  fadeSeam(clip, right, tempo);
   return right;
 }
 
@@ -130,6 +136,17 @@ export function placeClip(track: Track, clip: Clip, tempo: number): CutResult {
   track.clips.push(clip);
   track.clips.sort((a, b) => a.start - b.start);
   return result;
+}
+
+/** Puts a take on its track, over what is there; where it cuts into a clip both fade. */
+export function placeTake(track: Track, take: AudioClip, tempo: number): void {
+  const cutAt = (beat: number) =>
+    track.clips.find((c): c is AudioClip => c.kind === 'audio' && canSplitAt(c, beat));
+  const before = cutAt(take.start);
+  const after = cutAt(clipEnd(take));
+  placeClip(track, take, tempo);
+  if (before) fadeSeam(before, take, tempo);
+  if (after) fadeSeam(take, after, tempo);
 }
 
 /** Neighbours of a clip on its track (by position). */
