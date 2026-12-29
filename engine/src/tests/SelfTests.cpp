@@ -1615,6 +1615,22 @@ public:
             expect (chooseOutputs (screens, us, "Both screens:", {}).ports.isEmpty(), "part of a name is not the name");
         }
 
+        beginTest ("a whole client name is not the end of another one");
+        {
+            const juce::String left = "Audio:playback_FL", right = "Audio:playback_FR";
+            const std::vector<PlaybackPort> acme { { "Acme Audio:playback_FL", true }, { "Acme Audio:playback_FR", true } };
+            auto both = acme;
+            both.push_back ({ left, false });
+            both.push_back ({ right, false });
+            expect (chooseOutputs (both, us, "Audio:", {}).ports == juce::StringArray { left, right });
+            expect (chooseOutputs (both, us, {}, "Audio").ports == juce::StringArray { left, right }, "the default sink too");
+            expect (chooseOutputs (acme, us, "Audio:", {}).ports.isEmpty(), "one that is away has no stand-in");
+            expect (chooseOutputs (acme, us, {}, "Audio").keepAsIs);
+            expectEquals (chooseOutputs (acme, us, "audio", {}).ports.size(), 2, "any other text may be a part");
+            const std::vector<PlaybackPort> made { { "mixer/Audio:playback_FL", false }, { "mixer/Audio:playback_FR", false } };
+            expectEquals (chooseOutputs (made, us, {}, "Audio").ports.size(), 2, "the desktop leaves out who made a sink");
+        }
+
         beginTest ("a device comes before a virtual sink of the same name");
         {
             const std::vector<PlaybackPort> twins { { "Box:playback_FL", false }, { "Box:playback_FR", false }, { "Box:playback_AUX0", true } };
@@ -1759,6 +1775,49 @@ public:
         TestEngine::wait (0.2);
         expectEquals (live.request ("record.stop")["takes"].size(), 1);
         expect ((bool) live.request ("output.set", toTv())["ok"]);
+
+        beginTest ("no take starts while the delay of its output is not known");
+        const auto tv = [&live] (bool settled)
+        {
+            live.request ("virtual.output", args ({ { "match", "Living room TV:" }, { "on", true }, { "settled", settled } }));
+            TestEngine::pump();
+        };
+        tv (false);
+        now = live.request ("hello")["output"];
+        expect ((bool) now["ok"] && ! (bool) now["ready"], json::stringify (now));
+        live.request ("transport.play", args ({ { "from", 0.0 } }));
+        const auto second = testRoot().getChildFile ("audio/output-move-second.wav");
+        juce::Array<juce::var> again { args ({ { "trackId", "g" }, { "input", "in1" }, { "file", second.getFullPathName() } }) };
+        const auto take = [&again] { return args ({ { "from", 0.0 }, { "countInBars", 0 }, { "tracks", again } }); };
+        const auto early = live.request ("record.start", take());
+        expect (! (bool) early["ok"]);
+        expect (early["error"].toString().startsWith ("the output was only just connected"), json::stringify (early));
+        expect ((bool) live.request ("status")["playing"], "what plays goes on");
+        expect (! second.existsAsFile());
+        tv (true);
+        expect ((bool) live.request ("record.start", take())["ok"]);
+        TestEngine::wait (0.2);
+        expectEquals (live.request ("record.stop")["takes"].size(), 1);
+
+        beginTest ("a client that lags behind misses numbers only, no change");
+        live.certain.clear();
+        live.events.clear();
+        live.request ("transport.play", args ({ { "from", 0.0 } }));
+        TestEngine::wait (0.3);
+        live.request ("transport.stop");
+        TestEngine::wait (0.1);
+        tv (false);
+        live.request ("virtual.unplug");
+        TestEngine::pump();
+        juce::StringArray certain;
+
+        for (const auto& e : live.certain)
+            if (json::str (e, "event") != "log")
+                certain.add (json::str (e, "event") + (e.hasProperty ("playing") ? ((bool) e["playing"] ? " plays" : " stops") : juce::String()));
+
+        expectEquals (certain.joinIntoString (", "), juce::String ("state plays, state stops, output, device"));
+        expectGreaterThan ((int) live.eventsNamed ("state").size(), 5);
+        expectGreaterThan ((int) live.eventsNamed ("meters").size(), 5);
     }
 };
 

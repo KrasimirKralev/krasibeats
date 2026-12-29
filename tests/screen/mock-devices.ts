@@ -90,7 +90,7 @@ export function deviceHandlers(kit: MockKit): MockHandlers {
         setSound(core, { outputOk: moved });
         tellEngine(core);
         const note = `${to?.name} is not connected: the sound goes there as soon as it is`;
-        return { restarted: false, moved, ...(moved ? {} : { note }) };
+        return { restarted: false, moved, ...(moved ? { output: to.short } : { note }) };
       }
       const why = 'the sound stops while the audio device changes';
       if (kit.transport().playing) throw new Error(`Stop playback first: ${why}`);

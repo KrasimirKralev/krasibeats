@@ -101,7 +101,10 @@ test('OUT sends the sound to another output while the song plays, and says when 
   await expect(out).toHaveText('OUT · ACME TV');
   const moved = stack.mark();
   await stack.waitEvent('transport', (t) => t.playing, { since: moved });
-  const rolling = stack.events.slice(since).filter((e) => e.type === 'transport');
+  // Once it rolls it never stops. The engine tells a core that just connected that nothing plays: on
+  // a fast computer that word is still on its way when the test presses Space.
+  const said = stack.events.slice(since).filter((e) => e.type === 'transport');
+  const rolling = said.slice(said.findIndex((e) => e.data.playing));
   expect(rolling.every((e) => e.data.playing)).toBe(true);
   expect(stack.kb('status').stdout).toContain('\nOutput: Acme TV\n');
   const { audio } = JSON.parse(await readFile(join(stack.configDir, 'settings.json'), 'utf8'));

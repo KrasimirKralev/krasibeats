@@ -708,11 +708,13 @@ the track has no audio clips.
 `audio.setDevices`: `input` and `output` take `string | null`; what is left out stays, null is
 automatic. The choice is saved in `settings.json`. 400 for a device that is not there.
 - **Another `output` alone** (`canMove`): the sound goes there at once, also while the song plays or
-  is exported. The command answers when the engine is sure of the new output's delay, mostly after a
-  second and a half and at most two and a half: `restarted: false, moved: true`. Until then a take
-  is refused: "The sound is moving to another output: try again in a moment". `moved: false` comes
-  with a `note`; when the output is not connected, the sound goes there as soon as it is. 400 while a
-  take records: it is put right by the delay of the output it began on.
+  is exported. The command answers when the engine is sure of the new output's delay:
+  `restarted: false, moved: true`, and `output`, the short name of where the sound comes from now.
+  The delay takes mostly a second and a half and at most two and a half to settle; saving the choice
+  and changes asked for before come on top, so wait longer than that. Until then a take is refused:
+  "The sound is moving to another output: try again in a moment". `moved: false` comes with a
+  `note`; when the output is not connected, the sound goes there as soon as it is. 400 while a take
+  records: it is put right by the delay of the output it began on.
 - **An output that is back by itself**, or that automatic takes when a device comes or goes, is
   measured as well: "The output was only just connected: try again in a moment".
 - **Everything else**: the engine starts again with the choice and the sound stops for about two

@@ -107,7 +107,10 @@ export class FakeEngine extends EventEmitter<EngineEvents> implements Engine {
   private lastMetersAt = 0;
   private deviceOk = true;
   private readonly outputsAway = new Set<string>();
+  private readonly outputsWaking = new Set<string>();
   private outputAsked = 0;
+  /** How often it was started: a move that was asked for before ends with that start. */
+  private starts = 0;
   /** The last move that is done. */
   private output = { match: '', move: 0 };
   private rec: Recording | null = null;
@@ -128,6 +131,7 @@ export class FakeEngine extends EventEmitter<EngineEvents> implements Engine {
   start(): void {
     if (this.isConnected) return;
     this.isConnected = true;
+    this.starts += 1;
     this.output = { match: this.outputMatch, move: 0 };
     this.outputAsked = 0;
     this.hello = this.helloReply();
@@ -265,6 +269,8 @@ export class FakeEngine extends EventEmitter<EngineEvents> implements Engine {
       case 'virtual.output':
         if (req.on) this.outputsAway.delete(req.match);
         else this.outputsAway.add(req.match);
+        if (req.settled === false) this.outputsWaking.add(req.match);
+        else this.outputsWaking.delete(req.match);
         if (req.match === this.output.match) this.emitOutput();
         return {};
       case 'virtual.midi':
@@ -280,10 +286,11 @@ export class FakeEngine extends EventEmitter<EngineEvents> implements Engine {
 
   private moveOutput(match: string): { move: number } {
     const move = ++this.outputAsked;
+    const { starts } = this;
     this.outputMatch = match;
     const done = () => {
       // Another one was asked for meanwhile: that one is told.
-      if (this.outputAsked !== move || !this.isConnected) return;
+      if (this.outputAsked !== move || this.starts !== starts || !this.isConnected) return;
       this.output = { match, move };
       this.emitOutput();
     };
@@ -296,7 +303,7 @@ export class FakeEngine extends EventEmitter<EngineEvents> implements Engine {
     const { match, move } = this.output;
     const ok = !this.outputsAway.has(match);
     const port = ok ? `${match || this.defaultOutput}playback_1` : '';
-    return { ready: true, ok, port, move, roundTrip: 0 };
+    return { ready: !this.outputsWaking.has(match), ok, port, move, roundTrip: 0 };
   }
 
   private emitOutput(): void {
@@ -345,6 +352,8 @@ export class FakeEngine extends EventEmitter<EngineEvents> implements Engine {
     if (this.rec) throw new Error('Already recording');
     // The engine's refusals, word for word (EngineApp::recordStart).
     if (!this.deviceOk) throw new Error('the audio interface is not connected');
+    if (!this.outputState().ready)
+      throw new Error('the output was only just connected, try again in a moment');
     const song = this.song;
     const [num, den] = song?.timeSig ?? [4, 4];
     // The count-in bars plus half a time-signature beat, as Tracktion pre-rolls.

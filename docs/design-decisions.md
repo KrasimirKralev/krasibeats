@@ -374,9 +374,10 @@ that pins it. A test is named by its file name.
   finds nothing connects nothing. `engine/src/OutputRouting.h` · `SelfTests.cpp`
 - **A device is offered only when the engine can take it.** The engine finds ports by a piece of
   their name, so each device's text is tried against every port of the computer first, and two
-  devices with the same name are marked, since it may use one channel of each. An output made of
-  others, like two screens that play the same, has no hardware port: the engine takes it by its whole
-  name and only when no hardware port has that name. `core/src/audio/devices.ts`,
+  devices with the same name are marked, since it may use one channel of each. A text that ends with
+  a colon is a whole name: "Audio:" is never "Acme Audio:". An output made of others, like two
+  screens that play the same, has no hardware port: the engine takes it by its whole name and only
+  when no hardware port has that name. `core/src/audio/devices.ts`,
   `engine/src/OutputRouting.h` · `devices.test.ts`, `SelfTests.cpp`
 - **Another output is taken by the engine that runs**, so the song plays on; only the input and the
   block size need a new start. Every move has a number, and the engine reports it when the sound is
@@ -384,12 +385,17 @@ that pins it. A test is named by its file name.
   refused until then, and a move is refused during a take. What the server tells at once can be a
   guess, since a speaker that has to wake up tells its own delay late: it counts after 1.5 s, a later
   word after half a second without change. An output that is back by itself is measured in the same
-  way. The core listens before it asks, because the report can overtake the answer.
+  way, and because it can come while a take is being prepared, the engine refuses as well. The core
+  listens before it asks, because the report can overtake the answer.
   `engine/src/JackDriver.cpp`, `engine/src/OutputRouting.h`, `core/src/audio/device-service.ts` ·
   `SelfTests.cpp`, `output-move.test.ts`
 - **The engine says where its sound goes; the core does not work it out from the choice.** Another
   program can unplug or move it, and "no sound" has to be seen in the status bar without opening a
   panel. `engine/src/EngineApp.cpp` · `output-menu.spec.ts`
+- **A core that lags far behind the engine misses positions and meters, never a change.** Those say
+  it all again a moment later. A lost "its delay is known now" would refuse every take until the
+  output changes once more. `engine/src/EngineApp.cpp`, `engine/src/SocketServer.cpp` ·
+  `SelfTests.cpp`
 - **Automatic means the desktop's default input, and it is followed only while nothing is going
   on.** An interface that comes in a take, an export or a playing song is used after it. One that was
   unplugged is waited for, not replaced by the laptop's microphone.

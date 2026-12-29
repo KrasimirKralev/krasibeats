@@ -278,7 +278,9 @@ void JackDriver::reportOutput (const OutputInfo& now)
     bool changed = false;
     {
         std::lock_guard<std::mutex> lock (stateLock);
-        changed = ! (now == output);
+        // Somebody may have asked while it was linking, and heard that it is not known.
+        changed = linking || ! (now == output);
+        linking = false;
         output = now;
     }
 
@@ -289,7 +291,7 @@ void JackDriver::reportOutput (const OutputInfo& now)
 OutputInfo JackDriver::getOutput() const
 {
     std::lock_guard<std::mutex> lock (stateLock);
-    return output;
+    return { output.port, output.move, output.known && ! linking };
 }
 
 int JackDriver::setOutputMatch (const juce::String& match)
@@ -378,7 +380,7 @@ void JackDriver::connectAll()
     juce::StringArray capture;
 
     for (auto& p : findPorts (JackPortIsOutput | JackPortIsPhysical, JACK_DEFAULT_AUDIO_TYPE))
-        if (p.containsIgnoreCase (inputMatch))
+        if (matchesPort (p, inputMatch))
             capture.add (p);
 
     capture.sort (true);
@@ -413,6 +415,14 @@ void JackDriver::connectAll()
     if (connectOutputs)
     {
         const auto choice = chooseOutputPorts();
+
+        // From the first new link on the delay is only a guess. The watcher says so when it is
+        // done here; a take must not begin in between.
+        if (! choice.ports.isEmpty() && choice.ports[0] != outputPort())
+        {
+            std::lock_guard<std::mutex> lock (stateLock);
+            linking = true;
+        }
 
         for (int i = 0; i < 2 && ! choice.keepAsIs; ++i)
         {

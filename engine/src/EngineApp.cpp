@@ -679,6 +679,9 @@ juce::var EngineApp::recordStart (const juce::var& request)
 {
     require (! recordRequested, "already recording");
     require (driver->isDeviceOk(), "the audio interface is not connected");
+    // In this order: the driver may connect another output at any time, and then it is not known.
+    const auto adjustment = recordAdjustment();
+    require (driver->getOutput().known, "the output was only just connected, try again in a moment");
     auto& tc = edit->getTransport();
     tc.stop (false, false);
     tc.ensureContextAllocated();
@@ -739,7 +742,7 @@ juce::var EngineApp::recordStart (const juce::var& request)
     tc.freePlaybackContext();
     tc.ensureContextAllocated();
     edit->dispatchPendingUpdatesSynchronously();
-    setRecordAdjustment (recordAdjustment());
+    setRecordAdjustment (adjustment);
     tc.setPosition (mirror->beatToTime (from));
     recordStartBeat = from;
     recordRequested = true;
@@ -1022,7 +1025,10 @@ juce::var EngineApp::virtualCommand (const juce::String& type, const juce::var& 
     }
     else if (type == "virtual.unplug")  vd->setPlugged (false);
     else if (type == "virtual.replug")  vd->setPlugged (true);
-    else if (type == "virtual.output")  vd->setOutputPlugged (json::str (request, "match"), json::flag (request, "on"));
+    else if (type == "virtual.output")
+    {
+        vd->setOutputPlugged (json::str (request, "match"), json::flag (request, "on"), json::flag (request, "settled", true));
+    }
     else if (type == "virtual.capture")
     {
         if (json::flag (request, "on"))
@@ -1038,13 +1044,13 @@ juce::var EngineApp::virtualCommand (const juce::String& type, const juce::var& 
     return json::object();
 }
 
-void EngineApp::sendEvent (const juce::var& ev)
+void EngineApp::sendEvent (const juce::var& ev, bool mayDrop)
 {
     if (onEvent)
-        onEvent (ev);
+        onEvent (ev, mayDrop);
 
     if (server != nullptr)
-        server->send (json::stringify (ev), true);
+        server->send (json::stringify (ev), mayDrop);
 }
 
 void EngineApp::sendReply (const juce::var& reply)
@@ -1080,7 +1086,7 @@ void EngineApp::timerCallback()
 
     if (playing || recordRequested || changed)
     {
-        sendEvent (state);
+        sendEvent (state, ! changed);
         lastState = state;
     }
 
@@ -1097,7 +1103,7 @@ void EngineApp::timerCallback()
     const auto reverb = mirror->takeReverbLevels();
     json::set (meters, "reverb", json::pair (reverb[0], reverb[1]));
     json::set (meters, "master", json::pair (toDb (bridge->takeOutputPeak (0)), toDb (bridge->takeOutputPeak (1))));
-    sendEvent (meters);
+    sendEvent (meters, true);
 }
 
 // Input samples Tracktion drops at the start of a take to undo the round trip (read as each take is

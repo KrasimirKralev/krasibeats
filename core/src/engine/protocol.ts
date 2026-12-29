@@ -37,8 +37,8 @@ export type EngineRequest =
   | { id: number; type: 'virtual.midi'; events: { at: number; note: number; velocity: number }[] }
   | { id: number; type: 'virtual.unplug' }
   | { id: number; type: 'virtual.replug' }
-  /** The output of that name is away, or back. */
-  | { id: number; type: 'virtual.output'; match: string; on: boolean }
+  /** The output of that name is away, or back; `settled` false: its delay is not known yet. */
+  | { id: number; type: 'virtual.output'; match: string; on: boolean; settled?: boolean }
   | { id: number; type: 'virtual.capture'; on: boolean; file?: string };
 
 /** Where the engine's sound goes. */

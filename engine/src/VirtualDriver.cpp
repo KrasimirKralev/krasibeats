@@ -93,7 +93,7 @@ OutputInfo VirtualDriver::getOutput() const
     std::lock_guard<std::mutex> lock (outputLock);
     const auto device = outputMatch.isEmpty() ? juce::String ("Virtual output:") : outputMatch;
     const auto port = outputsAway.contains (outputMatch) ? juce::String() : device + "playback_1";
-    return { port, outputMoves, true };
+    return { port, outputMoves, ! outputsWaking.contains (outputMatch) };
 }
 
 int VirtualDriver::setOutputMatch (const juce::String& match)
@@ -111,16 +111,19 @@ int VirtualDriver::setOutputMatch (const juce::String& match)
     return move;
 }
 
-void VirtualDriver::setOutputPlugged (const juce::String& match, bool plugged)
+void VirtualDriver::setOutputPlugged (const juce::String& match, bool plugged, bool settled)
 {
     const auto before = getOutput();
     {
         std::lock_guard<std::mutex> lock (outputLock);
+        outputsAway.removeString (match);
+        outputsWaking.removeString (match);
 
-        if (plugged)
-            outputsAway.removeString (match);
-        else
-            outputsAway.addIfNotAlreadyThere (match);
+        if (! plugged)
+            outputsAway.add (match);
+
+        if (! settled)
+            outputsWaking.add (match);
     }
 
     if (! (getOutput() == before) && onOutputChanged)

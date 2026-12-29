@@ -1,6 +1,7 @@
 // Another output while the engine runs: the sound moves at once, also in a song that plays, and a
 // take waits until the delay of the new output is known.
 import { once } from 'node:events';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -12,6 +13,7 @@ import { DumpBuilder } from '../../test/pw-dump-builder.ts';
 import type { DevicesReply } from '../audio/device-service.ts';
 import type { CoreEvents } from '../core-types.ts';
 import type { HelloReply, OutputState } from '../engine/protocol.ts';
+import { JOURNAL_FILE } from '../store/journal.ts';
 
 const DUO = 'alsa_output.usb-Acme_Duo-00.pro-output-0';
 const TV = 'bluez_output.AA_BB_CC_DD_EE_FF.1';
@@ -23,6 +25,7 @@ const MOVING = 'The sound is moving to another output: try again in a moment';
 interface Reply {
   restarted: boolean;
   moved?: boolean;
+  output?: string;
   note?: string;
 }
 
@@ -93,6 +96,8 @@ async function start(says?: Partial<HelloReply>): Promise<void> {
 
 const setOutput = (output: string | null) => h.run<Reply>('audio.setDevices', { output });
 
+const movedTo = (output: string): Reply => ({ restarted: false, moved: true, output });
+
 const saved = async () => {
   const text = await readFile(join(h.env.configDir, 'settings.json'), 'utf8');
   return (JSON.parse(text) as { audio?: { output?: { id: string } } }).audio;
@@ -119,7 +124,7 @@ describe('another output', () => {
     await start();
     await h.run('transport.play', {});
     await waitFor(() => h.core.transport.playing);
-    expect(await setOutput(TV)).toEqual({ restarted: false, moved: true });
+    expect(await setOutput(TV)).toEqual(movedTo('Living room TV'));
     expect(h.engine.outputMatch).toBe(TV_PORTS);
     expect(h.core.transport.playing).toBe(true);
     expect(restarts).toBe(0);
@@ -130,22 +135,22 @@ describe('another output', () => {
 
   it('may be a sink made of others, and with null the one of the desktop', async () => {
     await start();
-    expect(await setOutput(SCREENS)).toEqual({ restarted: false, moved: true });
+    expect(await setOutput(SCREENS)).toEqual(movedTo('Screens'));
     expect(h.engine.outputMatch).toBe(SCREEN_PORTS);
-    expect(await setOutput(null)).toEqual({ restarted: false, moved: true });
+    expect(await setOutput(null)).toEqual(movedTo('Duo USB'));
     expect(h.engine.outputMatch).toBe('');
     expect(await saved()).not.toHaveProperty('output');
     await waitFor(() => heard.at(-1)?.output === 'Duo USB');
     // Asked for once more it is the one that the desktop has now.
     h.engine.defaultOutput = SCREEN_PORTS;
-    expect(await setOutput(null)).toEqual({ restarted: false, moved: true });
+    expect(await setOutput(null)).toEqual(movedTo('Screens'));
     await waitFor(() => heard.at(-1)?.output === 'Screens');
   });
 
   it('is heard of when the engine has moved before its answer is here', async () => {
     await start();
     h.engine.moved = null;
-    expect(await setOutput(TV)).toEqual({ restarted: false, moved: true });
+    expect(await setOutput(TV)).toEqual(movedTo('Living room TV'));
   });
 
   it('is taken in the order of the clicks', async () => {
@@ -156,6 +161,20 @@ describe('another output', () => {
     expect(await saved()).toMatchObject({ output: { id: TV } });
   });
 
+  it('is not said to be taken while the sound went on to one whose delay is not known', async () => {
+    await start();
+    h.engine.moved = new Promise(() => {});
+    const change = setOutput(TV);
+    await waitFor(() => h.engine.outputMatch === TV_PORTS);
+    // In one piece: it is there, and another program takes the sound elsewhere.
+    engineSays({ port: `${TV_PORTS}playback_FL`, move: 1 });
+    engineSays({ port: `${SCREEN_PORTS}playback_FL`, move: 1, ready: false });
+    const early = await Promise.race([change, sleep(50).then(() => 'waits')]);
+    engineSays({ port: `${SCREEN_PORTS}playback_FL`, move: 1 });
+    expect(early).toBe('waits');
+    expect(await change).toEqual(movedTo('Screens'));
+  });
+
   it('is taken during an export, which does not play', async () => {
     await start();
     const { reached, release } = holdRequest(h.engine, 'render');
@@ -164,7 +183,7 @@ describe('another output', () => {
     const reply = await setOutput(TV);
     release();
     await exported;
-    expect(reply).toEqual({ restarted: false, moved: true });
+    expect(reply).toEqual(movedTo('Living room TV'));
   });
 
   it('holds a take until its delay is known, and lets the song play', async () => {
@@ -184,7 +203,7 @@ describe('another output', () => {
     answers.push(await answerOf(h.run('transport.play', {})));
     await h.run('transport.stop');
     measured.open();
-    expect(await change).toEqual({ restarted: false, moved: true });
+    expect(await change).toEqual(movedTo('Living room TV'));
     expect(answers).toEqual([MOVING, MOVING, MOVING, 'ok']);
     await h.run('transport.record', { from: 0 });
     expect(h.core.recorder.isRecording).toBe(true);
@@ -227,8 +246,42 @@ describe('another output', () => {
     engineSays({ port: `${TV_PORTS}playback_FL`, move: 1 });
     const early = await answerOf(h.run('transport.record', { from: 0 }));
     measured.open();
-    expect(await change).toEqual({ restarted: false, moved: true });
+    expect(await change).toEqual(movedTo('Living room TV'));
     expect(early).toBe(MOVING);
+  });
+
+  it('that comes while a take is being prepared stops that take, and nothing is lost', async () => {
+    await start();
+    await armTrack(h);
+    await setOutput(TV);
+    await h.run('transport.record', { from: 0 });
+    await sleep(100);
+    await h.run('transport.stop');
+    const { tracks } = h.core.song;
+    const said: string[] = [];
+    for (const [name, args] of [
+      ['transport.record', { from: 0 }],
+      ['transport.retake', {}],
+    ] as const) {
+      const [asked, synced] = [gate(), gate()];
+      h.engine.songSynced = async () => {
+        asked.open();
+        await synced.closed;
+        return true;
+      };
+      const take = answerOf(h.run(name, args));
+      await asked.closed;
+      const output = { type: 'virtual.output', match: TV_PORTS, on: true } as const;
+      await h.engine.request({ ...output, settled: false });
+      synced.open();
+      said.push(await take);
+      await h.engine.request(output);
+    }
+    const why = 'the output was only just connected, try again in a moment';
+    expect(said).toEqual(Array(2).fill(`Could not start recording: ${why}`));
+    expect(h.core.recorder.isRecording).toBe(false);
+    expect(h.core.song.tracks).toEqual(tracks);
+    expect(existsSync(join(h.core.songDir, JOURNAL_FILE))).toBe(false);
   });
 
   it('is refused in a take, also in one that the engine has not answered yet', async () => {
