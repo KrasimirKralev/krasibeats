@@ -88,10 +88,23 @@ async function isKept(songDir: string, versions: { file: string }[], song: Song)
 }
 
 /**
- * Keeps `song` as the newest version now, whatever the spacing: the state before going back to an
- * earlier one. Not when a version holds the same already.
+ * Keeps `song` as the newest version now, whatever the spacing: the state before a command whose
+ * loss would be a big one, as undo is gone once another song is opened. Not when a version holds
+ * the same already. Without the copy that command must not go on.
  */
 export async function keepVersion(songDir: string, song: Song, now = Date.now()): Promise<void> {
+  try {
+    await writeVersion(songDir, song, now);
+  } catch (error) {
+    log.error('Could not keep the present state as a version', error);
+    throw new UserError(
+      'Could not keep the song as it is now, so nothing was changed. ' +
+        'Free disk space and try again',
+    );
+  }
+}
+
+async function writeVersion(songDir: string, song: Song, now: number): Promise<void> {
   const versions = await listVersions(songDir);
   if (await isKept(songDir, versions, song)) return;
   const newest = versions[versions.length - 1];

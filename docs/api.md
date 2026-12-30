@@ -185,7 +185,8 @@ clips go with the others and have no say in the rest.
 - Else it is `recording`: what the tracks play, with their effects, faders and pans, becomes one
   stereo WAV (32-bit float) in the song's `audio/`. A new track plays it, with the fader at 0 and no
   effects: one clip for each stretch, to the end of what rings after it. A pause shorter than a bar
-  stays inside a clip. Takes, notes and effects of the old tracks are there again after an undo.
+  stays inside a clip. Takes, notes and effects of the old tracks are there again after an undo, and
+  the song with all of them is kept as a version first (`song.versions`).
 - The new track sends to the reverb what each of the old ones did. When they sent different amounts,
   the reverb is in the recording: `reverbInside` is true and the send is off.
 - It is where the first track with clips was, in what is left of that one's group, and on solo when
@@ -194,9 +195,9 @@ clips go with the others and have no say in the rest.
 - 400, with nothing changed: when a track with clips is muted, by its own M or its group's; when some
   are on solo and some are not; when nothing is heard; when a recording is missing or unreadable;
   when a fader is all the way down, or the sends differ and a gate, compressor or limiter on the
-  reverb bus works on all of them together (`recording` only); when these tracks were changed or
-  another song was opened meanwhile; "Stop recording first" during a take; and when `export.wav`
-  would be refused.
+  reverb bus works on all of them together, or that version cannot be written (`recording` only);
+  when these tracks were changed or another song was opened meanwhile; "Stop recording first" during
+  a take; and when `export.wav` would be refused.
 
 `track.setColor`: `color` is `blue`, `green`, `orange`, `pink` or `yellow`.
 

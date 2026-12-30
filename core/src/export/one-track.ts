@@ -17,6 +17,7 @@ import type { Recorded } from '../model/one-track-ops.ts';
 import { resolveInside, takePath } from '../model/paths.ts';
 import { beatsToSeconds, EPS, fileStamp, GRIDS, secondsToBeats } from '../model/time.ts';
 import type { Effect, Song, Track } from '../model/types.ts';
+import { keepVersion } from '../store/versions.ts';
 import { onlyTracks } from './only-tracks.ts';
 import { renderWav } from './render.ts';
 import type { ExportJob } from './render.ts';
@@ -194,18 +195,22 @@ function land(
   recorded?: Recorded,
 ): Promise<OneTrackResult> {
   const { how, reverbInside, sound } = asked;
-  return core.queue.run(() => {
+  const planOf = (song: Song): OneTrackPlan => {
+    const plan = planOneTrack(song, trackIds);
+    if (plan.sound !== sound) {
+      throw new UserError('The tracks were changed meanwhile, so they stay as they are');
+    }
+    return plan;
+  };
+  return core.queue.run(async () => {
     if (core.songDir !== songDir) {
       throw new UserError('Another song was opened meanwhile, so nothing was changed');
     }
     core.refuseWhileRecording();
-    const edit = (draft: Song) => {
-      const plan = planOneTrack(draft, trackIds);
-      if (plan.sound !== sound) {
-        throw new UserError('The tracks were changed meanwhile, so they stay as they are');
-      }
-      return makeOneTrack(draft, plan, { name, recorded });
-    };
+    planOf(core.song);
+    // Faders, effects and drum hits go into the recording: somebody will want them back tomorrow.
+    if (recorded) await keepVersion(songDir, core.song, core.now());
+    const edit = (draft: Song) => makeOneTrack(draft, planOf(draft), { name, recorded });
     const trackId = core.applyInternalEdit('Make one track', edit, group);
     return { trackId, how, reverbInside };
   });

@@ -1,6 +1,4 @@
 // Earlier versions of the open song: the list, and going back to one of them.
-import { UserError } from '../errors.ts';
-import { log } from '../log.ts';
 import { takeContent, tidySong, undoableJson } from '../model/song-factory.ts';
 import { keepVersion, openVersion, versionInfos } from '../store/versions.ts';
 import { defineCommand } from './registry.ts';
@@ -33,15 +31,7 @@ export const VERSION_COMMANDS: CommandDef[] = [
       takeContent(song, await openVersion(songDir, a.id));
       tidySong(song);
       if (undoableJson(song) === undoableJson(present)) return {};
-      try {
-        await keepVersion(songDir, present, core.now());
-      } catch (error) {
-        log.error('Could not keep the present state as a version', error);
-        throw new UserError(
-          'Could not keep the song as it is now, so nothing was changed. ' +
-            'Free disk space and try again',
-        );
-      }
+      await keepVersion(songDir, present, core.now());
       return {};
     },
   }),

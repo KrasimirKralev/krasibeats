@@ -1,7 +1,7 @@
 // track.consolidate on the FakeEngine: which song it renders, what of the render becomes the new
 // recording, and when the tracks stay as they are. That the song sounds the same is checked on the
 // real engine (tests/acceptance/one-track.spec.ts).
-import { readdir, unlink } from 'node:fs/promises';
+import { chmod, readdir, unlink } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addAudioClip, answerOf, startHarness } from '../../test/core-harness.ts';
@@ -235,6 +235,19 @@ describe('undo', () => {
     expect((await files()).audio).toHaveLength(3);
   });
 
+  it('is gone in the next song; the song with all of the tracks is kept as a version', async () => {
+    await h.core.flush();
+    // After the last version, and too soon for another one by itself.
+    await h.run('track.setVolume', { trackId: track('VOCALS').id, db: -7 });
+    const before = h.core.song;
+    await make();
+    type List = { versions: { id: string; tracks: number }[] };
+    const { versions } = await h.run<List>('song.versions');
+    expect(versions.map((v) => v.tracks)).toEqual([3, 3]);
+    await h.run('song.restoreVersion', { id: versions[0]!.id });
+    expect(h.core.song.tracks).toEqual(before.tracks);
+  });
+
   it('takes it back with the rest of what the agent did in one go', async () => {
     const before = h.core.song;
     const at = steps();
@@ -279,6 +292,20 @@ describe('the tracks stay as they are', () => {
     expect(await refused(() => make())).toBe(
       'Nothing is heard on these tracks, so they stay as they are',
     );
+  });
+
+  it('when the song cannot be kept as it is now', async () => {
+    await h.core.flush();
+    await h.run('track.setVolume', { trackId: track('VOCALS').id, db: -7 });
+    const versions = join(h.core.songDir, 'versions');
+    await chmod(versions, 0o500);
+    try {
+      expect(await refused(() => make())).toBe(
+        'Could not keep the song as it is now, so nothing was changed. Free disk space and try again',
+      );
+    } finally {
+      await chmod(versions, 0o700);
+    }
   });
 
   it('when a recording is missing: it would play as silence, and for good', async () => {
@@ -326,7 +353,8 @@ describe('the tracks stay as they are', () => {
   });
 
   it('when they were changed meanwhile, and the recording is gone', async () => {
-    const before = await files();
+    await h.core.flush();
+    const [before, versions] = [await files(), await h.run('song.versions')];
     onRender = async () => {
       await h.run('track.setVolume', { trackId: track('VOCALS').id, db: -3 });
     };
@@ -336,6 +364,7 @@ describe('the tracks stay as they are', () => {
     expect(names()).toEqual([...PAIR, 'DRUMS']);
     expect(track('VOCALS').volume).toBe(-3);
     expect(await files()).toEqual(before);
+    expect(await h.run('song.versions')).toEqual(versions);
     expect(h.engine.song).toEqual(h.core.song);
   });
 
