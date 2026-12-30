@@ -6,6 +6,7 @@ import { APP_COMMANDS } from './app-defs.ts';
 import { CLIP_COMMANDS } from './clip-defs.ts';
 import { DEVICE_COMMANDS } from './device-defs.ts';
 import { EXPORT_COMMANDS } from './export-defs.ts';
+import { GROUP_COMMANDS } from './group-defs.ts';
 import { IMPORT_COMMANDS } from './import-defs.ts';
 import { LISTEN_COMMANDS } from './listen-defs.ts';
 import { MIX_COMMANDS } from './mix-defs.ts';
@@ -58,6 +59,7 @@ export function defineCommand<S extends ObjectSpec>(def: CommandDef<S>): Command
 export const COMMANDS: ReadonlyMap<string, CommandDef> = new Map(
   [
     ...SONG_COMMANDS,
+    ...GROUP_COMMANDS,
     ...CLIP_COMMANDS,
     ...RUNTIME_COMMANDS,
     ...LISTEN_COMMANDS,

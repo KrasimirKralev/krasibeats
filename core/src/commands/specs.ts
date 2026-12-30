@@ -4,6 +4,7 @@ import { MIN_CLIP_BEATS } from '../model/time.ts';
 import { arr, num, str } from './validate.ts';
 
 export const trackId = str({ description: 'Track id (see song_summary)' });
+export const groupId = str({ description: 'Group id (see song_summary)' });
 export const clipId = str({ description: 'Clip id (see song_summary)' });
 export const clipIds = arr(str(), { minItems: 1, maxItems: 2000, description: 'Clip ids' });
 export const trackIds = arr(str(), { minItems: 1, maxItems: 1000, description: 'Track ids' });
