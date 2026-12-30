@@ -140,6 +140,29 @@ test('until it is answered nothing behind it takes the hand or the keys', async 
   await core.waitFor('track.setVolume');
 });
 
+test('the button of a notice can be pressed meanwhile, and the panel keeps the keys', async ({
+  page,
+  core,
+}) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { kbShell: object; shown?: string };
+    w.kbShell = { showItem: (p: string) => (w.shown = p) };
+  });
+  core.holdExport(true);
+  await openApp(page, core);
+  await page.locator('.songname').click();
+  await page.getByRole('menuitem', { name: 'Export MP3' }).click();
+  await core.waitFor('export.mp3');
+  await page.keyboard.press('Escape');
+  await pick(page, 't5', /^GROUP TRACKS…/);
+  core.holdExport(false);
+  await page.locator('.toast').getByRole('button', { name: 'Show in folder' }).click();
+  expect(await page.evaluate(() => (window as unknown as { shown?: string }).shown)).toMatch(
+    /\.mp3$/,
+  );
+  await expect(panel(page).locator(':focus')).toHaveCount(1);
+});
+
 test('the panel goes with its group', async ({ page, core }) => {
   const id = guitars(core);
   await openApp(page, core);
