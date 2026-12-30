@@ -34,11 +34,23 @@ export async function checkRecordings(
   }
 }
 
-/** A free audio/<name>-joined-<stamp>.wav, relative to the song's folder. */
+/** Names that were given out: their files may still be on the way. */
+const given = new Set<string>();
+
+async function take(path: string): Promise<boolean> {
+  if ((await fileExists(path)) || given.has(path)) return false;
+  given.add(path);
+  return true;
+}
+
+/**
+ * A free audio/<name>-joined-<stamp>.wav, relative to the song's folder. It is given out once:
+ * clips can be joined while the engine records tracks for another one, in the same second.
+ */
 export async function freeJoinedFile(songDir: string, name: string, now: Date): Promise<string> {
   await mkdir(join(songDir, 'audio'), { recursive: true });
   const base = `audio/${slugify(name)}-joined-${fileStamp(now)}`;
   let file = `${base}.wav`;
-  for (let n = 2; await fileExists(takePath(songDir, file)); n++) file = `${base}-${n}.wav`;
+  for (let n = 2; !(await take(takePath(songDir, file))); n++) file = `${base}-${n}.wav`;
   return file;
 }
