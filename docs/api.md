@@ -173,8 +173,8 @@ drum track, and "Stop recording first" during a take.
 
 `track.move`: a `toIndex` past the end puts the track at the bottom. `groupId` says which
 [group](#groups) it is in afterwards, `null`: in none. Without it a track that comes between two
-tracks of a group is one of them, one at the edge of its own group stays in it, and any other is in
-no group.
+tracks of a group is one of them, one at the edge of its own group stays in it, the only track of a
+group takes the group along, and any other is in no group.
 
 `track.setColor`: `color` is `blue`, `green`, `orange`, `pink` or `yellow`.
 
@@ -208,14 +208,16 @@ is new to it goes to its end. `color` is as in `track.setColor`.
 
 `group.remove`: the tracks stay where they are and sound as before. An M or S that was on for the
 group is then on for each of them, so nothing begins or stops to sound. The same goes for a single
-track that leaves its group.
+track that leaves its group, by a command or by undo. An undo that puts it back takes that M or S
+away again.
 
 `group.move`: `toIndex` counts the tracks that are not in the group. In the middle of another group
 it goes below that one.
 
 `group.setVolume`: the loudest fader of the group goes to `db`, the others keep their distance to
-it. A fader that is all the way down stays there, and the group goes down no further than where the
-next one would be all the way down as well. The answer says where the loudest fader is now.
+it. A fader that is all the way down stays there, unless all of them are: then all go to `db`. The
+group goes down no further than where the next one would be all the way down as well. The answer says
+where the loudest fader is now.
 
 `group.mute`, `group.solo`: the tracks' own M and S stay as they are and count besides.
 

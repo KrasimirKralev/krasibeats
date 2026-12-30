@@ -262,6 +262,19 @@ describe('group.setVolume', () => {
       /only a track has a pan/i,
     );
   });
+
+  it('is still heard when another hand puts its tracks in another order', async () => {
+    const groupId = await start(-3, -7, 0);
+    await h.run('mix.preview', { target: groupId, volume: -10 });
+    await h.run('track.move', { trackId: id('GUITAR'), toIndex: 1 });
+    expect(list()).toMatch(/^A\[GTR 2 GTR GTR 3\]/);
+    const heard = () => h.engine.song!.tracks.slice(0, 3).map((t) => t.volume);
+    expect(heard()).toEqual([-17, -13, -10]);
+    // One that leaves it is not in that hand any more: the hand has to take hold again.
+    await h.run('track.move', { trackId: id('GUITAR'), toIndex: 5 });
+    expect(faders('GUITAR 2', 'GUITAR 3')).toEqual([-7, 0]);
+    expect(heard().slice(0, 2)).toEqual([-7, 0]);
+  });
 });
 
 describe('M and S of a group', () => {
@@ -314,6 +327,59 @@ describe('M and S of a group', () => {
     await h.run('group.set', { groupId, trackIds: ids('GUITAR') });
     expect(told('solo')).toEqual(['GUITAR', 'GUITAR 2']);
     expect(own('solo')).toEqual(['GUITAR 2']);
+  });
+
+  it('undo takes back what a group left on its tracks, and redo leaves it there again', async () => {
+    const groupId = await make(['GUITAR', 'GUITAR 2', 'KEYS'], 'A');
+    await h.run('track.mute', { trackId: id('KEYS'), on: true });
+    await h.run('group.mute', { groupId, on: true });
+    await h.run('group.remove', { groupId });
+    expect(own('mute')).toEqual(['GUITAR', 'GUITAR 2', 'KEYS']);
+    await h.run('undo');
+    expect(switches('A').mute).toBe(true);
+    expect(own('mute'), 'KEYS had one before').toEqual(['KEYS']);
+    await h.run('redo');
+    expect(own('mute')).toEqual(['GUITAR', 'GUITAR 2', 'KEYS']);
+    await h.run('undo');
+    // So the M of the group is all there is to press: its tracks are heard again.
+    await h.run('group.mute', { groupId, on: false });
+    expect(told('mute')).toEqual(['KEYS']);
+    // It was off when they left it now, and nothing falls silent.
+    await h.run('redo');
+    expect(told('mute')).toEqual(['KEYS']);
+  });
+
+  it('a track that undo takes back into its group has no S of its own', async () => {
+    const groupId = await make(['GUITAR', 'GUITAR 2'], 'A');
+    await h.run('group.solo', { groupId, on: true });
+    await h.run('track.move', { trackId: id('GUITAR 2'), toIndex: 5 });
+    expect(own('solo')).toEqual(['GUITAR 2']);
+    await h.run('undo');
+    expect(told('solo')).toEqual(['GUITAR', 'GUITAR 2']);
+    expect(own('solo')).toEqual([]);
+  });
+
+  it('nothing begins to sound because undo takes a group apart', async () => {
+    const groupId = await make(['GUITAR', 'GUITAR 2'], 'A');
+    await h.run('group.mute', { groupId, on: true });
+    const before = h.core.song.session;
+    await h.run('undo');
+    expect(own('mute')).toEqual(['GUITAR', 'GUITAR 2']);
+    await h.run('redo');
+    expect(h.core.song.session).toEqual(before);
+  });
+
+  it('neither does an earlier version of the song, and its groups have their M as it was', async () => {
+    const groupId = await make(['GUITAR', 'GUITAR 2'], 'A');
+    await h.run('group.mute', { groupId, on: true });
+    await h.core.saveNow();
+    const [version] = await readdir(join(h.core.songDir, 'versions'));
+    const back = { id: version!.slice('song-'.length, -'.json'.length) };
+    await h.run('group.remove', { groupId });
+    expect(own('mute')).toEqual(['GUITAR', 'GUITAR 2']);
+    await h.run('song.restoreVersion', back);
+    expect(switches('A').mute).toBe(true);
+    expect(own('mute')).toEqual([]);
   });
 
   it('does not silence the files of export.stems', async () => {
@@ -400,5 +466,14 @@ describe('a song file', () => {
     expect(() => file((s) => (s.groups = 'x' as unknown as TrackGroup[]))).toThrow(
       /the list of groups of the song/,
     );
+    // Those are the names of the buses: a fader for one would move the other too.
+    for (const bus of ['master', 'reverb'])
+      expect(() => file((s) => (s.groups[0]!.id = bus))).toThrow(
+        new RegExp(`the id of group 1 is "${bus}"`),
+      );
+    for (const other of [42, true, {}])
+      expect(() => file((s) => (s.tracks[0]!.groupId = other as unknown as string))).toThrow(
+        /the group of track 1 is/,
+      );
   });
 });

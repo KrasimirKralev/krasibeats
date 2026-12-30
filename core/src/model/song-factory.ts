@@ -98,12 +98,42 @@ export function reconcileSession(song: Song, hints: Partial<Switches> = {}): voi
 }
 
 /**
+ * The session of `song`, which now has the content of another state than `now`: that of `now`, with
+ * entries from `then` for what comes back. A track that is out of its group again keeps what the
+ * group's M and S said, as when it leaves by a command (`leaveGroup`), and one that is back in it
+ * gives up what it had got that way. So nothing begins or stops to sound, and the M of a group is
+ * all there is to press.
+ */
+export function carrySession(
+  song: Song,
+  now: Pick<Song, 'tracks' | 'session'>,
+  then: Switches,
+): void {
+  song.session = { ...now.session };
+  reconcileSession(song, then);
+  const { tracks } = song.session;
+  const groupOf = new Map(now.tracks.map((t) => [t.id, t.groupId]));
+  for (const { id, groupId } of song.tracks) {
+    const left = groupOf.get(id);
+    if (!groupOf.has(id) || left === groupId) continue;
+    const own = { ...tracks[id]! };
+    for (const flag of ['mute', 'solo'] as const) {
+      const got = groupId !== undefined && then.groups[groupId]?.[flag] && !then.tracks[id]?.[flag];
+      if (got) own[flag] = false;
+      if (left !== undefined && now.session.groups[left]?.[flag]) own[flag] = true;
+    }
+    tracks[id] = own;
+  }
+}
+
+/**
  * Gives `song` all that `other`, an earlier state of it, holds: tracks, clips, effects, tempo and
  * markers. It stays the same song: its id, its name, and its session, as undo leaves that too. A
  * track that comes back gets its input and its mute, but neither armed nor solo; a group its mute.
  */
 export function takeContent(song: Song, other: Song): void {
   const { id: _id, name: _name, session, ...content } = structuredClone(other);
+  const now = { tracks: song.tracks, session: song.session };
   Object.assign(song, content);
   const hints: Switches = { tracks: {}, groups: {} };
   for (const [id, was] of Object.entries(session.tracks)) {
@@ -111,7 +141,7 @@ export function takeContent(song: Song, other: Song): void {
   }
   for (const [id, was] of Object.entries(session.groups))
     hints.groups[id] = { ...was, solo: false };
-  reconcileSession(song, hints);
+  carrySession(song, now, hints);
 }
 
 /**
