@@ -763,10 +763,11 @@ juce::var EngineApp::recordStart (const juce::var& request)
     tc.removeListener (this);
     prerollPunch.reset();
 
-    // Making it ready took a moment, in which an output may have come back. Its delay is not the
-    // one that the take is put right by. One that went away changes nothing: nobody hears it.
+    // Making it ready took a moment, in which an output may have come back, the same one too. Its
+    // delay is not the one that the take is put right by. One that went away changes nothing:
+    // nobody hears it.
     const auto now = driver->getOutput();
-    const bool otherOutput = ! now.known || (now.ok() && now.port != output.port);
+    const bool otherOutput = ! now.known || (now.ok() && now.link != output.link);
 
     // Tracktion refuses some takes (a loop under 2 s) with only a warning: undo the set-up so
     // the core never shows a take that is not running.

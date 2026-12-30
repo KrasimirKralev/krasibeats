@@ -1824,18 +1824,30 @@ public:
         expectEquals (live.request ("record.stop")["takes"].size(), 1);
 
         beginTest ("no take goes on with an output that came back while it was made ready");
-        live.request ("virtual.output", args ({ { "match", "Living room TV:" }, { "on", false } }));
-        TestEngine::pump();
         const auto third = testRoot().getChildFile ("audio/output-move-third.wav");
         again.set (0, args ({ { "trackId", "g" }, { "input", "in1" }, { "file", third.getFullPathName() } }));
-        live.driver().afterNextLook ([&live] { live.driver().setOutputPlugged ("Living room TV:", true, false); });
-        const auto stale = live.request ("record.start", take());
-        expect (! (bool) stale["ok"]);
-        expect (stale["error"].toString().startsWith ("the output was only just connected"), json::stringify (stale));
-        TestEngine::wait (0.1);
-        now = live.request ("status");
-        expect (! (bool) now["recording"] && ! (bool) now["playing"], json::stringify (now));
-        expect (! third.existsAsFile(), "what it had written is gone");
+
+        for (const bool wasThere : { false, true })
+        {
+            live.driver().setOutputPlugged ("Living room TV:", wasThere);
+            TestEngine::pump();
+            live.driver().afterNextLook ([&live, wasThere]
+            {
+                // Was it there, it goes first, and its delay is told again before the next look.
+                if (wasThere)
+                    live.driver().setOutputPlugged ("Living room TV:", false);
+
+                live.driver().setOutputPlugged ("Living room TV:", true, wasThere);
+            });
+            const auto stale = live.request ("record.start", take());
+            expect (! (bool) stale["ok"]);
+            expect (stale["error"].toString().startsWith ("the output was only just connected"), json::stringify (stale));
+            TestEngine::wait (0.1);
+            now = live.request ("status");
+            expect (! (bool) now["recording"] && ! (bool) now["playing"], json::stringify (now));
+            expect (! third.existsAsFile(), "what it had written is gone");
+        }
+
         tv (true);
         expect ((bool) live.request ("record.start", take())["ok"]);
         TestEngine::wait (0.2);

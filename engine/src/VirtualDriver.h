@@ -58,6 +58,8 @@ public:
 private:
     void renderBlock (float* outL, float* outR, int n);
     void threadLoop();
+    juce::String outputPort() const;           // both with outputLock held
+    void countLink (const juce::String& before);
 
     struct Gen
     {
@@ -93,6 +95,7 @@ private:
     mutable std::mutex outputLock;
     juce::String outputMatch;
     int outputAsked = 0, outputMoved = 0; // the last setOutputMatch(), and the last that is done
+    int outputLinks = 1;
     juce::StringArray outputsAway, outputsWaking;
     mutable std::function<void()> afterLook;
 

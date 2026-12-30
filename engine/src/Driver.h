@@ -105,9 +105,10 @@ struct OutputInfo
     juce::String port;  // a playback port's name, empty while nothing is connected
     int move = 0;       // the last setOutputMatch() that is done, not one on its way
     bool known = false; // false until the driver has looked, and while a new port's delay is not settled
+    int link = 0;       // counts the connections: the same port, gone and back, is another one
 
     bool ok() const { return port.isNotEmpty(); }
-    bool operator== (const OutputInfo& o) const { return port == o.port && move == o.move && known == o.known; }
+    bool operator== (const OutputInfo& o) const { return port == o.port && move == o.move && known == o.known && link == o.link; }
 };
 
 class Driver
