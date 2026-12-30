@@ -11,7 +11,7 @@ const close = () => setUi({ groupPanel: null });
 
 /**
  * GROUP TRACKS… and TRACKS…: every track of the song with a check mark on those of the group. It
- * is answered like the window's question: nothing else has the keys, and Esc leaves all as it was.
+ * is answered first: until then nothing else has the hand or the keys, and Esc leaves all as it was.
  */
 export function GroupPanel() {
   const at = useStore(ui, (s) => s.groupPanel);
@@ -29,7 +29,17 @@ export function GroupPanel() {
   }, [gone]);
 
   if (!at || !song || gone) return null;
-  return <GroupBody key={`${at.trackId}:${at.groupId}`} at={at} song={song} />;
+  return (
+    <>
+      {/* A click on what is behind the panel would take the focus there, and the keys with it. */}
+      <div
+        className="veil"
+        onMouseDown={(e) => e.preventDefault()}
+        onContextMenu={(e) => e.preventDefault()}
+      />
+      <GroupBody key={`${at.trackId}:${at.groupId}`} at={at} song={song} />
+    </>
+  );
 }
 
 type At = { x: number; y: number; trackId: string; groupId?: string };

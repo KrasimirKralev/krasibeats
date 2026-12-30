@@ -92,8 +92,8 @@ export async function removeTake(clip: AudioClip): Promise<void> {
 
 /**
  * The menu key (or Shift+F10) with a clip selected: its menu, on the clip, which comes into view
- * first when it is scrolled away. The cursor stays where it is: no pointer said otherwise. False
- * with no clip selected, and the key then does what it does elsewhere.
+ * first when it is scrolled away or in a closed group. The cursor stays where it is: no pointer said
+ * otherwise. False with no clip selected, and the key then does what it does elsewhere.
  */
 export function openClipMenu(): boolean {
   const u = ui.get();
@@ -103,11 +103,16 @@ export function openClipMenu(): boolean {
   const view = viewShowing(u.view, clip.start, clip.start + clip.length, u.laneWidth);
   moveView(view);
   setUi({ revealTrack: track.id, trackMenu: null, groupMenu: null });
-  // The track list scrolls in the next paint: only then is the clip where the menu goes.
-  requestAnimationFrame(() => {
+  // The track list scrolls in the next paint: only then is the clip where the menu goes. A closed
+  // group opens first, and that takes until the core has said so.
+  const same = sameSong();
+  const place = () => {
+    const now = ui.get();
+    if (!same() || now.ctxMenu || now.selectedClips.at(-1) !== clip.id) return;
+    if (now.revealTrack === track.id) return void requestAnimationFrame(place);
     const el = document.querySelector(`.lanes [data-clip-id="${CSS.escape(clip.id)}"]`);
     const lanes = document.getElementById('song-lanes');
-    if (!el || !lanes || ui.get().ctxMenu) return;
+    if (!el || !lanes) return;
     const box = el.getBoundingClientRect();
     const room = lanes.getBoundingClientRect();
     const x0 = room.left + beatToX(view, clip.start);
@@ -118,7 +123,8 @@ export function openClipMenu(): boolean {
       bottom: box.bottom,
     });
     setUi({ ctxMenu: at });
-  });
+  };
+  requestAnimationFrame(place);
   return true;
 }
 

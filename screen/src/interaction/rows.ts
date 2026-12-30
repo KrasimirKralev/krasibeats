@@ -59,6 +59,14 @@ export function rowOf({ list }: Rows, id: string | null): Row | null {
   return list.findLast((row) => row.groupId === id || row.trackIds.some((t) => t === id)) ?? null;
 }
 
+/** What a row is known by when the rows change: its group or its track. */
+export const idOf = (row: Row | undefined): string | null =>
+  row?.groupId ?? row?.trackIds[0] ?? null;
+
+/** Where that row is now. -1: there is none. */
+export const rowIndex = (rows: Rows, id: string | null): number =>
+  rows.list.findIndex((row) => row === rowOf(rows, id));
+
 /**
  * The tracks between two rows, for a sweep from one to the other. The row of an open group stands
  * for all of its tracks only where the sweep begins or ends: gone by, they have their own rows.

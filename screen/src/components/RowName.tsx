@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { setUi, ui, useStore } from '../api/store.ts';
 
 const HELP = 'drag the header to reorder, double-click to rename, Alt+arrows to move';
@@ -24,6 +24,14 @@ export function RowName({ id, name, label, onRename, onStep }: Props) {
     setEditing(true);
     setUi({ renameTrack: null });
   }, [asked]);
+  // Enter and Esc leave the field for the name itself, so that the keys go on from there; Tab and a
+  // click have somewhere else to go.
+  const ref = useRef<HTMLSpanElement>(null);
+  const back = useRef(false);
+  useLayoutEffect(() => {
+    if (!editing && back.current) ref.current?.focus({ preventScroll: true });
+    back.current = false;
+  }, [editing]);
 
   if (editing)
     return (
@@ -38,16 +46,16 @@ export function RowName({ id, name, label, onRename, onStep }: Props) {
           if (typed && typed !== name) onRename(typed);
         }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') e.currentTarget.blur();
-          if (e.key === 'Escape') {
-            e.currentTarget.value = name;
-            e.currentTarget.blur();
-          }
+          if (e.key !== 'Enter' && e.key !== 'Escape') return;
+          if (e.key === 'Escape') e.currentTarget.value = name;
+          back.current = true;
+          e.currentTarget.blur();
         }}
       />
     );
   return (
     <span
+      ref={ref}
       className="hname disp"
       role="button"
       tabIndex={0}

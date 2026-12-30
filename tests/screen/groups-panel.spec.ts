@@ -118,6 +118,28 @@ test('nothing changed or Esc: nothing is sent, and the focus is back on the name
   expect(core.edits()).toEqual([]);
 });
 
+test('until it is answered nothing behind it takes the hand or the keys', async ({
+  page,
+  core,
+}) => {
+  await openApp(page, core);
+  await pick(page, 't5', /^GROUP TRACKS…/);
+  const fader = page.locator('.mixer').getByRole('slider', { name: 'DRUMS volume' });
+  const at = (await fader.boundingBox())!;
+  const before = core.edits().length;
+  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  await expect(panel(page).locator(':focus')).toHaveCount(1);
+  await page.keyboard.press('ArrowUp');
+  await page.waitForTimeout(300);
+  expect(core.edits().length).toBe(before);
+  await expect(panel(page)).toBeVisible();
+  // Answered, the window is there again.
+  await page.keyboard.press('Escape');
+  await fader.click();
+  await page.keyboard.press('ArrowUp');
+  await core.waitFor('track.setVolume');
+});
+
 test('the panel goes with its group', async ({ page, core }) => {
   const id = guitars(core);
   await openApp(page, core);

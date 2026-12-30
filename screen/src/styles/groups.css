@@ -29,6 +29,8 @@
 /* Its lane: where its tracks have something. */
 .glane { position: relative; height: 44px;
   background: color-mix(in srgb, var(--g) 16%, transparent); }
+/* Over all of the window but the panel that is to be answered first, a question and the toasts. */
+.veil { position: fixed; inset: 0; z-index: 44; }
 .gbar { position: absolute; z-index: 2; pointer-events: none; }
 .gbar.sel { z-index: 3; outline: 2px solid var(--ink); }
 .glane .takeblock { top: 3px; height: 37px; }
