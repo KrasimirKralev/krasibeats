@@ -679,11 +679,12 @@ juce::var EngineApp::recordStart (const juce::var& request)
 {
     require (! recordRequested, "already recording");
     require (driver->isDeviceOk(), "the audio interface is not connected");
-    // In this order: the driver may connect another output at any time, and then it is not known.
-    const auto adjustment = recordAdjustment();
+    // The output first and its delay after it: whatever the driver connects from here on is another
+    // link at the last look, below, also when the delay read here is already the new one's.
     const auto output = driver->getOutput();
     const juce::String justConnected = "the output was only just connected, try again in a moment";
     require (output.known, justConnected);
+    const auto adjustment = recordAdjustment();
     auto& tc = edit->getTransport();
     tc.stop (false, false);
     tc.ensureContextAllocated();

@@ -107,7 +107,15 @@ void VirtualDriver::countLink (const juce::String& before)
 OutputInfo VirtualDriver::getOutput() const
 {
     OutputInfo now;
-    std::function<void()> then;
+    std::function<void()> first, then;
+    {
+        std::lock_guard<std::mutex> lock (outputLock);
+        std::swap (first, beforeLook);
+    }
+
+    if (first)
+        first();
+
     {
         std::lock_guard<std::mutex> lock (outputLock);
         now.port = outputPort();
@@ -121,6 +129,12 @@ OutputInfo VirtualDriver::getOutput() const
         then();
 
     return now;
+}
+
+void VirtualDriver::beforeNextLook (std::function<void()> first)
+{
+    std::lock_guard<std::mutex> lock (outputLock);
+    beforeLook = std::move (first);
 }
 
 void VirtualDriver::afterNextLook (std::function<void()> then)
