@@ -117,6 +117,7 @@ private:
     juce::var outputSet (const juce::var&);
     juce::var recordStart (const juce::var&);
     juce::var recordStop (const juce::String& reason);
+    void endTake (bool throwAway);
     void recordingAboutToStart (te::InputDeviceInstance&, te::EditItemID) override;
     juce::var render (const juce::var&, int requestId);
     juce::var virtualCommand (const juce::String& type, const juce::var&);

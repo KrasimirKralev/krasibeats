@@ -41,16 +41,32 @@ function engineIs(there: (engine: ServerState['engine']) => boolean): Promise<vo
   });
 }
 
+/** How often the window has seen the engine come back. */
+let returns = 0;
+let wasThere = server.get().engine.connected;
+server.subscribe(() => {
+  const { connected } = server.get().engine;
+  if (connected && !wasThere) returns += 1;
+  wasThere = connected;
+});
+
 /** Changes on their way. The core does them one by one: the first answer does not end the last. */
 let changing = 0;
+/** How often the engine has come back by the answers to them. The window may not know it yet. */
+let answered = 0;
 
 async function change(devices: DeviceChange): Promise<DeviceReply | null> {
+  if (changing === 0) answered = returns;
   changing += 1;
   setUi({ audioChanging: true });
   const res = await run<DeviceReply>('audio.setDevices', devices);
   const { restarted, output } = res?.result ?? {};
-  if (restarted) await engineIs((engine) => engine.connected);
-  else if (output) await engineIs((engine) => engine.output === output);
+  if (restarted) {
+    const mine = ++answered;
+    await engineIs(() => returns >= mine);
+  } else if (output) {
+    await engineIs((engine) => engine.output === output);
+  }
   changing -= 1;
   setUi({ audioChanging: changing > 0 });
   return res?.result ?? null;

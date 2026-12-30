@@ -190,6 +190,47 @@ test('the engine is back a moment after the answer: no alarm in between', async 
   expect(seen.filter((text) => /offline/i.test(text))).toEqual([]);
 });
 
+test('the answer is there before the engine went: no alarm when it goes', async ({
+  page,
+  core,
+}) => {
+  setSound(core, { canMove: false, goneMs: 200, wordMs: 400 });
+  await openApp(page, core);
+  const said = await textsOf(page, '.banners, .status');
+  await out(page).click();
+  await row(page, 'Living Room TV').click();
+  await expect(page.locator('.toast.done')).toHaveText('The sound comes from Living Room TV now.');
+  await expect(out(page)).toHaveText('OUT · LIVING ROOM TV');
+  const seen = await said.jsonValue();
+  expect(seen.filter((text) => text.includes('STARTING AGAIN'))).not.toEqual([]);
+  expect(seen.filter((text) => /offline/i.test(text))).toEqual([]);
+});
+
+test('two changes, and both answers are there before the engine went: no alarm either', async ({
+  page,
+  core,
+}) => {
+  setSound(core, { canMove: false, goneMs: 200, wordMs: 400 });
+  const first = page.waitForResponse(
+    (reply) => reply.request().postDataJSON()?.args?.output === 'tv',
+  );
+  await page.route('**/api/cmd', async (route) => {
+    if (route.request().postDataJSON().args?.output === 'box') await first;
+    await route.continue();
+  });
+  await openApp(page, core);
+  const said = await textsOf(page, '.banners, .status');
+  core.holdCommand('audio.setDevices', true);
+  await out(page).click();
+  await row(page, 'Living Room TV').click();
+  await out(page).click();
+  await row(page, 'Acme Box').click();
+  await expect(out(page)).toHaveText('OUT · ACME BOX · …');
+  core.holdCommand('audio.setDevices', false);
+  await expect(page.locator('.toast.done')).toHaveText('The sound comes from Acme Box now.');
+  expect((await said.jsonValue()).filter((text) => /offline/i.test(text))).toEqual([]);
+});
+
 test('the engine names its new output a moment after the answer: the old name is not back', async ({
   page,
   core,

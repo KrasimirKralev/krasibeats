@@ -168,7 +168,7 @@ export function enginePicks(dump: unknown[], direction: Direction, match: string
   const upper = match.toUpperCase();
   const whole = match.endsWith(':');
   const hits = ({ jack }: { jack: string }) =>
-    whole ? jack.toUpperCase().startsWith(upper) : jack.toUpperCase().includes(upper);
+    whole ? jack.startsWith(match) : jack.toUpperCase().includes(upper);
   const physical = ports.filter(hits);
   return (physical.length > 0 || !whole || direction === 'input' ? physical : made.filter(hits))
     .sort((a, b) => (a.jack.toUpperCase() < b.jack.toUpperCase() ? -1 : 1))
