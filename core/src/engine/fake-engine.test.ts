@@ -155,6 +155,24 @@ describe('FakeEngine', () => {
     expect(heard[1]).toMatchObject({ ready: true, port: 'Box:playback_1', move: 1 });
   });
 
+  it('does not call a move done, nor its delay known, while the sound is still where it was', async () => {
+    await started();
+    const heard: EngineEvent[] = [];
+    engine.on('event', (event) => {
+      if (event.event === 'output') heard.push(event);
+    });
+    const way = gate();
+    engine.moved = way.closed;
+    expect(await engine.request({ type: 'output.set', match: 'Box:' })).toEqual({ move: 1 });
+    await engine.request({ type: 'virtual.output', match: '', on: true });
+    const was = { ready: false, ok: true, port: 'Virtual output:playback_1', move: 0 };
+    expect(heard).toMatchObject([was]);
+    expect(await engine.request({ type: 'hello' })).toMatchObject({ output: was });
+    way.open();
+    await waitFor(() => heard.length === 2);
+    expect(heard[1]).toMatchObject({ ready: true, ok: true, port: 'Box:playback_1', move: 1 });
+  });
+
   it('says nothing of a move that was asked for before it started again', async () => {
     await started();
     const heard: EngineEvent[] = [];

@@ -43,6 +43,7 @@ public:
 private:
     static int processCallback (jack_nframes_t, void*);
     static void registrationCallback (jack_port_id_t, int, void*);
+    static void connectCallback (jack_port_id_t, jack_port_id_t, int, void*);
     static void shutdownCallback (void*);
     static int bufferSizeCallback (jack_nframes_t, void*);
     int process (jack_nframes_t);
@@ -77,10 +78,11 @@ private:
     mutable std::mutex stateLock;
 
     std::thread watcher;
-    std::mutex wakeLock;
+    mutable std::mutex wakeLock;
     std::condition_variable wakeCv;
     bool wake = false, quit = false;
     int outputAsked = 0; // the last setOutputMatch(): the watcher does it
+    int outputLinks = 0; // the connections of OUT L that JACK told of, also those of other programs
 };
 
 } // namespace kb

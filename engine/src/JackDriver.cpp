@@ -49,6 +49,7 @@ bool JackDriver::open (juce::String& error)
 
     jack_set_process_callback (client, processCallback, this);
     jack_set_port_registration_callback (client, registrationCallback, this);
+    jack_set_port_connect_callback (client, connectCallback, this);
     jack_set_buffer_size_callback (client, bufferSizeCallback, this);
     jack_on_shutdown (client, shutdownCallback, this);
     return true;
@@ -164,6 +165,23 @@ void JackDriver::registrationCallback (jack_port_id_t, int, void* arg)
     self->wakeCv.notify_one();
 }
 
+// Of every connection in the graph. Another program may take OUT L away and put it back between two
+// looks of the watcher: the port is the same then, and its delay is told anew.
+void JackDriver::connectCallback (jack_port_id_t a, jack_port_id_t b, int connected, void* arg)
+{
+    auto* self = static_cast<JackDriver*> (arg);
+    const auto isOurs = [self] (jack_port_id_t id) { return jack_port_by_id (self->client, id) == self->outPorts[0]; };
+
+    if (connected == 0 || ! (isOurs (a) || isOurs (b)))
+        return;
+
+    {
+        std::lock_guard<std::mutex> lock (self->wakeLock);
+        ++self->outputLinks;
+    }
+    self->wakeCv.notify_one();
+}
+
 void JackDriver::shutdownCallback (void* arg)
 {
     auto* self = static_cast<JackDriver*> (arg);
@@ -189,15 +207,19 @@ void JackDriver::watcherLoop()
     using Clock = std::chrono::steady_clock;
     OutputInfo now;
     int asked = 0; // the setOutputMatch() that the ports are connected for
+    int links = 0; // the outputLinks that it knows of
     std::optional<DelaySettling> settling;
     Clock::time_point connected;
 
     for (;;)
     {
-        bool portsChanged = false, connect = false;
+        bool portsChanged = false, connect = false, linked = false;
         {
             std::unique_lock<std::mutex> lock (wakeLock);
-            wakeCv.wait_for (lock, std::chrono::milliseconds (settling ? 50 : 1000), [&] { return wake || outputAsked != asked || quit; });
+            wakeCv.wait_for (lock, std::chrono::milliseconds (settling ? 50 : 1000), [&]
+            {
+                return wake || outputAsked != asked || outputLinks != links || quit;
+            });
 
             if (quit)
                 return;
@@ -206,6 +228,8 @@ void JackDriver::watcherLoop()
             wake = false;
             connect = portsChanged || outputAsked != asked;
             asked = outputAsked;
+            linked = outputLinks != links;
+            links = outputLinks;
         }
 
         // Ports arrive in bursts when a device appears; let the burst settle first.
@@ -222,7 +246,8 @@ void JackDriver::watcherLoop()
 
         const auto port = outputPort();
 
-        if (port != now.port || port != before)
+        // JACK tells of what connectAll() did too, a moment later: the delay settles by then.
+        if (port != now.port || port != before || (linked && ! settling))
         {
             now.port = port;
             settling.reset();
@@ -291,10 +316,17 @@ void JackDriver::reportOutput (const OutputInfo& now)
         onOutputChanged();
 }
 
+// Not known either while a move waits for the watcher, or the ports would change in a take.
 OutputInfo JackDriver::getOutput() const
 {
+    int asked = 0, links = 0;
+    {
+        std::lock_guard<std::mutex> lock (wakeLock);
+        asked = outputAsked;
+        links = outputLinks;
+    }
     std::lock_guard<std::mutex> lock (stateLock);
-    return { output.port, output.move, output.known && ! linking, output.link };
+    return { output.port, output.move, output.known && ! linking && output.move == asked, output.link + links };
 }
 
 int JackDriver::setOutputMatch (const juce::String& match)
@@ -341,10 +373,16 @@ juce::String JackDriver::defaultSinkName() const
     if (! proc.start (juce::StringArray { "wpctl", "inspect", "@DEFAULT_AUDIO_SINK@" }, juce::ChildProcess::wantStdOut))
         return {};
 
-    auto out = proc.readAllProcessOutput();
-    proc.waitForProcessToFinish (2000);
+    // Its lines fit into the pipe, so it ends before they are read. One that hangs, as the session
+    // manager may, must not hold up the watcher.
+    if (! proc.waitForProcessToFinish (2000))
+    {
+        proc.kill();
+        proc.waitForProcessToFinish (200);
+        return {};
+    }
 
-    for (auto line : juce::StringArray::fromLines (out))
+    for (auto line : juce::StringArray::fromLines (proc.readAllProcessOutput()))
     {
         line = line.trim().trimCharactersAtStart ("* ");
 
