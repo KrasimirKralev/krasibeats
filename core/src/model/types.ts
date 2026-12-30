@@ -94,6 +94,8 @@ export interface Track {
   name: string;
   kind: 'audio' | 'drums';
   color: TrackColor;
+  /** The group it is in; the tracks of a group stand together. */
+  groupId?: string;
   /** dB, -60 means silent */
   volume: number;
   /** -1 (left) .. 1 (right) */
@@ -102,6 +104,13 @@ export interface Track {
   reverbSend: number;
   effects: Effect[];
   clips: Clip[];
+}
+
+/** Its tracks are those with its id as their `groupId`, at least one. */
+export interface TrackGroup {
+  id: string;
+  name: string;
+  color: TrackColor;
 }
 
 export interface Marker {
@@ -118,12 +127,20 @@ export interface TrackSession {
   solo: boolean;
 }
 
+export interface GroupSession {
+  /** The window shows its tracks, not only the group. */
+  open: boolean;
+  mute: boolean;
+  solo: boolean;
+}
+
 /** Saved with the song but never part of undo. */
 export interface Session {
   loop: { on: boolean; start: Beats; end: Beats };
   click: boolean;
   countInBars: 0 | 1 | 2;
   tracks: Record<string, TrackSession>;
+  groups: Record<string, GroupSession>;
 }
 
 export interface Bus {
@@ -142,6 +159,8 @@ export interface Song {
   timeSig: [number, number];
   sampleRate: number;
   tracks: Track[];
+  /** In the order of the song. */
+  groups: TrackGroup[];
   reverb: Bus;
   master: Bus;
   markers: Marker[];

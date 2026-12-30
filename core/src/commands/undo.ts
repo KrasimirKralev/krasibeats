@@ -1,16 +1,15 @@
 // Undo/redo by snapshots of whole songs. Committed songs are never mutated (every command edits a
 // clone), so an entry can hold the previous song object itself. The session is never undone.
 import { reconcileSession } from '../model/song-factory.ts';
-import type { Song, TrackSession } from '../model/types.ts';
+import type { Song } from '../model/types.ts';
 
 interface Entry {
   /** Stays the same through undo and redo. */
   id: number;
   label: string;
   group?: string;
+  /** Its session has the switches of what the restore brings back. */
   song: Song;
-  /** Session entries of that song's tracks, for tracks the restore brings back. */
-  sessions: Record<string, TrackSession>;
 }
 
 export interface HistoryView {
@@ -60,15 +59,10 @@ export class UndoManager {
       group.changed = true;
       // Later commands of the same turn merge into the step the turn's first command opened.
       if (this.undoStack[this.undoStack.length - 1]?.group === groupId) return;
-      this.push({
-        label: group.label,
-        group: groupId,
-        song: before,
-        sessions: before.session.tracks,
-      });
+      this.push({ label: group.label, group: groupId, song: before });
       return;
     }
-    this.push({ label, song: before, sessions: before.session.tracks });
+    this.push({ label, song: before });
   }
 
   private push(entry: Omit<Entry, 'id'>): void {
@@ -104,13 +98,9 @@ export class UndoManager {
       label: entry.label,
       ...(entry.group ? { group: entry.group } : {}),
       song: current,
-      sessions: current.session.tracks,
     });
-    const song: Song = {
-      ...entry.song,
-      session: { ...current.session, tracks: { ...current.session.tracks } },
-    };
-    reconcileSession(song, entry.sessions);
+    const song: Song = { ...entry.song, session: { ...current.session } };
+    reconcileSession(song, entry.song.session);
     return { song, label: entry.label };
   }
 

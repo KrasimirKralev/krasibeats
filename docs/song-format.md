@@ -71,6 +71,7 @@ At the tempo `bpm`, `seconds = beats × 60 / bpm`.
 | `timeSig` | `[num, den]` | `num` 1 to 32, `den` 1, 2, 4, 8, 16 or 32. |
 | `sampleRate` | number | Sample rate of exports and joined audio. New songs use 48000. |
 | `tracks` | list of [tracks](#track) | Top to bottom as in the window. |
+| `groups` | list of [groups](#group) | In the order of their tracks. Left out when there are none. |
 | `reverb` | [bus](#bus) | The shared reverb that tracks send to. |
 | `master` | [bus](#bus) | The master channel. |
 | `markers` | list of [markers](#marker) | Sorted by beat. |
@@ -89,6 +90,20 @@ At the tempo `bpm`, `seconds = beats × 60 / bpm`.
 | `reverbSend` | dB | How much goes to the reverb, -60 (off) to 6. |
 | `effects` | list of [effects](#effect) | Played in this order, before the fader. |
 | `clips` | list of clips | Sorted by `start`. Clips on one track never overlap. |
+| `groupId` | string | The group it is in. Left out when it is in none. |
+
+### Group
+
+Tracks that belong together. They stand one after the other in `tracks`, and a group has at least one
+track. A group has no fader of its own: the window moves the faders of its tracks. KrasiBeats 1.4 and
+older open a song with groups too; they show its tracks one by one, and the `mute` and `solo` of a
+group do nothing there.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | string | Unique in the song. |
+| `name` | string | Name in the window. |
+| `color` | string | As that of a track. |
 
 ### Audio clip
 
@@ -182,6 +197,7 @@ Saved with the song, but undo never changes it.
 | `click` | boolean | Metronome. |
 | `countInBars` | `0`, `1` or `2` | Count-in before recording. |
 | `tracks` | object | One entry per track id. |
+| `groups` | object | One entry per group id. Left out when there are no groups. |
 
 One entry of `session.tracks`:
 
@@ -192,9 +208,17 @@ One entry of `session.tracks`:
 | `monitor` | boolean | You hear the input while it is on. |
 | `mute`, `solo` | boolean | |
 
+One entry of `session.groups`:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `open` | boolean | The window shows its tracks, not only the group. |
+| `mute`, `solo` | boolean | For all its tracks, besides their own. |
+
 ## A complete example
 
-Two bars in 4/4 at 100 BPM: a guitar clip, a drum clip, a marker. Put it in
+Two bars in 4/4 at 100 BPM: a guitar clip, a drum clip, a marker, and a group of the two tracks. Put
+it in
 `~/Music/KrasiBeats/Two Bar Example/song.json`, and a WAV of at least 4.8 seconds at
 `audio/guitar-take-1.wav` in the same folder.
 
@@ -237,7 +261,8 @@ Two bars in 4/4 at 100 BPM: a guitar clip, a drum clip, a marker. Put it in
           "takes": [{ "id": "take-1", "file": "audio/guitar-take-1.wav", "offset": 0 }],
           "activeTake": 0
         }
-      ]
+      ],
+      "groupId": "grp-band"
     },
     {
       "id": "trk-drums",
@@ -266,9 +291,11 @@ Two bars in 4/4 at 100 BPM: a guitar clip, a drum clip, a marker. Put it in
             { "id": "note-8", "beat": 7, "drum": "snare", "velocity": 100 }
           ]
         }
-      ]
+      ],
+      "groupId": "grp-band"
     }
   ],
+  "groups": [{ "id": "grp-band", "name": "BAND", "color": "orange" }],
   "reverb": {
     "volume": 0,
     "effects": [
@@ -306,6 +333,9 @@ Two bars in 4/4 at 100 BPM: a guitar clip, a drum clip, a marker. Put it in
         "mute": false,
         "solo": false
       }
+    },
+    "groups": {
+      "grp-band": { "open": true, "mute": false, "solo": false }
     }
   }
 }

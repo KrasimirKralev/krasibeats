@@ -38,6 +38,7 @@ import type { PreviewValues } from './mix-preview.ts';
 import { goneClip, mergeSpans, touchedSpan } from './model/diff.ts';
 import type { Span } from './model/diff.ts';
 import { checkEnds } from './model/limits.ts';
+import { withGroupSwitches } from './model/groups.ts';
 import { findTrack } from './model/lookup.ts';
 import { takePath } from './model/paths.ts';
 import { cloneSong, createSong, tidySong, undoableJson } from './model/song-factory.ts';
@@ -328,7 +329,7 @@ export class Core extends EventEmitter<CoreEvents> {
   /** The engine plays the song, with the controls a hand still holds on top. */
   private mirror(): void {
     if (this.engineLent) return;
-    this.engine.setSong(this.preview.apply(this.song), this.songDir);
+    this.engine.setSong(withGroupSwitches(this.preview.apply(this.song)), this.songDir);
   }
 
   /**
@@ -804,7 +805,7 @@ export class Core extends EventEmitter<CoreEvents> {
     const { songDir } = this;
     this.engineLent = true;
     try {
-      return await work((song) => this.engine.setSong(song, songDir));
+      return await work((song) => this.engine.setSong(withGroupSwitches(song), songDir));
     } finally {
       this.engineLent = false;
       this.mirror();

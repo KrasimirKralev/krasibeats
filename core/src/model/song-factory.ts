@@ -1,8 +1,18 @@
 // New songs and the tidy pass every command ends with.
 import { defaultParams } from './effects.ts';
+import { tidyGroups } from './groups.ts';
 import { newId } from './ids.ts';
 import { clean, EPS } from './time.ts';
-import type { Effect, EffectType, Song, Track, TrackInput, TrackSession } from './types.ts';
+import type {
+  Effect,
+  EffectType,
+  GroupSession,
+  Session,
+  Song,
+  Track,
+  TrackInput,
+  TrackSession,
+} from './types.ts';
 
 export function makeEffect(type: EffectType, params: Record<string, number> = {}): Effect {
   return { id: newId('fx'), type, on: true, params: { ...defaultParams(type), ...params } };
@@ -10,6 +20,10 @@ export function makeEffect(type: EffectType, params: Record<string, number> = {}
 
 export function defaultTrackSession(input: TrackInput): TrackSession {
   return { input, armed: false, monitor: false, mute: false, solo: false };
+}
+
+export function defaultGroupSession(): GroupSession {
+  return { open: true, mute: false, solo: false };
 }
 
 export function defaultInput(kind: Track['kind']): TrackInput {
@@ -44,6 +58,7 @@ export function createSong(name: string): Song {
     timeSig: [4, 4],
     sampleRate: 48000,
     tracks: [guitar, vocals, drums],
+    groups: [],
     reverb: { volume: 0, effects: [makeEffect('reverb', { mix: 100 })] },
     master: { volume: 0, effects: [makeEffect('limiter')] },
     markers: [],
@@ -56,40 +71,53 @@ export function createSong(name: string): Song {
         [vocals.id]: defaultTrackSession('in2'),
         [drums.id]: defaultTrackSession('midi'),
       },
+      groups: {},
     },
   };
 }
 
+type Switches = Pick<Session, 'tracks' | 'groups'>;
+
 /**
- * Session entries for exactly the song's tracks: existing ones stay, missing ones come from
- * `hints` (an undo entry's copy) or defaults.
+ * Session entries for exactly the song's tracks and groups: existing ones stay, missing ones come
+ * from `hints` (an undo entry's copy) or defaults.
  */
-export function reconcileSession(song: Song, hints: Record<string, TrackSession> = {}): void {
-  const next: Record<string, TrackSession> = {};
-  for (const track of song.tracks) {
-    next[track.id] =
-      song.session.tracks[track.id] ??
-      (hints[track.id] ? { ...hints[track.id]! } : defaultTrackSession(defaultInput(track.kind)));
+export function reconcileSession(song: Song, hints: Partial<Switches> = {}): void {
+  const { session } = song;
+  const tracks: Switches['tracks'] = {};
+  for (const { id, kind } of song.tracks) {
+    const hint = hints.tracks?.[id];
+    tracks[id] =
+      session.tracks[id] ?? (hint ? { ...hint } : defaultTrackSession(defaultInput(kind)));
   }
-  song.session.tracks = next;
+  const groups: Switches['groups'] = {};
+  for (const { id } of song.groups) {
+    groups[id] = session.groups[id] ?? { ...(hints.groups?.[id] ?? defaultGroupSession()) };
+  }
+  Object.assign(session, { tracks, groups });
 }
 
 /**
  * Gives `song` all that `other`, an earlier state of it, holds: tracks, clips, effects, tempo and
  * markers. It stays the same song: its id, its name, and its session, as undo leaves that too. A
- * track that comes back gets its input and its mute, but neither armed nor solo.
+ * track that comes back gets its input and its mute, but neither armed nor solo; a group its mute.
  */
 export function takeContent(song: Song, other: Song): void {
   const { id: _id, name: _name, session, ...content } = structuredClone(other);
   Object.assign(song, content);
-  const hints = Object.entries(session.tracks).map(([id, was]) => [
-    id,
-    { ...defaultTrackSession(was.input), mute: was.mute },
-  ]);
-  reconcileSession(song, Object.fromEntries(hints) as Record<string, TrackSession>);
+  const hints: Switches = { tracks: {}, groups: {} };
+  for (const [id, was] of Object.entries(session.tracks)) {
+    hints.tracks[id] = { ...defaultTrackSession(was.input), mute: was.mute };
+  }
+  for (const [id, was] of Object.entries(session.groups))
+    hints.groups[id] = { ...was, solo: false };
+  reconcileSession(song, hints);
 }
 
-/** Sorted clips, notes and markers, float noise and -0 removed, session in step with tracks. */
+/**
+ * Sorted clips, notes and markers, float noise and -0 removed, groups in one piece, session in step
+ * with tracks and groups.
+ */
 export function tidySong(song: Song): void {
   song.tempo = clean(song.tempo);
   for (const track of song.tracks) {
@@ -116,6 +144,7 @@ export function tidySong(song: Song): void {
   song.markers.sort((a, b) => a.beat - b.beat);
   song.session.loop.start = clean(song.session.loop.start);
   song.session.loop.end = clean(song.session.loop.end);
+  tidyGroups(song);
   reconcileSession(song);
 }
 
@@ -125,6 +154,7 @@ export function cloneSong(song: Song): Song {
 
 /** The undoable part of a song as JSON, for "did anything change" checks. */
 export function undoableJson(song: Song): string {
-  const { session: _session, ...rest } = song;
-  return JSON.stringify(rest);
+  // Groups at a place of their own: a song file without any leaves them out.
+  const { session: _session, groups, ...rest } = song;
+  return JSON.stringify({ ...rest, groups });
 }

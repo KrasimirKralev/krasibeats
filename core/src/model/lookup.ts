@@ -1,11 +1,17 @@
 // Finding things by id, with the plain-words errors the agent and the screen show.
 import { UserError } from '../errors.ts';
-import type { AudioClip, Clip, DrumClip, Song, Track } from './types.ts';
+import type { AudioClip, Clip, DrumClip, Song, Track, TrackGroup } from './types.ts';
 
 export function findTrack(song: Song, trackId: string): Track {
   const track = song.tracks.find((t) => t.id === trackId);
   if (!track) throw new UserError(`No track ${trackId}`);
   return track;
+}
+
+export function findGroup(song: Song, groupId: string): TrackGroup {
+  const group = song.groups.find((g) => g.id === groupId);
+  if (!group) throw new UserError(`No group ${groupId}`);
+  return group;
 }
 
 export interface ClipRef {

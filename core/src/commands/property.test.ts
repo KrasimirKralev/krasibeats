@@ -61,6 +61,10 @@ function generators(rand: () => number, files: string[]): [number, Gen][] {
     return bogus(pick(chain ?? [])?.id ?? 'none');
   };
   const markerId = (s: Song) => bogus(pick(s.markers)?.id ?? 'none');
+  const groupId = (s: Song) => bogus(pick(s.groups)?.id ?? 'none');
+  const someTrackIds = (s: Song) => [
+    ...new Set(Array.from({ length: 1 + Math.floor(rand() * 4) }, () => trackId(s))),
+  ];
   const range = (s: Song) => {
     const start = beat();
     return { trackIds: [trackId(s)], start, end: start + 0.25 + rand() * 8 };
@@ -199,7 +203,17 @@ function generators(rand: () => number, files: string[]): [number, Gen][] {
     [1, (s) => ['track.duplicate', { trackId: trackId(s), clips: chance(0.7) }]],
     [1, (s) => ['track.double', { trackId: trackId(s, 'audio') }]],
     [1, (s) => ['track.remove', { trackId: trackId(s) }]],
-    [1, (s) => ['track.move', { trackId: trackId(s), toIndex: Math.floor(rand() * 5) }]],
+    [
+      2,
+      (s) => [
+        'track.move',
+        {
+          trackId: trackId(s),
+          toIndex: Math.floor(rand() * 5),
+          ...(chance(0.4) ? { groupId: chance(0.3) ? null : groupId(s) } : {}),
+        },
+      ],
+    ],
     [1, (s) => ['track.rename', { trackId: trackId(s), name: `T${Math.floor(rand() * 9)}` }]],
     [1, (s) => ['track.setColor', { trackId: trackId(s), color: pick(TRACK_COLORS) }]],
     [1, (s) => ['track.setVolume', { trackId: trackId(s), db: Math.round(rand() * 66 - 60) }]],
@@ -220,6 +234,28 @@ function generators(rand: () => number, files: string[]): [number, Gen][] {
           t?.kind === 'drums' ? pick(['midi', 'none']) : pick(['in1', 'in2', 'in12', 'none']);
         return ['track.setInput', { trackId: t?.id ?? 'none', input }];
       },
+    ],
+    [3, (s) => ['group.create', { trackIds: someTrackIds(s) }]],
+    [
+      2,
+      (s) => [
+        'group.set',
+        {
+          groupId: groupId(s),
+          ...(chance(0.7) ? { trackIds: someTrackIds(s) } : {}),
+          ...(chance(0.4) ? { name: `G${Math.floor(rand() * 9)}`, color: pick(TRACK_COLORS) } : {}),
+        },
+      ],
+    ],
+    [1, (s) => ['group.remove', { groupId: groupId(s) }]],
+    [1, (s) => ['group.move', { groupId: groupId(s), toIndex: Math.floor(rand() * 6) }]],
+    [1, (s) => ['group.setVolume', { groupId: groupId(s), db: Math.round(rand() * 66 - 60) }]],
+    [
+      2,
+      (s) => [
+        pick(['group.mute', 'group.solo', 'group.open']),
+        { groupId: groupId(s), on: chance(0.5) },
+      ],
     ],
     [2, (s) => ['effect.add', { target: effectTarget(s), type: pick(EFFECT_TYPES) }]],
     [
@@ -288,6 +324,11 @@ function generators(rand: () => number, files: string[]): [number, Gen][] {
 
 function checkInvariants(song: Song): void {
   expect(Object.keys(song.session.tracks).sort()).toEqual(song.tracks.map((t) => t.id).sort());
+  // The tracks of a group stand together, none is empty, and they are listed as they come.
+  const inARow = song.tracks.filter((t, i, all) => t.groupId !== all[i - 1]?.groupId);
+  const groups = inARow.flatMap((t) => (t.groupId === undefined ? [] : [t.groupId]));
+  expect(song.groups.map((g) => g.id)).toEqual(groups);
+  expect(Object.keys(song.session.groups).sort()).toEqual(groups.sort());
   for (const track of song.tracks) {
     let lastEnd = -Infinity;
     for (const clip of track.clips) {

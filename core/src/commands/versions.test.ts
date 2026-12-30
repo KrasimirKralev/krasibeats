@@ -7,6 +7,7 @@ import { addAudioClip, startHarness } from '../../test/core-harness.ts';
 import type { Harness } from '../../test/core-harness.ts';
 import { undoableJson } from '../model/song-factory.ts';
 import type { Song, Track } from '../model/types.ts';
+import { readSong } from '../store/song-store.ts';
 import { VERSIONS_KEPT } from '../store/versions.ts';
 
 interface Version {
@@ -110,8 +111,7 @@ describe('song.restoreVersion', () => {
     expect(content(song())).toBe(first);
     // It is saved like any other change.
     await saveAfter(1);
-    const saved = JSON.parse(await readFile(join(h.core.songDir, 'song.json'), 'utf8')) as Song;
-    expect(content(saved)).toBe(first);
+    expect(content(await readSong(h.core.songDir))).toBe(first);
   });
 
   it('keeps the state before as a version first, also within the minute after the last one', async () => {

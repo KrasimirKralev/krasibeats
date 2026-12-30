@@ -1,6 +1,7 @@
 // A control a hand still holds: the engine plays its value before the song has it. The song
 // (rev, history, autosave, the `song` event) changes only with the one command of the release.
 import { UserError } from './errors.ts';
+import { groupFaders, tracksOf } from './model/groups.ts';
 import { findTrack } from './model/lookup.ts';
 import type { Song } from './model/types.ts';
 
@@ -18,11 +19,14 @@ export const MIX_PREVIEW_TTL_MS = 3000;
 const isBus = (target: string): target is 'reverb' | 'master' =>
   target === 'reverb' || target === 'master';
 
+const isGroup = (song: Song, target: string) => song.groups.some((g) => g.id === target);
+
 /** The values a preview can stand in for, or null when the target is not in the song. */
-function mixOf(song: Song, target: string): Required<PreviewValues> | null {
-  if (isBus(target)) return { volume: song[target].volume, pan: 0, send: 0 };
+function mixOf(song: Song, target: string): number[] | null {
+  if (isBus(target)) return [song[target].volume];
+  if (isGroup(song, target)) return tracksOf(song, target).map((t) => t.volume);
   const track = song.tracks.find((t) => t.id === target);
-  return track ? { volume: track.volume, pan: track.pan, send: track.reverbSend } : null;
+  return track ? [track.volume, track.pan, track.reverbSend] : null;
 }
 
 export class MixPreview {
@@ -36,9 +40,9 @@ export class MixPreview {
     this.onExpire = onExpire;
   }
 
-  /** Holds `values` for a track or a bus of `song`, on top of what is already held for it. */
+  /** Holds `values` for a track, a group or a bus of `song`, on top of what it holds already. */
   hold(song: Song, target: string, values: PreviewValues): void {
-    if (isBus(target)) {
+    if (isBus(target) || isGroup(song, target)) {
       if (values.pan !== undefined || values.send !== undefined)
         throw new UserError('Only a track has a pan and a reverb send');
     } else findTrack(song, target);
@@ -69,8 +73,7 @@ export class MixPreview {
     for (const target of [...this.held.keys()]) {
       const a = mixOf(before, target);
       const b = mixOf(after, target);
-      if (!a || !b || a.volume !== b.volume || a.pan !== b.pan || a.send !== b.send)
-        this.release(target);
+      if (!a || !b || a.join() !== b.join()) this.release(target);
     }
   }
 
@@ -81,10 +84,18 @@ export class MixPreview {
       const volume = this.held.get(name)?.volume;
       return volume === undefined ? song[name] : { ...song[name], volume };
     };
+    const ofGroups = new Map(
+      song.groups.flatMap(({ id }) => {
+        const db = this.held.get(id)?.volume;
+        return db === undefined ? [] : [...groupFaders(tracksOf(song, id), db).volumes];
+      }),
+    );
     return {
       ...song,
       tracks: song.tracks.map((track) => {
-        const v = this.held.get(track.id);
+        const volume = ofGroups.get(track.id);
+        const own = this.held.get(track.id);
+        const v = volume === undefined ? own : { volume, ...own };
         if (!v) return track;
         return {
           ...track,

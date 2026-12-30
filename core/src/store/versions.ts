@@ -14,7 +14,7 @@ import { loadSong } from '../model/song-load.ts';
 import { beatsToSeconds, clean, fileStamp, parseFileStamp } from '../model/time.ts';
 import type { Song } from '../model/types.ts';
 import { writeFileAtomic } from './atomic.ts';
-import { SONG_FILE, writeSong } from './song-store.ts';
+import { SONG_FILE, songText, writeSong } from './song-store.ts';
 
 export const VERSION_SPACING_MS = 60_000;
 export const VERSIONS_KEPT = 20;
@@ -99,7 +99,7 @@ export async function keepVersion(songDir: string, song: Song, now = Date.now())
   const at = Math.max(now, newest ? newest.at + 1000 : now);
   const file = `song-${fileStamp(new Date(at))}.json`;
   await mkdir(join(songDir, 'versions'), { recursive: true });
-  await writeFileAtomic(join(songDir, 'versions', file), `${JSON.stringify(song, null, 2)}\n`);
+  await writeFileAtomic(join(songDir, 'versions', file), songText(song));
   await dropOldest(songDir, versions.length + 1 - VERSIONS_KEPT, versions);
 }
 

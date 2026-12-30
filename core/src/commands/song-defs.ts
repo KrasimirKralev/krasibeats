@@ -10,13 +10,13 @@ import {
   toggleEffect,
 } from '../model/effect-ops.ts';
 import { EFFECT_LABELS } from '../model/effects.ts';
+import { groupAt, moveTrack } from '../model/group-ops.ts';
 import { BEAT_VALUES, BEATS_IN_BAR, TEMPO } from '../model/limits.ts';
 import { addMarker, moveMarker, removeMarker, renameMarker } from '../model/marker-ops.ts';
 import {
   addTrack,
   doubleTrack,
   duplicateTrack,
-  moveTrack,
   removeTrack,
   renameSong,
   renameTrack,
@@ -33,8 +33,19 @@ import type { TrackFlag } from '../model/track-ops.ts';
 import { DRUM_IDS, EFFECT_TYPES, INPUTS, TRACK_COLORS } from '../model/types.ts';
 import { defineCommand } from './registry.ts';
 import type { CommandDef } from './registry.ts';
-import { beat, clipId, db, effectId, length, markerId, name, target, trackId } from './specs.ts';
-import { any, bool, int, num, obj, oneOf, opt, str } from './validate.ts';
+import {
+  beat,
+  clipId,
+  db,
+  effectId,
+  groupId,
+  length,
+  markerId,
+  name,
+  target,
+  trackId,
+} from './specs.ts';
+import { any, bool, int, num, obj, oneOf, opt, orNull, str } from './validate.ts';
 
 const flag = (cmd: string, field: TrackFlag, what: string): CommandDef =>
   defineCommand({
@@ -103,7 +114,7 @@ export const SONG_COMMANDS: CommandDef[] = [
     }),
     undo: 'yes',
     label: 'Add track',
-    run: ({ song }, a) => ({ trackId: addTrack(song, a) }),
+    run: ({ song }, a) => ({ trackId: addTrack(song, { ...a, ...groupAt(song, a.index) }) }),
   }),
   defineCommand({
     name: 'track.duplicate',
@@ -159,12 +170,14 @@ export const SONG_COMMANDS: CommandDef[] = [
   }),
   defineCommand({
     name: 'track.move',
-    description: 'Move a track to another position (0 = top).',
-    args: obj({ trackId, toIndex: int({ min: 0 }) }),
+    description:
+      'Move a track to another position (0 = top). Between two tracks of a group it is one of ' +
+      'them. groupId: into that group; null: out of its group.',
+    args: obj({ trackId, toIndex: int({ min: 0 }), groupId: opt(orNull(groupId)) }),
     undo: 'yes',
     label: 'Move track',
     run: ({ song }, a) => {
-      moveTrack(song, a.trackId, a.toIndex);
+      moveTrack(song, a.trackId, a.toIndex, a.groupId);
       return {};
     },
   }),

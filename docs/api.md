@@ -8,6 +8,7 @@ the song through the commands on this page. To connect an AI agent of your own, 
 |---|---|
 | [Song](#song) | `song.*` |
 | [Tracks](#tracks) | `track.*` |
+| [Groups](#groups) | `group.*` |
 | [Clips](#clips) | `clip.*` |
 | [Time ranges](#time-ranges) | `range.*` |
 | [Drums](#drums) | `drums.*` |
@@ -141,7 +142,7 @@ markers and the loop stay on their beats.
 | `track.double` | `{ trackId }` | `{ trackId }` | yes, "Double track" |
 | `track.remove` | `{ trackId }` | `{}` | yes |
 | `track.rename` | `{ trackId, name }` | `{}` | yes |
-| `track.move` | `{ trackId, toIndex }` | `{}` | yes |
+| `track.move` | `{ trackId, toIndex, groupId?: string\|null }` | `{}` | yes |
 | `track.setColor` | `{ trackId, color }` | `{}` | yes |
 | `track.setVolume` | `{ trackId, db }` -60..6 | `{}` | yes |
 | `track.setPan` | `{ trackId, pan }` -1..1 | `{}` | yes |
@@ -153,12 +154,13 @@ markers and the loop stay on their beats.
 | `track.solo` | `{ trackId, on }` | `{}` | session |
 
 `track.add`: without `name` the track gets the next free `AUDIO` or `DRUMS` name; without `index` it
-goes to the bottom. `input` is as in `track.setInput`.
+goes to the bottom. `input` is as in `track.setInput`. Between two tracks of a group it is one of
+them.
 
 `track.duplicate`: the copy sits right below, named with the next free number (GUITAR → GUITAR 2),
 with the same colour, effects (with new ids), volume, pan, send and input. It is not armed,
 monitored, muted or solo. Its clips play the same files. `clips` defaults to true; false leaves the
-clips out. 400 "Stop recording first" during a take.
+clips out. It is in the same group. 400 "Stop recording first" during a take.
 
 `track.double`: an empty audio track right below, named, coloured and sounding as `track.duplicate`
 does, for playing the part a second time. A source near the middle (pan closer to it than 0.05) goes
@@ -169,12 +171,53 @@ drum track, and "Stop recording first" during a take.
 `track.remove`: 400 "That track is recording; stop recording first" for a track in the running take,
 "Stop recording first" for any other during a take.
 
-`track.move`: a `toIndex` past the end puts the track at the bottom.
+`track.move`: a `toIndex` past the end puts the track at the bottom. `groupId` says which
+[group](#groups) it is in afterwards, `null`: in none. Without it a track that comes between two
+tracks of a group is one of them, one at the edge of its own group stays in it, and any other is in
+no group.
 
 `track.setColor`: `color` is `blue`, `green`, `orange`, `pink` or `yellow`.
 
 `track.setInput`: an audio track takes `in1`, `in2` or `none`, a drum track `midi` or `none`. `in12`
 is refused in v1, here and by `track.add`.
+
+## Groups
+
+A group keeps tracks together: the guitars, the voices. They stand one after the other, and the
+window shows them all or only the group. A track is in one group at most, and a group whose last
+track goes is gone. A group is no stage of the sound: its fader moves the faders of its tracks, and
+its M and S count for each of them.
+
+| command | arguments | result | undo |
+|---|---|---|---|
+| `group.create` | `{ trackIds, name? }` | `{ groupId }` | yes, "Group tracks" |
+| `group.set` | `{ groupId, name?, color?, trackIds? }` | `{}` | yes, "Change group" |
+| `group.remove` | `{ groupId }` | `{}` | yes, "Ungroup tracks" |
+| `group.move` ‡ | `{ groupId, toIndex }` | `{}` | yes |
+| `group.setVolume` | `{ groupId, db }` -60..6 | `{ db }` | yes |
+| `group.mute` | `{ groupId, on }` | `{}` | session |
+| `group.solo` | `{ groupId, on }` | `{}` | session |
+| `group.open` ‡ | `{ groupId, on }` | `{}` | session |
+
+`group.create`: the tracks come together where the first of them is, in the order they had. Without
+`name` the group is called by the words that all their names begin with (GUITAR for GUITAR and
+GUITAR 2), else `GROUP`, `GROUP 2`. It takes the colour of its first track.
+
+`group.set`: `trackIds` are all the tracks that the group has afterwards. It stays where it is; who
+is new to it goes to its end. `color` is as in `track.setColor`.
+
+`group.remove`: the tracks stay where they are and sound as before. An M or S that was on for the
+group is then on for each of them, so nothing begins or stops to sound. The same goes for a single
+track that leaves its group.
+
+`group.move`: `toIndex` counts the tracks that are not in the group. In the middle of another group
+it goes below that one.
+
+`group.setVolume`: the loudest fader of the group goes to `db`, the others keep their distance to
+it. A fader that is all the way down stays there, and the group goes down no further than where the
+next one would be all the way down as well. The answer says where the loudest fader is now.
+
+`group.mute`, `group.solo`: the tracks' own M and S stay as they are and count besides.
 
 ## Clips
 
@@ -547,8 +590,9 @@ outside its range is held to it.
   a bar, and when one of them is silent there (below -60 LUFS there is only hiss).
 
 `mix.preview`: the engine plays the value while a control is held; the song, its `rev` and its
-history do not change. `volume` and `send` are -60 to 6 dB, `pan` -1 to 1; `pan` and `send` only on
-a track. `clear: true` lets go. A preview that is not refreshed for 3 s ends by itself.
+history do not change. `target` may be a group here, and its `volume` is as in `group.setVolume`.
+`volume` and `send` are -60 to 6 dB, `pan` -1 to 1; `pan` and `send` only on a track. `clear: true`
+lets go. A preview that is not refreshed for 3 s ends by itself.
 
 ## Markers
 
@@ -655,8 +699,8 @@ tracks are included, solo is ignored. `start` and `end` as for `export.mp3`. It 
   mp3, flac, ogg, opus, m4a, aiff, the sound of a video.
 - Each file becomes a WAV at the song's rate in the song's `audio/`, mono or stereo as it was.
 - One readable file lands on the audio track `trackId` when its span there is free; else each file
-  gets a new audio track named after it, below `trackId` or at the bottom. No clip that is there is
-  ever cut or covered.
+  gets a new audio track named after it, below `trackId` and in its group, or at the bottom. No clip
+  that is there is ever cut or covered.
 - `skipped` lists what was not brought in, each with why, such as a relative path or a file longer
   than 2 hours (less at a high sample rate).
   `note` says why a file is not on `trackId` ("GUITAR already plays there, so the file is on a new

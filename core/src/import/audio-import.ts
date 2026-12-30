@@ -70,10 +70,11 @@ function land(song: Song, sounds: AudioFile[], args: AudioImportArgs) {
     note = `${why}, so the file is on a new track`;
   }
   const first = target ? song.tracks.indexOf(target) + 1 : song.tracks.length;
+  const place = target?.groupId === undefined ? {} : { groupId: target.groupId };
   return {
     clips: sounds.map((sound, i) => {
       const name = freeName(song, sound.name);
-      const id = addTrack(song, { kind: 'audio', name, index: first + i });
+      const id = addTrack(song, { kind: 'audio', name, index: first + i, ...place });
       return placed(findTrack(song, id), i);
     }),
     ...(note ? { note } : {}),

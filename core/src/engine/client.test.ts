@@ -93,10 +93,17 @@ function song(name: string): Song {
     timeSig: [4, 4],
     sampleRate: 48000,
     tracks: [],
+    groups: [],
     reverb: { volume: 0, effects: [] },
     master: { volume: 0, effects: [] },
     markers: [],
-    session: { loop: { on: false, start: 0, end: 16 }, click: true, countInBars: 1, tracks: {} },
+    session: {
+      loop: { on: false, start: 0, end: 16 },
+      click: true,
+      countInBars: 1,
+      tracks: {},
+      groups: {},
+    },
   };
 }
 

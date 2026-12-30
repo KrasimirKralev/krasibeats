@@ -47,19 +47,24 @@ export interface AddTrackArgs {
   name?: string;
   input?: TrackInput;
   index?: number;
+  groupId?: string;
 }
 
 export function addTrack(song: Song, args: AddTrackArgs): string {
   const input = checkInput(args.kind, args.input ?? defaultInput(args.kind));
   const name = args.name ?? freeName(song, args.kind === 'drums' ? 'DRUMS' : 'AUDIO');
   const track = makeTrack(args.kind, name, freeColor(song));
+  if (args.groupId !== undefined) track.groupId = args.groupId;
   const index = Math.min(song.tracks.length, Math.max(0, args.index ?? song.tracks.length));
   song.tracks.splice(index, 0, track);
   song.session.tracks[track.id] = defaultTrackSession(input);
   return track.id;
 }
 
-/** An empty track right below `source` with its sound and its input, neither armed nor muted. */
+/**
+ * An empty track right below `source`, in its group, with its sound and its input, neither armed
+ * nor muted.
+ */
 export function trackLike(
   song: Song,
   source: Track,
@@ -68,6 +73,7 @@ export function trackLike(
   const { volume, pan, reverbSend } = source;
   const track: Track = {
     ...makeTrack(source.kind, name, source.color),
+    ...(source.groupId === undefined ? {} : { groupId: source.groupId }),
     ...{ volume, pan, reverbSend },
     effects: source.effects.map((fx) => ({ ...structuredClone(fx), id: newId('fx') })),
   };
@@ -109,12 +115,6 @@ export function removeTrack(song: Song, trackId: string): void {
 
 export function renameTrack(song: Song, trackId: string, name: string): void {
   findTrack(song, trackId).name = name;
-}
-
-export function moveTrack(song: Song, trackId: string, toIndex: number): void {
-  const track = findTrack(song, trackId);
-  song.tracks = song.tracks.filter((t) => t !== track);
-  song.tracks.splice(Math.min(song.tracks.length, Math.max(0, toIndex)), 0, track);
 }
 
 export function setTrackColor(song: Song, trackId: string, color: TrackColor): void {

@@ -15,8 +15,15 @@ import {
   SAMPLE_RATE,
   TEMPO,
 } from './limits.ts';
+import { tidyGroups } from './groups.ts';
 import { isSafeTakeFile } from './paths.ts';
-import { createSong, defaultInput, defaultTrackSession, reconcileSession } from './song-factory.ts';
+import {
+  createSong,
+  defaultGroupSession,
+  defaultInput,
+  defaultTrackSession,
+  reconcileSession,
+} from './song-factory.ts';
 import { EPS } from './time.ts';
 import { EFFECT_TYPES, INPUTS, SILENT_DB, TRACK_COLORS } from './types.ts';
 import type { AudioClip, Clip, DrumClip, Effect, Song, Track } from './types.ts';
@@ -83,6 +90,11 @@ const OWN_ID: Rules = {
     (v) => !NOT_A_TRACK.includes(v as string),
     'one of its own: that word names something else',
   ),
+};
+const GROUP: Rules = {
+  id: id('grp'),
+  name: text('name', 'GROUP'),
+  color: oneOf('color', TRACK_COLORS, TRACK_COLORS[0]),
 };
 const EFFECT: Rules = {
   id: id('fx'),
@@ -188,12 +200,13 @@ function checkTrack(track: Track, where: string): void {
   });
 }
 
-function checkSession({ session, tracks }: Song, fresh: Song['session']): void {
+function checkSession({ session, tracks, groups }: Song, fresh: Song['session']): void {
   fill(session, 'the session', {
     loop: object('loop', () => fresh.loop),
     click: yesNo('click', fresh.click),
     countInBars: oneOf('count-in', [0, 1, 2], fresh.countInBars),
     tracks: object('list of switches', () => ({})),
+    groups: object('list of group switches', () => ({})),
   });
   fill(session.loop, 'the loop', {
     on: yesNo('switch', fresh.loop.on),
@@ -208,6 +221,16 @@ function checkSession({ session, tracks }: Song, fresh: Song['session']): void {
       input: oneOf('input', INPUTS, off.input),
       armed: yesNo('arm switch', off.armed),
       monitor: yesNo('monitor switch', off.monitor),
+      mute: yesNo('mute switch', off.mute),
+      solo: yesNo('solo switch', off.solo),
+    });
+  });
+  groups.forEach((group, i) => {
+    const switches = session.groups[group.id];
+    if (switches === undefined) return;
+    const off = defaultGroupSession();
+    fill(switches, `the switches of group ${i + 1}`, {
+      open: yesNo('open switch', off.open),
       mute: yesNo('mute switch', off.mute),
       solo: yesNo('solo switch', off.solo),
     });
@@ -233,6 +256,7 @@ export function loadSong(raw: unknown): Song {
       `a whole number from ${SAMPLE_RATE.min} to ${SAMPLE_RATE.max}`,
     ),
     tracks: list('list of tracks'),
+    groups: list('list of groups', () => []),
     reverb: object('reverb', () => fresh.reverb),
     master: object('master', () => fresh.master),
     markers: list('list of markers', () => []),
@@ -247,8 +271,10 @@ export function loadSong(raw: unknown): Song {
     checkEffects(song[bus].effects, `the ${bus}`);
   }
   song.markers.forEach((marker, i) => fill(marker, `marker ${i + 1}`, MARKER));
+  song.groups.forEach((group, i) => fill(group, `group ${i + 1}`, GROUP));
   song.tracks.forEach((track, i) => checkTrack(track, `track ${i + 1}`));
   checkSession(song, fresh.session);
+  tidyGroups(song);
   reconcileSession(song);
   return song;
 }

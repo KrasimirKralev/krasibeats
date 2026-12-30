@@ -80,8 +80,17 @@ export async function readSong(dir: string): Promise<Song> {
   return loadSong(raw);
 }
 
+/** A song without groups says no word of them: a version from before them reads what it knows. */
+const noEmptyGroups = (key: string, value: unknown): unknown =>
+  key === 'groups' && Object.keys(value as object).length === 0 ? undefined : value;
+
+/** The text of a song file, and of a version of it. */
+export function songText(song: Song): string {
+  return `${JSON.stringify(song, noEmptyGroups, 2)}\n`;
+}
+
 export async function writeSong(dir: string, song: Song): Promise<void> {
-  await writeFileAtomic(join(dir, SONG_FILE), `${JSON.stringify(song, null, 2)}\n`);
+  await writeFileAtomic(join(dir, SONG_FILE), songText(song));
 }
 
 export interface SongListing {

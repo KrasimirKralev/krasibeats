@@ -1,5 +1,6 @@
 // The agent's view of the song (`song_summary` in `kb mcp`): compact text with every id the tools
 // take, positions as 1-based bars (how humans count) next to the beats the tools use.
+import { groupLevel, tracksOf } from '../model/groups.ts';
 import { clipEnd } from '../model/lookup.ts';
 import { beatsPerBar, beatToBar, EPS } from '../model/time.ts';
 import { DRUM_IDS } from '../model/types.ts';
@@ -158,6 +159,22 @@ function clipLines(clip: Clip, song: Song): string[] {
   ];
 }
 
+/** The groups with their tracks as the list under them counts these; nothing without a group. */
+function groupLines(song: Song): string[] {
+  const groups = song.groups.map((group) => {
+    const tracks = tracksOf(song, group.id);
+    const first = song.tracks.indexOf(tracks[0]!) + 1;
+    const s = song.session.groups[group.id];
+    const flags = [s?.mute ? ', muted' : '', s?.solo ? ', solo' : ''].join('');
+    return (
+      `${quoted(group.name)} [${group.id}] ` +
+      `${tracks.length === 1 ? `track ${first}` : `tracks ${first}-${first + tracks.length - 1}`}, ` +
+      `volume ${fmt(groupLevel(tracks))} dB (its loudest fader)${flags}`
+    );
+  });
+  return groups.length > 0 ? [`Groups: ${groups.join('; ')}`] : [];
+}
+
 export function songSummary(song: Song): string {
   const [num, den] = song.timeSig;
   const { loop, click, countInBars } = song.session;
@@ -172,6 +189,7 @@ export function songSummary(song: Song): string {
           .map((m) => `${quoted(m.name)} [${m.id}] at ${pointLabel(m.beat, song.timeSig)}`)
           .join('; ')}`
       : 'Markers: none',
+    ...groupLines(song),
     'Tracks (top to bottom):',
   ];
   song.tracks.forEach((track, index) => {

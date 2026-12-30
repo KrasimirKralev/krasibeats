@@ -63,6 +63,7 @@ function song(loop = { on: false, start: 0, end: 16 }): Song {
       track('tr-v', 'VOCALS', 'audio'),
       track('tr-d', 'DRUMS', 'drums'),
     ],
+    groups: [],
     reverb: { volume: 0, effects: [] },
     master: { volume: 0, effects: [] },
     markers: [],
@@ -71,6 +72,7 @@ function song(loop = { on: false, start: 0, end: 16 }): Song {
       click: true,
       countInBars: 1,
       tracks: { 'tr-g': off('in1'), 'tr-v': off('in2'), 'tr-d': off('midi') },
+      groups: {},
     },
   };
 }

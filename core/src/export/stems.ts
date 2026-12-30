@@ -29,6 +29,9 @@ export function stemSong(song: Song, trackId: string): Song {
     track.reverbSend = SILENT_DB;
     Object.assign(copy.session.tracks[track.id]!, { mute: track.id !== trackId, solo: false });
   }
+  for (const group of Object.values(copy.session.groups)) {
+    Object.assign(group, { mute: false, solo: false });
+  }
   copy.reverb.volume = SILENT_DB;
   copy.master.volume = 0;
   for (const effect of copy.master.effects) effect.on = false;

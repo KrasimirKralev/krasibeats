@@ -186,6 +186,7 @@ export function makeSong(): Song {
     timeSig: [4, 4],
     sampleRate: 48000,
     tracks,
+    groups: [],
     reverb: { volume: -12, effects: [fx('rvb', 'reverb')] },
     master: { volume: -0.8, effects: [fx('lim', 'limiter')] },
     markers: [],
@@ -194,6 +195,7 @@ export function makeSong(): Song {
       click: true,
       countInBars: 1,
       tracks: session,
+      groups: {},
     },
   };
 }
