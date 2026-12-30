@@ -9,12 +9,15 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-# Tracktion Engine and JUCE at the commits we test with, plus our patches (see the script).
+# Tracktion Engine and JUCE at the commits we test with, plus our patches. The script leaves its mark
+# on what it downloads, is done at once when that is the right one, and replaces what an older
+# version of it patched. Sources without its mark are your own and stay as they are.
 set(TE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/tracktion_engine" CACHE PATH
     "Patched Tracktion Engine sources")
-if(NOT EXISTS "${TE_DIR}/modules/juce/CMakeLists.txt")
-  execute_process(COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/fetch-sources.sh" "${TE_DIR}"
-                  RESULT_VARIABLE KB_FETCH)
+set(KB_FETCH_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/fetch-sources.sh")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${KB_FETCH_SOURCES}")
+if(NOT EXISTS "${TE_DIR}/modules/juce/CMakeLists.txt" OR EXISTS "${TE_DIR}/.krasibeats-ready")
+  execute_process(COMMAND bash "${KB_FETCH_SOURCES}" "${TE_DIR}" RESULT_VARIABLE KB_FETCH)
   if(NOT KB_FETCH EQUAL 0)
     message(FATAL_ERROR "Could not download the engine sources: run engine/fetch-sources.sh by hand")
   endif()

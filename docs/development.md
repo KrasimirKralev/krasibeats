@@ -53,9 +53,9 @@ npm run screen:build                    # builds the window into screen/dist
 scripts/build-engine.sh                 # builds the engine into build/engine-dist
 ```
 
-The first engine build downloads Tracktion Engine and JUCE (about 250 MB) and takes a while. On
-Debian and Ubuntu, `scripts/build-engine.sh --deps` installs the build packages first and asks for
-root.
+The first engine build downloads Tracktion Engine and JUCE (about 250 MB) and takes a while. So does
+the first one after a change of `engine/patches`. On Debian and Ubuntu,
+`scripts/build-engine.sh --deps` installs the build packages first and asks for root.
 
 ## Run your build without touching your songs
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Downloads the two libraries the engine is built on (Tracktion Engine and JUCE) at the exact commits
-# it is tested with, and applies engine/patches. Needs git and about 250 MB. CMake runs it by itself
-# when the sources are missing.
+# it is tested with, and applies engine/patches. Needs git and about 250 MB. CMake runs it by itself,
+# and it does nothing when the right sources are there.
 # usage: engine/fetch-sources.sh [target dir]   (default: third_party/tracktion_engine)
 #
 # Not a git submodule on purpose: Tracktion's own JUCE submodule points at an SSH address, which
