@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
-import { setGroupColor, stepRow, ungroup } from '../actions-groups.ts';
+import { Fragment, useEffect } from 'react';
+import { makeOneTrack, setGroupColor, stepRow, ungroup } from '../actions-groups.ts';
 import { server, setUi, ui, useStore } from '../api/store.ts';
-import { groupMenuItems, type GroupAction } from '../interaction/groups.ts';
+import { groupMenuItems, type GroupAction, type GroupMenuItem } from '../interaction/groups.ts';
+import { oneTrackOf } from '../interaction/one-track.ts';
 import { stepOf } from '../interaction/rows.ts';
 import { MenuShell } from './MenuShell.tsx';
 import { Swatches } from './Swatches.tsx';
@@ -12,6 +13,7 @@ const close = () => setUi({ groupMenu: null });
 export function GroupMenu() {
   const at = useStore(ui, (s) => s.groupMenu);
   const song = useStore(server, (s) => s.song);
+  const jobs = useStore(ui, (s) => s.jobs);
   const group = song?.groups.find((g) => g.id === at?.groupId);
 
   // The group went while its menu was open (an undo, the agent): the menu goes with it.
@@ -21,9 +23,15 @@ export function GroupMenu() {
 
   if (!at || !song || !group) return null;
   const { id, color } = group;
-  const items = groupMenuItems({
+  const inIt = new Set(song.tracks.filter((t) => t.groupId === id).map((t) => t.id));
+  const oneTrack = oneTrackOf(song, group);
+  const { items, ways } = groupMenuItems({
     up: stepOf(song, id, -1) !== null,
     down: stepOf(song, id, 1) !== null,
+    oneTrack: {
+      why: 'why' in oneTrack ? oneTrack.why : null,
+      working: jobs.some((job) => job.action === 'oneTrack' && inIt.has(job.trackId)),
+    },
   });
   const pick = (action: GroupAction) => {
     close();
@@ -31,32 +39,39 @@ export function GroupMenu() {
     else if (action === 'moveUp') stepRow(id, -1);
     else if (action === 'moveDown') stepRow(id, 1);
     else if (action === 'ungroup') void ungroup(group);
+    else if (action === 'oneTrack') void makeOneTrack(id, { x: at.x, y: at.y });
     else {
       const trackId = song.tracks.find((t) => t.groupId === id)!.id;
       setUi({ groupPanel: { x: at.x, y: at.y, trackId, groupId: id } });
     }
   };
-  const row = ({ action, label, keys, enabled }: (typeof items)[number]) => (
-    <button
-      key={action}
-      type="button"
-      role="menuitem"
-      className="item"
-      disabled={!enabled}
-      aria-describedby={action === 'ungroup' ? 'line-ungroup' : undefined}
-      onClick={() => pick(action)}
-    >
-      <span>{label}</span>
-      {keys && (
-        <span className="keys" aria-hidden="true">
-          {keys}
-        </span>
+  const row = ({ action, label, keys, enabled, line }: GroupMenuItem) => (
+    <Fragment key={action}>
+      <button
+        type="button"
+        role="menuitem"
+        className="item"
+        disabled={!enabled}
+        aria-describedby={line ? `line-${action}` : undefined}
+        onClick={() => pick(action)}
+      >
+        <span>{label}</span>
+        {keys && (
+          <span className="keys" aria-hidden="true">
+            {keys}
+          </span>
+        )}
+      </button>
+      {line && (
+        <div className="what" id={`line-${action}`}>
+          {line}
+        </div>
       )}
-    </button>
+    </Fragment>
   );
   return (
     <MenuShell at={at} label={`Group ${group.name}`} onClose={close}>
-      {items.slice(0, -1).map(row)}
+      {items.map(row)}
       <Swatches
         color={color}
         onPick={(picked) => {
@@ -65,10 +80,7 @@ export function GroupMenu() {
         }}
       />
       <div className="msep" role="separator" />
-      {items.slice(-1).map(row)}
-      <div className="what" id="line-ungroup">
-        Its tracks stay where they are and sound as before
-      </div>
+      {ways.map(row)}
     </MenuShell>
   );
 }

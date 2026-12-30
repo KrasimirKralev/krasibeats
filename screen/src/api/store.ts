@@ -100,8 +100,8 @@ export interface Ask {
   /** Where it was asked for (window coordinates); the panel is kept inside the window. */
   x: number;
   y: number;
-  /** The track it is about: the question goes with the track, and the focus goes back to it. */
-  trackId: string;
+  /** The track or group it is about: the question goes with it, and the focus goes back to it. */
+  about: string;
   /** A third answer, first in the row (ON A NEW TRACK): `answer('other')`. */
   other?: string;
   answer: (yes: boolean | 'other') => void;
@@ -377,7 +377,7 @@ let jobId = 0;
  * A long command starts on a track: the header says so and the same one cannot start again
  * until `endJob`. Null when that very command is already at work there.
  */
-export function startJob(trackId: string, action: MusicAction): number | null {
+export function startJob(trackId: string, action: TrackJob['action']): number | null {
   if (ui.get().jobs.some((j) => j.trackId === trackId && j.action === action)) return null;
   const id = ++jobId;
   setUi((s) => ({ jobs: [...s.jobs, { id, trackId, action }] }));

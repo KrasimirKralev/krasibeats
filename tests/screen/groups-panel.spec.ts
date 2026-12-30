@@ -198,6 +198,7 @@ test('the menu of a group: move, colour, and UNGROUP says how to get it back', a
     /^MOVE UP\s*ALT\+↑$/,
     /^MOVE DOWN\s*ALT\+↓$/,
     /^TRACKS…$/,
+    /^MAKE ONE TRACK…$/,
     /^UNGROUP$/,
   ]);
   await expect(menu.getByRole('menuitem', { name: /^MOVE UP/ })).toBeDisabled();

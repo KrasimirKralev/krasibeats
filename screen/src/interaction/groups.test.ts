@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Song } from '../../../core/src/model/types.ts';
-import { barsIn, groupWith, likeIt, membersOf, soloNames, switchWords } from './groups.ts';
+import {
+  barsIn,
+  groupMenuItems,
+  groupWith,
+  likeIt,
+  membersOf,
+  soloNames,
+  switchWords,
+} from './groups.ts';
 import { SIGNS } from './signs.ts';
 
 type Switches = { mute?: boolean; solo?: boolean };
@@ -86,6 +94,39 @@ describe('who is checked first when tracks are to be grouped', () => {
 describe('the tracks of a group', () => {
   it('are counted in words', () => {
     expect([1, 2, 12].map((n) => membersOf(n))).toEqual(['1 track', '2 tracks', '12 tracks']);
+  });
+});
+
+describe('the menu of a group', () => {
+  const at = { up: false, down: true };
+  const oneTrack = (why: string | null, working = false) =>
+    groupMenuItems({ ...at, oneTrack: { why, working } }).ways[0];
+
+  it('ends with the two ways out of a group, UNGROUP last', () => {
+    const { items, ways } = groupMenuItems({ ...at, oneTrack: { why: null, working: false } });
+    expect(items.map((item) => [item.label, item.enabled])).toEqual([
+      ['RENAME', true],
+      ['MOVE UP', false],
+      ['MOVE DOWN', true],
+      ['TRACKS…', true],
+    ]);
+    expect(ways.map((item) => [item.label, item.enabled, item.line])).toEqual([
+      ['MAKE ONE TRACK…', true, 'All its tracks in one that sounds as before'],
+      ['UNGROUP', true, 'Its tracks stay where they are and sound as before'],
+    ]);
+  });
+
+  it('says why its tracks cannot become one, or that they are being made one', () => {
+    expect(oneTrack('It has only one track')).toMatchObject({
+      label: 'MAKE ONE TRACK…',
+      enabled: false,
+      line: 'It has only one track',
+    });
+    expect(oneTrack(null, true)).toEqual({
+      action: 'oneTrack',
+      label: 'MAKING ONE TRACK…',
+      enabled: false,
+    });
   });
 });
 

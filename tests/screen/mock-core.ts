@@ -13,6 +13,7 @@ import { copyClips, moveClips, takesLostByJoin } from '../../core/src/model/clip
 import { defaultParams, sanitizeParams } from '../../core/src/model/effects.ts';
 import { tidyGroups } from '../../core/src/model/groups.ts';
 import { rangeCopy } from '../../core/src/model/range-ops.ts';
+import { carrySession, reconcileSession } from '../../core/src/model/song-factory.ts';
 import { fitted, notesInClip } from '../../core/src/music/bass-clip.ts';
 import { isWrittenBassFile } from '../../core/src/music/bass-name.ts';
 import { prerollBeats } from '../../core/src/recorder.ts';
@@ -271,8 +272,17 @@ export async function startMockCore(opts: MockOptions = {}): Promise<MockCore> {
     redo = [];
     const next = clone(core.song);
     fn(next);
-    // As every edit of the core ends: the tracks of a group stand together, an empty one is gone.
+    // As every edit of the core ends: the tracks of a group stand together, an empty one is gone,
+    // and the switches are those of the tracks that are there.
     tidyGroups(next);
+    reconcileSession(next);
+    core.song = next;
+    changed();
+  };
+  /** Undo and redo leave the switches as they are; a track that comes back brings its own. */
+  const restore = (was: Song) => {
+    const next = { ...was };
+    carrySession(next, core.song, was.session);
     core.song = next;
     changed();
   };
@@ -635,16 +645,14 @@ export async function startMockCore(opts: MockOptions = {}): Promise<MockCore> {
       const e = undo.pop();
       if (!e) throw new Error('Nothing to undo.');
       redo.push({ label: e.label, song: clone(core.song) });
-      core.song = { ...e.song, session: core.song.session };
-      changed();
+      restore(e.song);
       return { label: e.label };
     },
     redo: () => {
       const e = redo.pop();
       if (!e) throw new Error('Nothing to redo.');
       undo.push({ label: e.label, song: clone(core.song) });
-      core.song = { ...e.song, session: core.song.session };
-      changed();
+      restore(e.song);
       return { label: e.label };
     },
     'track.add': (a) => {
@@ -671,7 +679,6 @@ export async function startMockCore(opts: MockOptions = {}): Promise<MockCore> {
       });
       return { trackId: id };
     },
-    // The session entry stays: the mock's undo keeps the current session (the core restores it).
     'track.remove': (a) => {
       const armed = (core.song.session.tracks[a.trackId] as { armed?: boolean } | undefined)?.armed;
       if (transport.recording && armed)

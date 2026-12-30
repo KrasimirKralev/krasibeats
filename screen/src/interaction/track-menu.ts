@@ -86,7 +86,7 @@ const MUSIC: { action: MusicAction; label: string; working: string }[] = [
  */
 export function musicItems(
   track: { kind: 'audio' | 'drums'; clips: number },
-  working: readonly MusicAction[],
+  working: readonly TrackJob['action'][],
 ): { items: MusicItem[]; note: string | null } {
   if (track.kind !== 'audio')
     return {
@@ -108,13 +108,13 @@ export function musicItems(
 export interface TrackJob {
   id: number;
   trackId: string;
-  action: MusicAction;
+  action: MusicAction | 'oneTrack';
 }
 
 /**
  * What a track's header says while a command works on it: LISTENING… while the core hears it to
- * write drums or bass (that is the long part), JOINING… while its clips are consolidated. A plain
- * word, never a blink.
+ * write drums or bass (that is the long part), JOINING… while its clips are consolidated or it
+ * becomes one track with others. A plain word, never a blink.
  */
 export function jobBadge(
   jobs: readonly TrackJob[],
@@ -127,6 +127,8 @@ export function jobBadge(
     return { text: 'LISTENING…', label: `${name}: listening to it to make ${parts.join(' and ')}` };
   if (mine.has('consolidate'))
     return { text: 'JOINING…', label: `${name}: consolidating its clips` };
+  if (mine.has('oneTrack'))
+    return { text: 'JOINING…', label: `${name}: being made one track with others` };
   return null;
 }
 

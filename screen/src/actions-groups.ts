@@ -2,7 +2,20 @@
 import type { TrackColor } from '../../core/src/model/types.ts';
 import { tracksOf } from '../../core/src/model/groups.ts';
 import { chooseLater } from './actions.ts';
-import { run, server, setUi, toastDone, ui } from './api/store.ts';
+import { songAt } from './actions-arrange.ts';
+import {
+  askUser,
+  endJob,
+  run,
+  server,
+  setUi,
+  startJob,
+  toast,
+  toastDone,
+  ui,
+} from './api/store.ts';
+import { membersOf } from './interaction/groups.ts';
+import { oneTrackOf } from './interaction/one-track.ts';
 import { isGroup, stepOf, type Place } from './interaction/rows.ts';
 import { menuPlace } from './interaction/track-menu.ts';
 
@@ -89,4 +102,39 @@ export function takeOut(trackId: string): void {
 export async function ungroup(group: { id: string; name: string }): Promise<void> {
   const done = await run('group.remove', { groupId: group.id });
   if (done) toastDone(`${group.name} is no group any more · CTRL+Z brings it back`);
+}
+
+/** What MAKE ONE TRACK would do with the group as it is now; null when it is gone. */
+function oneTrackNow(groupId: string) {
+  const s = song();
+  const group = s?.groups.find((g) => g.id === groupId);
+  return s && group ? { name: group.name, step: oneTrackOf(s, group) } : null;
+}
+
+/**
+ * MAKE ONE TRACK: the tracks of the group become one that sounds as they do together, in one undo
+ * step. The window asks first, and looks at the group again after the answer, since the song may
+ * have moved on: what would be another question by then is asked anew. A recording takes some
+ * seconds, in which the tracks say JOINING….
+ */
+export async function makeOneTrack(groupId: string, at: { x: number; y: number }): Promise<void> {
+  const asked = oneTrackNow(groupId)?.step;
+  if (!asked || 'why' in asked) return;
+  if (!(await askUser({ ...asked.ask, ...at, about: groupId }))) return;
+  const now = oneTrackNow(groupId);
+  if (!now) return;
+  if ('why' in now.step) return toast(now.step.why);
+  const { trackIds, ask } = now.step;
+  if (ask.text !== asked.ask.text || trackIds.join() !== asked.trackIds.join())
+    return makeOneTrack(groupId, at);
+  const choose = chooseLater();
+  const jobs = trackIds.flatMap((id) => startJob(id, 'oneTrack') ?? []);
+  const res = await run<{ trackId: string }>('track.consolidate', { trackIds });
+  // The song may come after the answer, and until then the tracks are still there to be made one.
+  if (res) await songAt(res.rev);
+  jobs.forEach(endJob);
+  if (!res) return;
+  const { trackId } = res.result;
+  choose({ selTrackId: trackId, revealTrack: trackId });
+  toastDone(`${membersOf(trackIds.length)} of ${now.name} are one now · CTRL+Z undoes it`);
 }

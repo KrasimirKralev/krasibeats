@@ -220,7 +220,7 @@ describe('CONSOLIDATE on the pieces of one split clip', () => {
 });
 
 describe('what a track says while its command works', () => {
-  const job = (trackId: string, action: 'drums' | 'bass' | 'consolidate') => ({
+  const job = (trackId: string, action: 'drums' | 'bass' | 'consolidate' | 'oneTrack') => ({
     id: 1,
     trackId,
     action,
@@ -242,6 +242,10 @@ describe('what a track says while its command works', () => {
   });
 
   it('JOINING… while its clips are consolidated (and LISTENING… wins over it)', () => {
+    expect(jobBadge([job('t1', 'oneTrack')], 't1', 'RHYTHM')).toEqual({
+      text: 'JOINING…',
+      label: 'RHYTHM: being made one track with others',
+    });
     expect(jobBadge([job('t1', 'consolidate')], 't1', 'RHYTHM')).toEqual({
       text: 'JOINING…',
       label: 'RHYTHM: consolidating its clips',

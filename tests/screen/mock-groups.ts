@@ -9,6 +9,8 @@ import {
   setGroupFlag,
   setGroupVolume,
 } from '../../core/src/model/group-ops.ts';
+import { makeOneTrack } from '../../core/src/model/one-track-ops.ts';
+import { planOneTrack } from '../../core/src/model/one-track.ts';
 import type { GroupSession } from '../../core/src/model/types.ts';
 import type { MockHandlers, MockKit } from './mock-kit.ts';
 
@@ -35,6 +37,20 @@ export function groupHandlers({ edit, session }: MockKit): MockHandlers {
     'group.mute': flag('mute'),
     'group.solo': flag('solo'),
     'group.open': flag('open'),
+    'track.consolidate': (a) => {
+      const made = { trackId: '', how: '', reverbInside: false };
+      edit('Make one track', (s) => {
+        const plan = planOneTrack(s, a.trackIds);
+        const { how, reverbInside, stretches } = plan;
+        const recorded = { file: 'audio/one-joined.wav', start: 0, stretches };
+        const trackId = makeOneTrack(s, plan, {
+          name: a.name,
+          ...(how === 'recording' && { recorded }),
+        });
+        Object.assign(made, { trackId, how, reverbInside });
+      });
+      return made;
+    },
     'track.move': (a) =>
       edit('move track', (s) => {
         // The core takes any place; one that is not in the list is a mistake of the window.
