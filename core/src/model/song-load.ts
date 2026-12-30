@@ -82,7 +82,7 @@ const TRACK: Rules = {
   effects: list('list of effects', () => []),
   clips: list('list of clips', () => []),
 };
-/** Commands take these where they take a track. */
+/** Commands take these where they take a track or a group. */
 const NOT_A_TRACK = ['reverb', 'master', 'grid'];
 const OWN_ID: Rules = {
   id: rule(
@@ -90,6 +90,10 @@ const OWN_ID: Rules = {
     (v) => !NOT_A_TRACK.includes(v as string),
     'one of its own: that word names something else',
   ),
+};
+/** Asked only of a track that names one. A group that is not there is left out later. */
+const IN_GROUP: Rules = {
+  groupId: rule('group', (v) => typeof v === 'string', 'the id of a group'),
 };
 const GROUP: Rules = {
   id: id('grp'),
@@ -191,6 +195,7 @@ function checkDrumClip(clip: DrumClip, where: string): void {
 function checkTrack(track: Track, where: string): void {
   fill(track, where, TRACK);
   fill(track, where, OWN_ID);
+  if (track.groupId != null) fill(track, where, IN_GROUP);
   checkEffects(track.effects, where);
   track.clips.forEach((clip: Clip, i) => {
     const at = `clip ${i + 1} of ${where}`;
@@ -271,7 +276,10 @@ export function loadSong(raw: unknown): Song {
     checkEffects(song[bus].effects, `the ${bus}`);
   }
   song.markers.forEach((marker, i) => fill(marker, `marker ${i + 1}`, MARKER));
-  song.groups.forEach((group, i) => fill(group, `group ${i + 1}`, GROUP));
+  song.groups.forEach((group, i) => {
+    fill(group, `group ${i + 1}`, GROUP);
+    fill(group, `group ${i + 1}`, OWN_ID);
+  });
   song.tracks.forEach((track, i) => checkTrack(track, `track ${i + 1}`));
   checkSession(song, fresh.session);
   tidyGroups(song);

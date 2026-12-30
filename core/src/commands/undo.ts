@@ -1,6 +1,6 @@
 // Undo/redo by snapshots of whole songs. Committed songs are never mutated (every command edits a
 // clone), so an entry can hold the previous song object itself. The session is never undone.
-import { reconcileSession } from '../model/song-factory.ts';
+import { carrySession } from '../model/song-factory.ts';
 import type { Song } from '../model/types.ts';
 
 interface Entry {
@@ -99,8 +99,8 @@ export class UndoManager {
       ...(entry.group ? { group: entry.group } : {}),
       song: current,
     });
-    const song: Song = { ...entry.song, session: { ...current.session } };
-    reconcileSession(song, entry.song.session);
+    const song: Song = { ...entry.song };
+    carrySession(song, current, entry.song.session);
     return { song, label: entry.label };
   }
 

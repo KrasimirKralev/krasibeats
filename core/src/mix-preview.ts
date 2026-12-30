@@ -22,9 +22,13 @@ const isBus = (target: string): target is 'reverb' | 'master' =>
 const isGroup = (song: Song, target: string) => song.groups.some((g) => g.id === target);
 
 /** The values a preview can stand in for, or null when the target is not in the song. */
-function mixOf(song: Song, target: string): number[] | null {
+function mixOf(song: Song, target: string): (string | number)[] | null {
   if (isBus(target)) return [song[target].volume];
-  if (isGroup(song, target)) return tracksOf(song, target).map((t) => t.volume);
+  // By track, not by place: another hand may put them in another order meanwhile.
+  if (isGroup(song, target))
+    return tracksOf(song, target)
+      .map((t) => `${t.id} ${t.volume}`)
+      .sort();
   const track = song.tracks.find((t) => t.id === target);
   return track ? [track.volume, track.pan, track.reverbSend] : null;
 }
