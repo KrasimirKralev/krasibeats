@@ -981,7 +981,8 @@ juce::var EngineApp::render (const juce::var& request, int requestId)
     params.time = te::TimeRange (from, to);
     params.audioFormat = engine->getAudioFileFormatManager().getWavFormat();
     params.sampleRateForAudio = json::num (request, "sampleRate", driver->getSampleRate());
-    params.bitDepth = 24;
+    // JUCE writes 32 bits as float: a part that is over full scale by itself is not cut off.
+    params.bitDepth = json::flag (request, "float") ? 32 : 24;
     params.usePlugins = true;
     params.useMasterPlugins = true;
 

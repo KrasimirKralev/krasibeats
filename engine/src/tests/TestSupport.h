@@ -327,12 +327,12 @@ struct TestEngine
 
     // Renders [from, to) beats to a WAV through the render request and reads it back.
     juce::AudioBuffer<float> render (const juce::String& name, double from, double to, double rate = sr,
-                                     double* rateOut = nullptr, int* bitsOut = nullptr)
+                                     double* rateOut = nullptr, int* bitsOut = nullptr, bool asFloat = false)
     {
         auto file = testRoot().getChildFile ("exports/" + name + ".wav");
         replies.clear();
         auto r = request ("render", args ({ { "from", from }, { "to", to }, { "file", file.getFullPathName() },
-                                            { "sampleRate", rate } }));
+                                            { "sampleRate", rate }, { "float", asFloat } }));
 
         if (! r.isVoid())
             return {};

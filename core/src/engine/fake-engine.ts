@@ -57,7 +57,7 @@ async function writeSineWav(
   channels: number,
   frames: number,
   sampleRate: number,
-  silentFrames = 0,
+  { plays = () => true }: { plays?: ((frame: number) => boolean) | undefined } = {},
 ): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   const writer = await FloatWavWriter.create(path, channels, sampleRate);
@@ -65,7 +65,7 @@ async function writeSineWav(
     for (let first = 0; first < frames; first += BLOCK_FRAMES) {
       const count = Math.min(BLOCK_FRAMES, frames - first);
       const block = sineBlock(first, count, sampleRate);
-      block.fill(0, 0, Math.max(0, Math.min(count, silentFrames - first)));
+      for (let i = 0; i < count; i++) if (!plays(first + i)) block[i] = 0;
       await writer.write(
         Array.from({ length: channels }, () => block),
         count,
@@ -414,7 +414,9 @@ export class FakeEngine extends EventEmitter<EngineEvents> implements Engine {
     for (const track of rec.tracks) {
       if (track.input === 'midi') continue;
       const waited = Math.round(this.waits * rec.sampleRate);
-      await writeSineWav(track.file, 1, frames, rec.sampleRate, waited);
+      await writeSineWav(track.file, 1, frames, rec.sampleRate, {
+        plays: (frame) => frame >= waited,
+      });
       takes.push({
         trackId: track.trackId,
         file: track.file,
@@ -447,8 +449,22 @@ export class FakeEngine extends EventEmitter<EngineEvents> implements Engine {
   ): Promise<{ file: string; seconds: number }> {
     if (!(req.to > req.from)) throw new Error('Nothing to render: the end is not after the start');
     const frames = Math.round((((req.to - req.from) * 60) / this.tempo()) * req.sampleRate);
-    await writeSineWav(req.file, 2, frames, req.sampleRate);
+    // A float render is one that gets listened to: it is silent where nothing of the song plays.
+    const plays = req.float ? this.whatPlays(req.from, req.sampleRate) : undefined;
+    await writeSineWav(req.file, 2, frames, req.sampleRate, { plays });
     return { file: req.file, seconds: frames / req.sampleRate };
+  }
+
+  /** Whether a frame lies in a clip of a track that is heard. */
+  private whatPlays(from: number, sampleRate: number): (frame: number) => boolean {
+    const { tracks = [], session } = this.song ?? {};
+    const frameAt = (beat: number) =>
+      Math.round((((beat - from) * 60) / this.tempo()) * sampleRate);
+    const spans = tracks
+      .filter((track) => !session?.tracks[track.id]?.mute)
+      .flatMap((track) => track.clips)
+      .map((clip) => [frameAt(clip.start), frameAt(clip.start + clip.length)] as const);
+    return (frame) => spans.some(([first, end]) => frame >= first && frame < end);
   }
 
   private tempo(): number {
