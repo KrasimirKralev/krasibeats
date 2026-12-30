@@ -139,10 +139,10 @@ that pins it. A test is named by its file name.
   nobody would know it was cut. Files are read beside the queue, so a long one does not hold up stop.
   `core/src/import/audio-import.ts` · `audio-import.test.ts`
 - **Trimming stops at the neighbouring clip and at beat 0**, because dragging an edge must not
-  destroy the next clip. A group move stops at the song start, keeps its shape and reports how far
-  it went. `core/src/model/clip-ops.ts` · `clip-ops.test.ts`
-- **A group changes tracks as one or not at all.** Every clip goes as many tracks down as the hand;
-  where one of them would leave the song or land on the other kind of track, all stay on theirs.
+  destroy the next clip. A move of several stops at the song start, keeps their shape and reports how
+  far it went. `core/src/model/clip-ops.ts` · `clip-ops.test.ts`
+- **Several clips change tracks as one or not at all.** Every clip goes as many tracks down as the
+  hand; where one of them would leave the song or land on the other kind of track, all stay on theirs.
   `core/src/model/clip-ops.ts` (`planMove`) · `clip-ops.test.ts`
 - **A clip cannot be pulled to start before its recording**, which would only add silence; the
   answer says what stopped the edge. Its end may pass the recording's end, so that a loop played a
@@ -166,6 +166,48 @@ that pins it. A test is named by its file name.
   engine never filters. `core/src/model/clip-ops.ts` · `clip-ops.test.ts`
 - **No command deletes a take file**, so undo can always bring a take back.
   `core/src/commands/clip-defs.ts`
+
+## Groups of tracks, and one track of several
+
+- **A group is no stage of the sound.** Its fader moves the faders of its tracks, its M and S count
+  besides theirs, and the engine knows tracks only. So making a group or taking it away changes
+  nothing that is heard. An older KrasiBeats, which knows no groups, plays the same mix as long as no
+  M or S of a group is on.
+  `core/src/model/groups.ts`, `group-ops.ts` · `groups.test.ts`
+- **The fader of a group stops where a track would lose its distance to the others**, at either end
+  of the scale: going back up would not bring the balance back. A track that is all the way down is
+  off and stays there. `groupFaders` in `core/src/model/groups.ts` · `groups.test.ts`
+- **An M or S of a group goes to a track that leaves it**, so nothing begins or stops to sound because
+  of a tidier list. `leaveGroup` in `core/src/model/group-ops.ts` · `groups.test.ts`
+- **The tracks of a group stand together, and an empty group is gone**, whatever a command, an undo or
+  a song file written by hand did: each of them ends in the same tidying. `tidyGroups` in
+  `core/src/model/groups.ts` · `property.test.ts`, `song-load.test.ts`
+- **What cannot be seen does not stay chosen.** Clips in a group that is closed are let go, or the
+  next Delete would take clips that nobody sees. `chosenAfter` in
+  `screen/src/interaction/selection.ts` · `selection.test.ts`, `groups.spec.ts`
+- **One track of several sounds as they did, or the command refuses and says why.** The clips move
+  onto one track only where that gives the same sound: one fader, pan, send and chain of effects, no
+  clip on another, and nothing in the chain that goes by the level (gate, compressor, limiter), since
+  two sounds through one of those are not two sounds through two. Else the engine records the tracks.
+  The proof takes the export after it away from the export before it: less than -84 dB is left.
+  `core/src/model/one-track.ts` · `one-track.test.ts`, `tests/acceptance/one-track.spec.ts`
+- **The reverb stays outside the recording where it can**: with one send for all, the bus gets the
+  same sum as before, and the send can still be changed. Where the sends differ, the reverb is
+  recorded too, which is right only as long as nothing on that bus goes by the level.
+  `core/src/model/one-track.ts` · `one-track.test.ts`
+- **That recording is a 32-bit float file.** The sum of several tracks may lie over full scale before
+  the master brings it down, and a 24-bit file would cut it off. `core/src/export/one-track.ts`,
+  `engine/src/EngineApp.cpp` · `one-track.test.ts`
+- **It ends where it is silent**, under -90 dB for as long as the longest echo. How long an effect
+  rings is only guessed; the engine renders again, twice as long, until the end is silent, three times
+  at the most. `renderWhole` in `core/src/export/one-track.ts` · `one-track.test.ts`
+- **The song is kept as a version before the recording takes the place of its tracks.** Undo is gone
+  once another song is opened, and somebody will want the bass a little louder the day after.
+  `keepVersion` in `core/src/store/versions.ts` · `one-track.test.ts`
+- **A muted track stays out of MAKE ONE TRACK in the window, and the command refuses it.** It is not
+  heard now, so in the recording it would be gone, or heard from then on. The window can say in its
+  question that it stays; a script would find out later. `screen/src/interaction/one-track.ts` ·
+  `one-track.test.ts`, `one-track.spec.ts`
 
 ## Export
 
@@ -559,6 +601,11 @@ that pins it. A test is named by its file name.
 - A clip keeps the name of its first take when a later one plays in it. The button **TAKE 3/3** tells
   which one plays.
 - A sync reading against the grid or drum notes cannot be used to fix.
+- Two drum tracks whose clips go onto one track: a hit there ends the ring of the hit before it on the
+  same drum, as on every drum track. Before, that ring went on under the other track.
+- A limiter on one of several tracks that become one can leave a difference of about -77 dB at the
+  moment when the reverb goes to sleep. It does that by itself after a tenth of a second under -78 dB,
+  and the few milliseconds by which a limiter looks ahead move that moment.
 - The first play of a longer delay time can drop out.
 - There is no play-range command: Space on a selection plays on past its end.
 - A written bass note sounds for up to 4.4 s with the recorded sounds, and for up to 16 s with the

@@ -6,10 +6,13 @@ keys are in [one table](#keys).
 - [Before you start](#before-you-start)
 - [First start and the demo song](#first-start-and-the-demo-song)
 - [Choose your interface](#choose-your-interface)
+- [Choose where you listen](#choose-where-you-listen)
 - [Record your first take](#record-your-first-take)
 - [Takes](#takes)
 - [Edit](#edit)
 - [Double a guitar](#double-a-guitar)
+- [Groups of tracks](#groups-of-tracks)
+- [Make one track of a group](#make-one-track-of-a-group)
 - [Markers and the loop](#markers-and-the-loop)
 - [Import a sound file](#import-a-sound-file)
 - [Drums](#drums)
@@ -203,6 +206,50 @@ Two takes of the same part, one on each side, sound wide.
 <img src="media/guide/double-track.png" width="276" alt="The menu of the GUITAR track: DOUBLE TRACK with a line that says what it does, DUPLICATE TRACK, MAKE DRUMS FROM THIS, MAKE BASS FROM THIS and CHECK SYNC">
 
 **DUPLICATE TRACK**, in the same menu, copies the recording too. That makes it louder, not wider.
+
+## Groups of tracks
+
+A group keeps tracks that belong together, like the guitars, in one place. It has a row of its own,
+with one level, one **M** and one **S** for all of them, and you can fold its tracks away.
+
+1. Right-click the name of a track and press **GROUP TRACKS…**.
+2. Check the tracks that belong together. Those whose names begin with the same word are checked
+   already.
+3. Keep the name that is offered or type another one, and press the button, here **GROUP 3 TRACKS**.
+
+![Two groups in the song: GUITARS is open and shows its three tracks, BAND is folded and shows the clips of its two tracks as thin bars](media/guide/groups.png)
+
+- **Fold:** click **▾** on the row of the group. The row then shows the clips of all its tracks as
+  thin bars. **▸** opens it again.
+- **Level:** drag the level on the row, or the group's fader in the mixer. The faders of all its
+  tracks move with it and keep their distance to each other.
+- **M** mutes all of them, **S** plays them alone. The tracks' own **M** and **S** stay as they are.
+- **Move:** drag the row of the group, and its tracks go along. Drag a track between two tracks of a
+  group to put it in. At the lower end of a group, let go over its last track to put it in, or a
+  little further down to put it below the group.
+- **Change:** right-click the name of the group. **TRACKS…** says which tracks are in it. **UNGROUP**
+  takes the group away; its tracks stay where they are and sound as before.
+
+## Make one track of a group
+
+When the parts are right, the tracks of a group can become one track. The song sounds as before, and
+there is less on the screen.
+
+1. Right-click the name of the group and press **MAKE ONE TRACK…**.
+2. Read the question and press **MAKE ONE TRACK**. It can take some seconds.
+
+<img src="media/guide/one-track.png" width="470" alt="The question MAKE ONE TRACK OF GUITARS?: 3 tracks become one recording that sounds the same. Their faders and effects cannot be changed after that. CTRL+Z undoes it.">
+
+The new track has the name of the group. It is one recording of all of them, with their faders and
+effects in it, so change those before. When all the tracks have the same settings and no clip lies on
+another, their clips can go onto one track as they are, and everything can still be changed. The
+question says which of the two it will be.
+
+- A muted track stays out of it and as it is.
+- `Ctrl+Z` brings the tracks back. After you opened another song or restarted the computer,
+  [**EARLIER VERSIONS…**](#undo-earlier-versions-and-your-files) still has the song with all of them,
+  until 20 newer versions are there.
+- When it cannot be done the row is grey, and the line under it says why.
 
 ## Markers and the loop
 
@@ -435,6 +482,8 @@ Some things it does in one step:
 | _balance the two rhythm guitars_ | They are measured, then equally loud and a little more alike in tone |
 | _make them laid back_ | All the parts you name play a few milliseconds later, together |
 | _an effect for the intro_ | That stretch sounds like a small radio, echoes in time, comes in from a big room or swells up from nothing. It gets a track of its own right below |
+| _put the guitars in a group_ | They get one row with one fader for all of them ([Groups](#groups-of-tracks)) |
+| _make one track of the guitars_ | They become one track that sounds as they did together |
 
 The agent cannot record, undo, open songs or hear. More, and how to use your own agent, is in
 [Drive KrasiBeats](agents.md).

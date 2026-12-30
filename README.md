@@ -22,15 +22,15 @@ of them did.
 **Ubuntu 24.04 or newer, Debian 13 or newer**
 
 ```bash
-curl -LO https://github.com/KrasimirKralev/krasibeats/releases/download/v1.4.0/krasibeats_1.4.0_amd64.deb
-sudo apt install ./krasibeats_1.4.0_amd64.deb
+curl -LO https://github.com/KrasimirKralev/krasibeats/releases/download/v1.5.0/krasibeats_1.5.0_amd64.deb
+sudo apt install ./krasibeats_1.5.0_amd64.deb
 ```
 
 **Fedora, Arch and others, or without root**
 
 ```bash
-curl -L https://github.com/KrasimirKralev/krasibeats/releases/download/v1.4.0/krasibeats-1.4.0-linux-x64.tar.xz | tar -xJ
-krasibeats-1.4.0-linux-x64/install.sh
+curl -L https://github.com/KrasimirKralev/krasibeats/releases/download/v1.5.0/krasibeats-1.5.0-linux-x64.tar.xz | tar -xJ
+krasibeats-1.5.0-linux-x64/install.sh
 ```
 
 Then open **KrasiBeats** from your app menu and choose **OPEN THE DEMO SONG**. You need a 64-bit
@@ -64,7 +64,7 @@ an agent.
 | --- | --- |
 | **Record** | Any audio interface or microphone. Count-in, click, loop recording with one take per pass, double tracking, a warning when a take clipped. A crash of the window never stops a take, and a crash of the sound engine leaves it on disk. |
 | **Edit** | Split, trim, join, duplicate, fade and move clips on a grid, or import audio by dropping files on the song. Takes stay switchable. Undo reaches back over everything, and earlier versions of the song are kept. |
-| **Mix** | Volume, pan, mute, solo and a reverb send on every track. Gate, EQ, compressor, delay, reverb and limiter in any order, on tracks, on the reverb bus and on the master. |
+| **Mix** | Volume, pan, mute, solo and a reverb send on every track. Gate, EQ, compressor, delay, reverb and limiter in any order, on tracks, on the reverb bus and on the master. Groups hold tracks together: one fader, one mute, one solo, folded away when you need the room. A group can become one track that sounds the same. |
 | **Write** | A drum grid with a sampled kit, and **MAKE DRUMS FROM THIS**, which writes a part to your accents. Paste a YouTube link: it listens to the record and writes its drums as hits that you can change. Press **BASS** on a recorded guitar: it reads the riff note by note and plays it an octave lower on a real bass; every note can be moved. |
 | **Export** | MP3 and 24-bit WAV, as mixed or at streaming loudness, and one stem per track. |
 
@@ -99,7 +99,7 @@ All commands, their arguments and events are in the [command reference](docs/api
 
 ## Is it tested?
 
-Every change runs more than 1,800 automated tests: the song model and the commands, the window in a
+Every change runs more than 2,800 automated tests: the song model and the commands, the window in a
 real browser, and the whole program (the real window, core and sound engine on a virtual sound
 device) down to the samples in the exported file. Each release is also installed and used in clean
 Ubuntu, Debian, Fedora and Arch containers before it is published.
