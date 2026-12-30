@@ -621,6 +621,52 @@ public:
             }
         }
 
+        beginTest ("an output that comes back with another delay as a take begins still lines it up");
+        {
+            TestEngine back (true, {}, 1000, [] (Options& o)
+            {
+                o.virtualLatencyLate = true;
+                o.configDir = testRoot().getChildFile ("config-output-back");
+            });
+            back.driver().setReportedLatency (600);
+            TestEngine::pump (50);
+            SongBuilder s;
+            s.audioClip (s.track ("src", "none"), "imp", 2.0, 1.0, click); // impulse at 1.0 s
+            s.track ("rec", "in1", true);
+            back.setSong (s.build());
+            auto f = testRoot().getChildFile ("audio/rec-take-output-back.wav");
+            juce::Array<juce::var> tr { args ({ { "trackId", "rec" }, { "input", "in1" }, { "file", f.getFullPathName() } }) };
+            // Both looks of the take see the new connection: a delay read before them is the old one's.
+            back.driver().beforeNextLook ([&back]
+            {
+                back.driver().setOutputPlugged ({}, false);
+                back.driver().setReportedLatency (1000);
+                back.driver().setOutputPlugged ({}, true);
+            });
+            const auto started = back.request ("record.start", args ({ { "from", 0.0 }, { "countInBars", 0 }, { "tracks", tr } }));
+            expect ((bool) started["ok"], json::stringify (started));
+            TestEngine::wait (2.0);
+            auto r = back.request ("record.stop");
+            expectEquals (r["takes"].size(), 1);
+
+            if (r["takes"].size() == 1)
+            {
+                auto b = readWav (f);
+                int at = 0;
+                float best = 0.0f;
+
+                for (int i = 0; i < b.getNumSamples(); ++i)
+                    if (std::abs (b.getSample (0, i)) > best)
+                    {
+                        best = std::abs (b.getSample (0, i));
+                        at = i;
+                    }
+
+                expectGreaterThan (best, 0.5f);
+                expectWithinAbsoluteError ((double) r["takes"][0]["start"] * 60.0 / 120.0 + at / sr, 1.0, 0.002);
+            }
+        }
+
         beginTest ("a count-in take through a 1000-sample round trip lines up with the song");
         {
             // A count-in take is punched in again at the pre-roll as Tracktion starts it.
@@ -1831,9 +1877,10 @@ public:
         {
             live.driver().setOutputPlugged ("Living room TV:", wasThere);
             TestEngine::pump();
+            // Between the first look at the output and the reading of its delay.
             live.driver().afterNextLook ([&live, wasThere]
             {
-                // Was it there, it goes first, and its delay is told again before the next look.
+                // Was it there, it goes first, and its delay is told again before the last look.
                 if (wasThere)
                     live.driver().setOutputPlugged ("Living room TV:", false);
 
