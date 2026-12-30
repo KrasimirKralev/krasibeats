@@ -328,6 +328,34 @@ test('its name opens for typing with a double-click or F2', async ({ page, core 
   expect(sent(core, 'group.set')).toHaveLength(1);
 });
 
+test('typed with the keys, the name has the focus afterwards: they go on from there', async ({
+  page,
+  core,
+}) => {
+  const id = guitars(core);
+  await openApp(page, core);
+  for (const [who, field] of [
+    [id, 'Group name'],
+    ['t5', 'Track name'],
+  ] as const) {
+    for (const key of ['Enter', 'Escape']) {
+      await nameOf(page, who).focus();
+      await page.keyboard.press('F2');
+      await page.getByRole('textbox', { name: field }).fill(`NEW ${field}`);
+      await page.keyboard.press(key);
+      await expect(nameOf(page, who)).toBeFocused();
+    }
+    await page.keyboard.press('Alt+ArrowDown');
+  }
+  await core.waitFor('group.move');
+  await core.waitFor('track.move');
+  // Tab and a click elsewhere take it along, as ever.
+  await page.keyboard.press('F2');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('textbox', { name: 'Track name' })).toHaveCount(0);
+  await expect(nameOf(page, 't5')).not.toBeFocused();
+});
+
 test('↑ and ↓ go from row to row: a closed group is one of them', async ({ page, core }) => {
   guitars(core, { open: false });
   await openApp(page, core);
@@ -380,6 +408,43 @@ test('a sweep that passes the row of an open group is on the tracks it went over
   await expect(page.locator('.selrect')).toHaveCount(2);
   await page.keyboard.press('Delete');
   expect((await core.waitFor('range.delete')).args).toMatchObject({ trackIds: ['t5', 't1'] });
+});
+
+test('a group folded by another hand in the middle of a sweep: it stays on its track', async ({
+  page,
+  core,
+}) => {
+  const id = guitars(core);
+  await openApp(page, core);
+  const lane = async (beat: number) => onLane(page, 't5', await beatX(page, beat), 80);
+  await page.mouse.move(...(await lane(72)));
+  await page.mouse.down();
+  await page.mouse.move(...(await lane(76)), { steps: 4 });
+  await expect(page.locator('.selrect')).toHaveCount(1);
+  await meanwhile(core, 'group.open', { groupId: id, on: false });
+  await expect.poll(() => rows(page)).toEqual(['[GUITARS]', 'DRUMS', 'VOCALS']);
+  await page.mouse.move(...(await lane(80)), { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.press('Delete');
+  expect((await core.waitFor('range.delete')).args).toMatchObject({
+    trackIds: ['t5'],
+    start: 72,
+    end: 80,
+  });
+});
+
+test('a sweep ends with the track it began on', async ({ page, core }) => {
+  await openApp(page, core);
+  const [x, y] = await onLane(page, 't5', await beatX(page, 72), 80);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(await beatX(page, 76), y, { steps: 4 });
+  await expect(page.locator('.selrect')).toHaveCount(1);
+  await meanwhile(core, 'track.remove', { trackId: 't5' });
+  await expect(headers(page)).toHaveCount(4);
+  await page.mouse.move(await beatX(page, 80), y, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.locator('.selrect')).toHaveCount(0);
 });
 
 test('a clip over the row of a group stays on its own track', async ({ page, core }) => {
@@ -471,6 +536,32 @@ test('a stretch of a whole closed group is copied without opening it', async ({ 
   await page.waitForTimeout(200);
   expect(sent(core, 'group.open')).toEqual([]);
   await expect(headers(page)).toHaveCount(2);
+});
+
+test('the menu key opens the menu of a clip in a closed group once that is open', async ({
+  page,
+  core,
+}) => {
+  const id = guitars(core, { open: false });
+  await openApp(page, core);
+  const [x, y] = await onLane(page, id, await beatX(page, 72));
+  await drag(page, [x, y], [await beatX(page, 80), y]);
+  await page.keyboard.press('Control+c');
+  await core.waitFor('range.copy');
+  await page.mouse.click(await beatX(page, 140), y);
+  await page.keyboard.press('Control+v');
+  await expect(page.locator(`[data-lane="${id}"] .gbar.sel`)).toHaveCount(2);
+
+  // The core takes its time to open it.
+  const menu = page.getByRole('menu', { name: 'Edit' });
+  core.holdCommand('group.open', true);
+  await page.keyboard.press('Shift+F10');
+  await core.waitFor('group.open');
+  await page.waitForTimeout(100);
+  await expect(menu).toHaveCount(0);
+  core.holdCommand('group.open', false);
+  await expect(menu).toBeVisible();
+  await expect(headers(page)).toHaveCount(5);
 });
 
 test('a take on a track in a closed group shows on the row of the group', async ({

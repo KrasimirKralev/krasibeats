@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { Song } from '../../../core/src/model/types.ts';
 import {
   GROUP_H,
+  idOf,
   LANE_H,
   placeAt,
   placesOf,
   rowAt,
+  rowIndex,
   rowOf,
   songRows,
   stepOf,
@@ -95,6 +97,25 @@ describe('the row of a group', () => {
     const [open, closed] = [songRows(song('a G:b G:c')), songRows(song('a G:b G:c', ['G']))];
     expect([rowOf(open, 'c')?.top, rowOf(closed, 'c')?.top]).toEqual([214, 85]);
     expect([rowOf(open, 'G')?.top, rowOf(closed, 'G')?.top]).toEqual([85, 85]);
+  });
+});
+
+describe('a row known by its track or its group', () => {
+  const at = (text: string, id: string | null, closed?: string[]) =>
+    rowIndex(songRows(song(text, closed)), id);
+
+  it('is found again wherever it is now', () => {
+    const { list } = songRows(song('G:a G:b c'));
+    expect(list.map(idOf)).toEqual(['G', 'a', 'b', 'c']);
+    expect(idOf(undefined)).toBeNull();
+    expect([at('G:a G:b c', 'c'), at('c G:a G:b', 'c'), at('G:a G:b c', 'c', ['G'])]).toEqual([
+      3, 0, 1,
+    ]);
+  });
+
+  it('is that of its group while that is closed, and none once it is gone', () => {
+    expect([at('c G:a G:b', 'b', ['G']), at('c G:a G:b', 'G')]).toEqual([1, 1]);
+    expect([at('c d', 'a'), at('', null)]).toEqual([-1, -1]);
   });
 });
 

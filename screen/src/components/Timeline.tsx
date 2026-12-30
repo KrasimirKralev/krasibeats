@@ -39,10 +39,12 @@ import {
 import { beatsPerBar } from '../interaction/format.ts';
 import { groupWith } from '../interaction/groups.ts';
 import {
+  idOf,
   isGroup,
   placeAt,
   placesOf,
   rowAt,
+  rowIndex,
   rowOf,
   songRows,
   tracksBetween,
@@ -85,7 +87,8 @@ type Gesture =
       kind: 'pending';
       zone: ClipZone | 'lane';
       clipId: string | null;
-      row: number;
+      /** The track or the group it is on: another hand may move or fold rows meanwhile. */
+      on: string | null;
       x0: number;
       y0: number;
       beat0: Beats;
@@ -106,7 +109,7 @@ type Gesture =
       id: number;
     }
   | { kind: 'trim'; clip: Clip; edge: 'start' | 'end'; x0: number; id: number }
-  | { kind: 'select'; beat0: Beats; row0: number; id: number }
+  | { kind: 'select'; beat0: Beats; on: string | null; id: number }
   | { kind: 'repeat'; clipIds: string[]; first: Beats; last: Beats; n: number; id: number };
 
 /** The clips a gesture is about. */
@@ -373,8 +376,10 @@ export function Timeline({ song }: { song: Song }) {
     const another = heldIn.current !== songDir;
     heldIn.current = songDir;
     if (!gesture.current && !reorder) return;
+    const swept = gesture.current?.kind === 'select' ? gesture.current.on : null;
     const gone =
       clipsOf(gesture.current).some((id) => !findClip(song, id)) ||
+      (swept !== null && rowOf(rows, swept) === null) ||
       (reorder !== null && rowOf(rows, reorder.held) === null);
     if (another || gone) letGo();
   }, [song, songDir, reorder]);
@@ -567,7 +572,7 @@ export function Timeline({ song }: { song: Song }) {
       kind: 'pending',
       zone,
       clipId: clipEl?.dataset.clipId ?? null,
-      row,
+      on: idOf(rows.list[row]),
       x0: x,
       y0: y,
       beat0: xToBeat(view, x),
@@ -610,7 +615,7 @@ export function Timeline({ song }: { song: Song }) {
         id,
       };
     }
-    return { kind: 'select', beat0: g.beat0, row0: g.row, id: g.id };
+    return { kind: 'select', beat0: g.beat0, on: g.on, id: g.id };
   };
 
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
@@ -665,7 +670,7 @@ export function Timeline({ song }: { song: Song }) {
       const to = trimEdge(g.clip, g.edge, edgeBeat + (x - g.x0) / view.pxPerBeat, step(), u.snap);
       setUi({ drag: { kind: 'trim', clipId: g.clip.id, edge: g.edge, to } });
     } else if (g.kind === 'select') {
-      const on = tracksBetween(rows, g.row0, rowAt(rows, y));
+      const on = tracksBetween(rows, rowIndex(rows, g.on), rowAt(rows, y));
       const sel = rangeSelection(g.beat0, xToBeat(view, x), on, step(), u.snap);
       setUi({
         selection: sel,
@@ -678,7 +683,7 @@ export function Timeline({ song }: { song: Song }) {
 
   const click = (g: Extract<Gesture, { kind: 'pending' }>) => {
     const u = ui.get();
-    const selTrackId = rows.list[g.row]?.trackIds[0] ?? null;
+    const selTrackId = rowOf(rows, g.on)?.trackIds[0] ?? null;
     const beat = Math.max(0, snapBeat(g.beat0, step(), u.snap));
     const adds = g.shift || g.ctrl;
     if (g.clipId) {
