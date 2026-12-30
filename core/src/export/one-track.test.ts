@@ -284,6 +284,18 @@ describe('without a recording', () => {
     await h.run('undo');
     expect(h.core.song.tracks).toEqual(before.tracks);
   });
+
+  it('the song with all of the tracks is kept as a version too', async () => {
+    await h.core.flush();
+    // After the last version, and too soon for another one by itself.
+    await h.run('clip.move', { clipIds: [clipsOf('VOCALS')[0]!.id], delta: 4 });
+    const before = h.core.song;
+    expect((await make()).how).toBe('clips');
+    const { versions } = await h.run<{ versions: { id: string }[] }>('song.versions');
+    expect(versions).toHaveLength(2);
+    await h.run('song.restoreVersion', { id: versions[0]!.id });
+    expect(h.core.song.tracks).toEqual(before.tracks);
+  });
 });
 
 describe('the tracks stay as they are', () => {

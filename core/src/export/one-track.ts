@@ -208,8 +208,8 @@ function land(
     }
     core.refuseWhileRecording();
     planOf(core.song);
-    // Faders, effects and drum hits go into the recording: somebody will want them back tomorrow.
-    if (recorded) await keepVersion(songDir, core.song, core.now());
+    // Undo is gone with the next song, and somebody will want the tracks back tomorrow.
+    await keepVersion(songDir, core.song, core.now());
     const edit = (draft: Song) => makeOneTrack(draft, planOf(draft), { name, recorded });
     const trackId = core.applyInternalEdit('Make one track', edit, group);
     return { trackId, how, reverbInside };
