@@ -246,8 +246,8 @@ void JackDriver::watcherLoop()
 
         const auto port = outputPort();
 
-        // JACK tells of what connectAll() did too, a moment later: the delay settles by then.
-        if (port != now.port || port != before || (linked && ! settling))
+        // Counted from the last connection that JACK told of, those of connectAll() too.
+        if (port != now.port || port != before || linked)
         {
             now.port = port;
             settling.reset();
@@ -268,7 +268,7 @@ void JackDriver::watcherLoop()
         if (now.known)
             now.move = asked;
 
-        reportOutput (now);
+        reportOutput (now, links);
     }
 }
 
@@ -301,7 +301,7 @@ juce::String JackDriver::outputPort() const
     return port;
 }
 
-void JackDriver::reportOutput (const OutputInfo& now)
+void JackDriver::reportOutput (const OutputInfo& now, int links)
 {
     bool changed = false;
     {
@@ -310,13 +310,15 @@ void JackDriver::reportOutput (const OutputInfo& now)
         changed = linking || ! (now == output);
         linking = false;
         output = now;
+        linksSeen = links;
     }
 
     if (changed && onOutputChanged)
         onOutputChanged();
 }
 
-// Not known either while a move waits for the watcher, or the ports would change in a take.
+// Not known either while a move waits for the watcher, or the ports would change in a take, nor
+// after a connection that it has not looked at.
 OutputInfo JackDriver::getOutput() const
 {
     int asked = 0, links = 0;
@@ -326,7 +328,8 @@ OutputInfo JackDriver::getOutput() const
         links = outputLinks;
     }
     std::lock_guard<std::mutex> lock (stateLock);
-    return { output.port, output.move, output.known && ! linking && output.move == asked, output.link + links };
+    const bool looked = ! linking && output.move == asked && linksSeen == links;
+    return { output.port, output.move, output.known && looked, output.link + links };
 }
 
 int JackDriver::setOutputMatch (const juce::String& match)

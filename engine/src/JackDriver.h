@@ -51,7 +51,7 @@ private:
     void connectAll();
     void measureLatency();
     juce::String outputPort() const;
-    void reportOutput (const OutputInfo&);
+    void reportOutput (const OutputInfo&, int links);
     juce::StringArray findPorts (unsigned long flags, const char* type) const;
     juce::String defaultSinkName() const;
     OutputChoice chooseOutputPorts() const;
@@ -73,6 +73,7 @@ private:
     juce::String inputNames[2];
     juce::StringArray midiSources;
     OutputInfo output;
+    int linksSeen = 0;    // the outputLinks that it was looked at after
     bool linking = false; // the outputs are being connected to another device
     juce::String lastOutputs; // watcher thread: the outputs log only on change
     mutable std::mutex stateLock;

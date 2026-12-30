@@ -345,13 +345,19 @@ describe('another output', () => {
   it('stays chosen when the engine does not say that it has moved', async () => {
     await start();
     await armTrack(h);
-    h.engine.moved = new Promise(() => {});
+    const there = gate();
+    h.engine.moved = there.closed;
     const reply = await setOutput(TV);
     expect(reply).toMatchObject({ restarted: false, moved: false });
     expect(reply.note).toMatch(/^Saved, but .*krasibeats doctor/);
     expect(await saved()).toMatchObject({ output: { id: TV } });
-    // It has waited long enough: a take is not refused for ever.
+    // The engine may do it yet, in the middle of a take: that one waits, and not for ever.
+    const early = await answerOf(h.run('transport.record', { from: 0 }));
+    expect(early).toMatch(/the output was only just connected, try again in a moment$/);
+    there.open();
+    await waitFor(() => heard.at(-1)?.output === 'Living room TV');
     await h.run('transport.record', { from: 0 });
+    expect(h.core.recorder.isRecording).toBe(true);
   });
 
   it('is not waited for when the engine goes away meanwhile', async () => {
