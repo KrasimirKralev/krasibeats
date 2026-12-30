@@ -1,9 +1,7 @@
 // Clip and time-selection commands.
-import { mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
 import { consolidateClips } from '../audio/consolidate.ts';
+import { checkRecordings, freeJoinedFile } from '../audio/joined.ts';
 import { normalizeClips } from '../audio/normalize.ts';
-import { fileExists, readWavInfo } from '../audio/wav.ts';
 import { UserError } from '../errors.ts';
 import {
   consolidatedJoin,
@@ -26,8 +24,6 @@ import type { JoinPlan } from '../model/clip-ops.ts';
 import { MAX_BEAT } from '../model/limits.ts';
 import { takePath } from '../model/paths.ts';
 import { rangeCopy, rangeDelete, rangeDuplicate, rangeSplit } from '../model/range-ops.ts';
-import { slugify } from '../model/recording.ts';
-import { fileStamp } from '../model/time.ts';
 import { trimWithNote } from '../model/trim.ts';
 import type { AudioClip, Song } from '../model/types.ts';
 import { effectForStretch, STRETCH_STYLES } from '../music/range-effect.ts';
@@ -48,27 +44,6 @@ const range = obj(rangeArgs);
 /** A clip to paste, its start relative to 0; the model checks it. */
 const pasted = any({ jsonSchema: { type: 'object' } });
 
-/**
- * Every recording the join would mix must be readable: the renderer plays a missing one as
- * silence, and the joined clip would no longer name the file, so bringing it back later (an
- * unplugged drive, a folder copied in part) would not bring the sound back.
- */
-async function checkJoinSources(songDir: string, plan: JoinPlan): Promise<void> {
-  for (const clip of plan.clips as AudioClip[]) {
-    const take = clip.takes[clip.activeTake] ?? clip.takes[0];
-    if (!take) continue;
-    try {
-      await readWavInfo(takePath(songDir, take.file));
-    } catch (error) {
-      if (error instanceof UserError) throw error;
-      throw new UserError(
-        `The recording ${take.file} of clip ${clip.name} is missing or cannot be read. ` +
-          'Nothing was joined: bring the file back, or delete that clip first',
-      );
-    }
-  }
-}
-
 /** Mixes the clips into audio/<track>-joined-<stamp>.wav and returns that relative path. */
 async function writeJoinedAudio(
   song: Song,
@@ -76,10 +51,7 @@ async function writeJoinedAudio(
   plan: JoinPlan,
   now: Date,
 ): Promise<string> {
-  await mkdir(join(songDir, 'audio'), { recursive: true });
-  const base = `audio/${slugify(plan.track.name)}-joined-${fileStamp(now)}`;
-  let file = `${base}.wav`;
-  for (let n = 2; await fileExists(takePath(songDir, file)); n++) file = `${base}-${n}.wav`;
+  const file = await freeJoinedFile(songDir, plan.track.name, now);
   await consolidateClips({
     songDir,
     tempo: song.tempo,
@@ -190,7 +162,7 @@ export const CLIP_COMMANDS: CommandDef[] = [
       const plan = planJoin(song, a.clipIds);
       const merged = mergeJoin(song, plan);
       if (merged) return { clipId: merged, droppedTakes };
-      await checkJoinSources(songDir, plan);
+      await checkRecordings(songDir, plan.clips, 'Nothing was joined');
       const file = await writeJoinedAudio(song, songDir, plan, new Date(core.now()));
       return { clipId: consolidatedJoin(song, plan, file), droppedTakes };
     },

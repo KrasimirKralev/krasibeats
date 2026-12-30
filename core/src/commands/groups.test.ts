@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { answerOf, addAudioClip, startHarness } from '../../test/core-harness.ts';
 import type { Harness } from '../../test/core-harness.ts';
-import { stemSong } from '../export/stems.ts';
+import { onlyTracks } from '../export/only-tracks.ts';
 import { loadSong } from '../model/song-load.ts';
 import type { Song, Track, TrackGroup } from '../model/types.ts';
 
@@ -415,7 +415,7 @@ describe('M and S of a group', () => {
   it('does not silence the files of export.stems', async () => {
     const groupId = await make(['GUITAR', 'GUITAR 2'], 'A');
     await h.run('group.mute', { groupId, on: true });
-    const stem = stemSong(h.core.song, id('GUITAR'));
+    const stem = onlyTracks(h.core.song, [id('GUITAR')]);
     expect(stem.session.groups).toEqual({ [groupId]: { open: true, mute: false, solo: false } });
     expect(stem.session.tracks[id('GUITAR')]!.mute).toBe(false);
   });

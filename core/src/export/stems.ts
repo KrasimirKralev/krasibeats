@@ -6,36 +6,16 @@ import { join } from 'node:path';
 import { fileExists } from '../audio/wav.ts';
 import { UserError } from '../errors.ts';
 import { resolveInside } from '../model/paths.ts';
-import { cloneSong } from '../model/song-factory.ts';
 import { fileStamp } from '../model/time.ts';
-import { SILENT_DB } from '../model/types.ts';
 import type { Beats, Song } from '../model/types.ts';
 import { folderName } from '../store/song-store.ts';
+import { onlyTracks } from './only-tracks.ts';
 import { exportSpan, renderWav } from './render.ts';
 import type { ExportJob } from './render.ts';
 
 export interface StemsResult {
   folder: string;
   files: { trackId: string; name: string; file: string }[];
-}
-
-/**
- * The song with one track alone, as it leaves its fader. Only settings change, never the tracks,
- * clips or effects themselves: the engine then rebuilds nothing.
- */
-export function stemSong(song: Song, trackId: string): Song {
-  const copy = cloneSong(song);
-  for (const track of copy.tracks) {
-    track.reverbSend = SILENT_DB;
-    Object.assign(copy.session.tracks[track.id]!, { mute: track.id !== trackId, solo: false });
-  }
-  for (const group of Object.values(copy.session.groups)) {
-    Object.assign(group, { mute: false, solo: false });
-  }
-  copy.reverb.volume = SILENT_DB;
-  copy.master.volume = 0;
-  for (const effect of copy.master.effects) effect.on = false;
-  return copy;
 }
 
 /**
@@ -65,7 +45,7 @@ export async function exportStems(
       file: `${String(i + 1).padStart(2, '0')} ${folderName(track.name, 'TRACK')}.wav`,
     }));
     for (const { trackId, file } of files) {
-      give(stemSong(song, trackId));
+      give(onlyTracks(song, [trackId]));
       await renderWav(job, span, join(temp, file));
     }
     const base = `${folderName(song.name)}-${stamp}-stems`;

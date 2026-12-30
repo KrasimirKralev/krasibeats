@@ -143,6 +143,7 @@ markers and the loop stay on their beats.
 | `track.remove` | `{ trackId }` | `{}` | yes |
 | `track.rename` | `{ trackId, name }` | `{}` | yes |
 | `track.move` | `{ trackId, toIndex, groupId?: string\|null }` | `{}` | yes |
+| `track.consolidate` | `{ trackIds, name? }` | `{ trackId, how, reverbInside }` | yes, "Make one track" |
 | `track.setColor` | `{ trackId, color }` | `{}` | yes |
 | `track.setVolume` | `{ trackId, db }` -60..6 | `{}` | yes |
 | `track.setPan` | `{ trackId, pan }` -1..1 | `{}` | yes |
@@ -175,6 +176,27 @@ drum track, and "Stop recording first" during a take.
 [group](#groups) it is in afterwards, `null`: in none. Without it a track that comes between two
 tracks of a group is one of them, one at the edge of its own group stays in it, the only track of a
 group takes the group along, and any other is in no group.
+
+`track.consolidate`: makes one track of two or more, and the song sounds as before. Tracks without
+clips go with the others and have no say in the rest.
+- `how` is `clips` when the tracks have the same kind, fader, pan, reverb send and effects, no clip
+  lies on another, and no gate, compressor or limiter is on. The clips then move onto the first
+  track, with their takes.
+- Else it is `recording`: what the tracks play, with their effects, faders and pans, becomes one
+  stereo WAV (32-bit float) in the song's `audio/`. A new track plays it, with the fader at 0 and no
+  effects: one clip for each stretch, to the end of what rings after it. A pause shorter than a bar
+  stays inside a clip. Takes, notes and effects of the old tracks are there again after an undo.
+- The new track sends to the reverb what each of the old ones did. When they sent different amounts,
+  the reverb is in the recording: `reverbInside` is true and the send is off.
+- It is where the first track with clips was, in what is left of that one's group, and on solo when
+  they were. A whole group gives it its name and its colour, and is gone. `name` is another name.
+- A recording stops the playback and takes some seconds; the other commands go on meanwhile.
+- 400, with nothing changed: when a track with clips is muted, by its own M or its group's; when some
+  are on solo and some are not; when nothing is heard; when a recording is missing or unreadable;
+  when a fader is all the way down, or the sends differ and a gate, compressor or limiter on the
+  reverb bus works on all of them together (`recording` only); when these tracks were changed or
+  another song was opened meanwhile; "Stop recording first" during a take; and when `export.wav`
+  would be refused.
 
 `track.setColor`: `color` is `blue`, `green`, `orange`, `pink` or `yellow`.
 

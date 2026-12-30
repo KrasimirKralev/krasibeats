@@ -459,7 +459,7 @@ export class AudioDevices {
     const why = 'the sound stops while the audio device changes';
     if (activity === 'recording') throw new UserError(`Stop recording first: ${why}`);
     if (activity === 'playing') throw new UserError(`Stop playback first: ${why}`);
-    if (activity === 'exporting') throw new UserError(`Wait for the export to finish: ${why}`);
+    if (activity === 'exporting') throw new UserError(`${this.core.rendering}: ${why}`);
   }
 
   private save(next: AudioSettings): Promise<void> {

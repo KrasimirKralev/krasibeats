@@ -257,6 +257,16 @@ function generators(rand: () => number, files: string[]): [number, Gen][] {
         { groupId: groupId(s), on: chance(0.5) },
       ],
     ],
+    [
+      6,
+      (s) => {
+        // A recording is as long as the song up to there: not of a clip that is hours away.
+        const near = clips(s).every((clip) => clipEnd(clip) < 100);
+        const playing = tracks(s).filter((t) => t.clips.length > 0);
+        const several = playing.length > 1 ? playing.map((t) => t.id) : someTrackIds(s);
+        return ['track.consolidate', { trackIds: near ? several : ['none', 'nope'] }];
+      },
+    ],
     [2, (s) => ['effect.add', { target: effectTarget(s), type: pick(EFFECT_TYPES) }]],
     [
       1,

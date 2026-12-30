@@ -162,25 +162,40 @@ export function crossingRate(x: Float32Array, sampleRate: number, from: number, 
   return (n * sampleRate) / Math.max(1, b! - a!);
 }
 
-/** Frames of a float WAV holding one channel; used to write reference clips into a song. */
-export function floatWav(samples: Float32Array, sampleRate: number): Buffer {
+/** The largest difference between two sounds of the same length, in dB below full scale. */
+export function differenceDb(a: readonly Float32Array[], b: readonly Float32Array[]): number {
+  let peak = 0;
+  for (const [c, x] of a.entries()) {
+    for (let i = 0; i < x.length; i++) peak = Math.max(peak, Math.abs(x[i]! - b[c]![i]!));
+  }
+  return toDb(peak);
+}
+
+/** A float WAV of one channel, or of several; used to write reference clips into a song. */
+export function floatWav(sound: Float32Array | Float32Array[], sampleRate: number): Buffer {
+  const channels = Array.isArray(sound) ? sound : [sound];
+  const [samples] = channels;
+  if (!samples) throw new Error('no channel');
   const header = Buffer.alloc(44);
-  const bytes = samples.length * 4;
+  const frameBytes = channels.length * 4;
+  const bytes = samples.length * frameBytes;
   header.write('RIFF', 0, 'ascii');
   header.writeUInt32LE(36 + bytes, 4);
   header.write('WAVE', 8, 'ascii');
   header.write('fmt ', 12, 'ascii');
   header.writeUInt32LE(16, 16);
   header.writeUInt16LE(FLOAT, 20);
-  header.writeUInt16LE(1, 22);
+  header.writeUInt16LE(channels.length, 22);
   header.writeUInt32LE(sampleRate, 24);
-  header.writeUInt32LE(sampleRate * 4, 28);
-  header.writeUInt16LE(4, 32);
+  header.writeUInt32LE(sampleRate * frameBytes, 28);
+  header.writeUInt16LE(frameBytes, 32);
   header.writeUInt16LE(32, 34);
   header.write('data', 36, 'ascii');
   header.writeUInt32LE(bytes, 40);
   const data = Buffer.alloc(bytes);
-  for (let i = 0; i < samples.length; i++) data.writeFloatLE(samples[i]!, i * 4);
+  for (const [c, x] of channels.entries()) {
+    for (let i = 0; i < x.length; i++) data.writeFloatLE(x[i]!, i * frameBytes + c * 4);
+  }
   return Buffer.concat([header, data]);
 }
 
