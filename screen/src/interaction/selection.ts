@@ -1,5 +1,6 @@
 // Time selection (drag across lanes) and clip selection (click, Shift or Ctrl adds).
 import type { Beats, Clip, Song, Track } from '../../../core/src/model/types.ts';
+import { rowOf, songRows } from './rows.ts';
 import { snapBeat } from './snap.ts';
 
 export interface TimeSelection {
@@ -8,21 +9,17 @@ export interface TimeSelection {
   trackIds: string[];
 }
 
-/** Selection between two drag points, spanning every track between the two rows. */
+/** Selection between two drag points, on the tracks between them (`tracksBetween`). */
 export function rangeSelection(
   beatA: Beats,
   beatB: Beats,
-  rowA: number,
-  rowB: number,
-  trackIds: readonly string[],
+  trackIds: string[],
   step: Beats,
   snap: boolean,
 ): TimeSelection {
   const a = Math.max(0, snapBeat(beatA, step, snap));
   const b = Math.max(0, snapBeat(beatB, step, snap));
-  const lo = Math.max(0, Math.min(rowA, rowB));
-  const hi = Math.min(trackIds.length - 1, Math.max(rowA, rowB));
-  return { start: Math.min(a, b), end: Math.max(a, b), trackIds: trackIds.slice(lo, hi + 1) };
+  return { start: Math.min(a, b), end: Math.max(a, b), trackIds };
 }
 
 export function isRange(sel: TimeSelection | null): sel is TimeSelection {
@@ -126,4 +123,34 @@ export function spanOf(refs: readonly ClipRef[]): { start: Beats; end: Beats } |
 export function pruneSelection(song: Song, clipIds: readonly string[]): string[] {
   const all = new Set(song.tracks.flatMap((t) => t.clips.map((c) => c.id)));
   return clipIds.filter((id) => all.has(id));
+}
+
+interface Chosen {
+  selection: TimeSelection | null;
+  selectedClips: string[];
+}
+
+/** The tracks in closed groups: they have no row of their own. */
+const outOfSight = (song: Song): string[] =>
+  songRows(song).list.flatMap((row) => (row.open === false ? row.trackIds : []));
+
+/**
+ * What stays chosen when the song changes: no clip that is gone, and nothing on a track that goes
+ * out of sight in a closed group, whoever closed it: Delete would take it unseen. A stretch of time
+ * over all tracks of a closed group is to be seen, on the row of the group.
+ */
+export function chosenAfter(was: Song | null, now: Song, chosen: Chosen): Chosen {
+  const before = was ? outOfSight(was) : [];
+  const went = outOfSight(now).filter((id) => !before.includes(id));
+  const unseen = now.tracks
+    .filter((t) => went.includes(t.id))
+    .flatMap((t) => t.clips.map((c) => c.id));
+  const { selection } = chosen;
+  const swept = (id: string) => selection?.trackIds.includes(id);
+  const rows = songRows(now);
+  const shows = selection?.trackIds.every((id) => rowOf(rows, id)?.trackIds.every(swept) ?? true);
+  return {
+    selectedClips: pruneSelection(now, chosen.selectedClips).filter((id) => !unseen.includes(id)),
+    selection: shows ? selection : null,
+  };
 }

@@ -1,6 +1,7 @@
 // The right-click menu on a track: which actions it offers and which are on, and the question
 // it asks before a step that would drop takes.
-export type TrackAction = 'rename' | 'moveUp' | 'moveDown' | 'duplicate' | 'double' | 'remove';
+export type TrackAction =
+  'rename' | 'moveUp' | 'moveDown' | 'group' | 'takeOut' | 'duplicate' | 'double' | 'remove';
 
 export interface TrackMenuItem {
   action: TrackAction;
@@ -11,21 +12,37 @@ export interface TrackMenuItem {
   line?: string;
 }
 
+/** A name in a menu's row: a long one would make the menu as wide as the window. */
+const short = (name: string) => (name.length > 20 ? `${name.slice(0, 20).trimEnd()}…` : name);
+
 /**
- * Always the same six in the same places, like the lanes' menu; DELETE TRACK is the last one,
- * as far from RENAME as the menu allows. A track at an end cannot move further that way, and a
- * drum track has no part to be played a second time.
+ * Always the same in the same places, like the lanes' menu; a track in a group has one more, the
+ * way out of it. DELETE TRACK is the last one, as far from RENAME as the menu allows. A track at an
+ * end cannot move further that way, and a drum track has no part to be played a second time.
  */
 export function trackMenuItems(at: {
-  index: number;
-  count: number;
+  /** There is a place for it further up, or down. */
+  up: boolean;
+  down: boolean;
   kind: 'audio' | 'drums';
+  /** The name of the group it is in. */
+  group: string | null;
 }): TrackMenuItem[] {
   const audio = at.kind === 'audio';
+  const group = at.group === null ? null : short(at.group);
   return [
     { action: 'rename', label: 'RENAME', keys: 'F2', enabled: true },
-    { action: 'moveUp', label: 'MOVE UP', keys: 'ALT+↑', enabled: at.index > 0 },
-    { action: 'moveDown', label: 'MOVE DOWN', keys: 'ALT+↓', enabled: at.index < at.count - 1 },
+    { action: 'moveUp', label: 'MOVE UP', keys: 'ALT+↑', enabled: at.up },
+    { action: 'moveDown', label: 'MOVE DOWN', keys: 'ALT+↓', enabled: at.down },
+    {
+      action: 'group',
+      label: group === null ? 'GROUP TRACKS…' : `TRACKS OF ${group}…`,
+      keys: '',
+      enabled: true,
+    },
+    ...(group === null
+      ? []
+      : [{ action: 'takeOut' as const, label: `TAKE OUT OF ${group}`, keys: '', enabled: true }]),
     { action: 'duplicate', label: 'DUPLICATE TRACK', keys: '', enabled: true },
     {
       action: 'double',

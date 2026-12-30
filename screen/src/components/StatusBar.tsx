@@ -3,6 +3,7 @@ import { clearSolo, perform, toggleMixer } from '../actions.ts';
 import { toggleAudioPanel } from '../actions-devices.ts';
 import { STYLES, server, setStyle, ui, useStore } from '../api/store.ts';
 import { deviceWords } from '../interaction/audio-panel.ts';
+import { soloNames } from '../interaction/groups.ts';
 import { SIGNS } from '../interaction/signs.ts';
 import { GRID_LABELS } from '../interaction/snap.ts';
 import { OutputButton } from './OutputMenu.tsx';
@@ -38,9 +39,7 @@ export function StatusBar() {
   // Who is soloed: a solo out of sight (mixer hidden, header scrolled away) made silence that
   // nothing on screen explained.
   const song = useStore(server, (s) => s.song);
-  const soloed = song
-    ? song.tracks.filter((t) => song.session.tracks[t.id]?.solo).map((t) => t.name)
-    : [];
+  const soloed = song ? soloNames(song) : [];
   const soloText = `Solo is on for ${names(soloed)}: click to clear every solo`;
   const engine = useStore(server, (s) => s.engine);
   const audioOpen = useStore(ui, (s) => s.songPanel === 'audio');

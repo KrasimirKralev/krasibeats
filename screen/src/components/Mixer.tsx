@@ -1,7 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { tracksOf } from '../../../core/src/model/groups.ts';
 import type { Song, TrackSession } from '../../../core/src/model/types.ts';
 import { server, ui, useStore } from '../api/store.ts';
-import { BusStrip, TrackStrip } from './ChannelStrip.tsx';
+import { groupWith } from '../interaction/groups.ts';
+import { rowOf, songRows } from '../interaction/rows.ts';
+import { BusStrip, GroupStrip, TrackStrip } from './ChannelStrip.tsx';
 
 const NO_SESSION: TrackSession = {
   input: 'none',
@@ -15,7 +18,8 @@ const px = (el: Element, name: string): number =>
   parseFloat(getComputedStyle(el).getPropertyValue(name)) || 0;
 
 /**
- * Under the song: a strip per track, then REVERB and MASTER. While they all fit they stand evenly
+ * Under the song: a strip per row of its list (of a closed group one for all of its tracks), then
+ * REVERB and MASTER. While they all fit they stand evenly
  * across the mixer. With more than fit (`crowded`), the track strips scroll in an area of their
  * own that ends at a line, and the two buses stand beside it: a strip is never drawn under a bus.
  * That area shows whole strips only: as many as fit stand evenly across it (`gap`) and the scroll
@@ -31,7 +35,11 @@ export function Mixer({ song }: { song: Song }) {
   const [bar, setBar] = useState(0);
   const selTrackId = useStore(ui, (s) => s.selTrackId);
   const songDir = useStore(server, (s) => s.songDir);
-  const strips = song.tracks.length + 2;
+  const rows = songRows(song);
+  const strips = rows.list.length + 2;
+  // The strip that shows the chosen track.
+  const row = rowOf(rows, selTrackId);
+  const chosen = row && (row.groupId ?? selTrackId);
 
   // Counted, not measured from the layout it decides: the strips' width and the gaps come from
   // the style sheet (`--strip-gap`, `--mixer-pad`), the room from the mixer's own width.
@@ -79,15 +87,15 @@ export function Mixer({ song }: { song: Song }) {
   // The chosen track's strip comes into view. By hand: scrollIntoView may move the page too.
   useEffect(() => {
     const view = area.current;
-    if (!crowded || !selTrackId || !view) return;
-    const strip = view.querySelector<HTMLElement>(`[data-strip="${CSS.escape(selTrackId)}"]`);
+    if (!crowded || !chosen || !view) return;
+    const strip = view.querySelector<HTMLElement>(`[data-strip="${CSS.escape(chosen)}"]`);
     if (!strip) return;
     const pad = px(view, '--mixer-pad');
     const s = strip.getBoundingClientRect();
     const v = view.getBoundingClientRect();
     if (s.left < v.left + pad) view.scrollLeft -= v.left + pad - s.left;
     else if (s.right > v.right - pad) view.scrollLeft += s.right - (v.right - pad);
-  }, [crowded, selTrackId, strips, gap]);
+  }, [crowded, chosen, strips, gap]);
   const spread = gap === null ? undefined : ({ '--strip-gap': `${gap}px` } as CSSProperties);
   const room = bar ? ({ '--strips-bar': `${bar}px` } as CSSProperties) : undefined;
 
@@ -99,15 +107,28 @@ export function Mixer({ song }: { song: Song }) {
       aria-label="Mixer"
     >
       <div ref={area} className="strips" style={spread}>
-        {song.tracks.map((track) => (
-          <TrackStrip
-            // By the song's folder too, as the track headers: a key burst on a fader ends with
-            // its song; a copied folder keeps the song's id and the tracks' ids.
-            key={`${songDir}:${track.id}`}
-            track={track}
-            session={song.session.tracks[track.id] ?? NO_SESSION}
-          />
-        ))}
+        {rows.list.map((row) => {
+          // By the song's folder too, as the track headers: a key burst on a fader ends with
+          // its song; a copied folder keeps the song's id and the tracks' ids.
+          const key = `${songDir}:${row.groupId ?? row.trackIds[0]}`;
+          const track = song.tracks[row.index]!;
+          const group = groupWith(song, track.groupId);
+          return group && row.groupId !== undefined ? (
+            <GroupStrip
+              key={key}
+              group={group}
+              tracks={tracksOf(song, group.id)}
+              open={row.open === true}
+            />
+          ) : (
+            <TrackStrip
+              key={key}
+              track={track}
+              session={song.session.tracks[track.id] ?? NO_SESSION}
+              group={group}
+            />
+          );
+        })}
       </div>
       {/* The same two buses in every song: by the folder as well. */}
       <div className="buses" key={songDir}>

@@ -31,6 +31,23 @@ export function tidyGroups(song: Song): void {
   song.groups = [...members.keys()].map((id) => known.get(id)!);
 }
 
+/** The words that all names begin with, as the first one writes them. */
+function commonWords(names: readonly string[]): string {
+  const [first = [], ...others] = names.map((name) => name.trim().split(/\s+/));
+  const same = first.findIndex((word, i) =>
+    others.some((words) => words[i]?.toUpperCase() !== word.toUpperCase()),
+  );
+  return first.slice(0, same < 0 ? first.length : same).join(' ');
+}
+
+/** GUITAR for GUITAR and GUITAR 2; GROUP, GROUP 2 for names that have nothing in common. */
+export function groupName(song: Pick<Song, 'groups'>, tracks: readonly Track[]): string {
+  const base = commonWords(tracks.map((track) => track.name)) || 'GROUP';
+  const taken = new Set(song.groups.map((group) => group.name.toUpperCase()));
+  if (!taken.has(base.toUpperCase())) return base;
+  for (let n = 2; ; n++) if (!taken.has(`${base} ${n}`.toUpperCase())) return `${base} ${n}`;
+}
+
 /** What M and S say about a track: its own and those of its group. */
 export function switchesOf(
   { session }: Pick<Song, 'session'>,

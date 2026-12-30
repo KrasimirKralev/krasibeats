@@ -102,7 +102,7 @@ export function openClipMenu(): boolean {
   const { clip, track } = ref;
   const view = viewShowing(u.view, clip.start, clip.start + clip.length, u.laneWidth);
   moveView(view);
-  setUi({ revealTrack: track.id, trackMenu: null });
+  setUi({ revealTrack: track.id, trackMenu: null, groupMenu: null });
   // The track list scrolls in the next paint: only then is the clip where the menu goes.
   requestAnimationFrame(() => {
     const el = document.querySelector(`.lanes [data-clip-id="${CSS.escape(clip.id)}"]`);
@@ -504,8 +504,8 @@ async function importFiles(paths: string[], place: DropPlace): Promise<void> {
     toast(`${paths.length} files are too many: ${MAX_FILES} at a time`);
     return;
   }
-  const { trackId, at } = place;
-  const target = song.tracks.find((t) => t.id === trackId) ?? null;
+  const { trackId, groupId, at } = place;
+  const target = groupId ? null : (song.tracks.find((t) => t.id === trackId) ?? null);
   const id = ++arrivalId;
   arrivals.set((list) => [...list, { ...place, id, songDir, text: onTheWay(paths) }]);
   const same = sameSong();
@@ -513,7 +513,7 @@ async function importFiles(paths: string[], place: DropPlace): Promise<void> {
   const res = await run<ImportedAudio>('audio.import', {
     paths,
     at,
-    ...(trackId === null ? {} : { trackId }),
+    ...(groupId ? { groupId } : trackId === null ? {} : { trackId }),
   });
   if (res) await songAt(res.rev);
   arrivals.set((list) => list.filter((a) => a.id !== id));
@@ -530,8 +530,8 @@ async function importFiles(paths: string[], place: DropPlace): Promise<void> {
   });
 }
 
-/** Files let go over the lanes. */
-export function importDropped(files: readonly File[], row: number, at: Beats): void {
+/** Files let go over the lanes: `over` is the track or the group there. */
+export function importDropped(files: readonly File[], over: string | null, at: Beats): void {
   const pathForFile = shell()?.pathForFile;
   if (!pathForFile) {
     toast(OWN_WINDOW);
@@ -539,8 +539,8 @@ export function importDropped(files: readonly File[], row: number, at: Beats): v
   }
   const { paths, lost } = pathsOf(files, pathForFile);
   if (lost.length > 0) toast(lostText(lost));
-  const tracks = server.get().song?.tracks ?? [];
-  void importFiles(paths, dropPlace(tracks, row, at, paths.length));
+  const { song } = server.get();
+  if (song) void importFiles(paths, dropPlace(song, over, at, paths.length));
 }
 
 /** Ctrl+I: the desktop's file picker, then the chosen track at the cursor. */
@@ -555,8 +555,7 @@ export function importAudio(): void {
       const { song } = server.get();
       if (!song || paths.length === 0) return;
       const { selTrackId, cursor, view, laneWidth } = ui.get();
-      const row = song.tracks.findIndex((t) => t.id === selTrackId);
-      const place = dropPlace(song.tracks, row, cursor, paths.length);
+      const place = dropPlace(song, selTrackId, cursor, paths.length);
       // Its place says that it is being read, so that comes into view.
       moveView(viewShowing(view, cursor, cursor, laneWidth));
       if (place.trackId) setUi({ revealTrack: place.trackId });

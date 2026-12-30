@@ -1,5 +1,6 @@
-import { useState, type MouseEvent, type ReactNode } from 'react';
+import { useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { EFFECT_PARAMS } from '../../../core/src/model/effects.ts';
+import { groupLevel } from '../../../core/src/model/groups.ts';
 import {
   SILENT_DB,
   type Effect,
@@ -8,26 +9,35 @@ import {
 } from '../../../core/src/model/types.ts';
 import type { MetersEvent } from '../api/types.ts';
 import { openTrackMenu } from '../actions.ts';
+import { openGroupMenu } from '../actions-groups.ts';
 import { run, server, useStore } from '../api/store.ts';
 import { formatDb, formatPan, formatParam } from '../interaction/format.ts';
+import { membersOf, type InGroup } from '../interaction/groups.ts';
 import { fromUnit, toUnit } from '../interaction/param-scale.ts';
 import { KNOB_WORDS, SIGNS } from '../interaction/signs.ts';
 import { EffectSlots } from './EffectSlot.tsx';
 import { Fader } from './Fader.tsx';
+import { loudest, OpenButton } from './GroupHeader.tsx';
 import { Knob } from './Knob.tsx';
 import { Meter, maxPair } from './Meter.tsx';
+import { GroupSwitches, TrackSwitches } from './Switches.tsx';
 
 interface StripProps {
   name: string;
+  /** What a screen reader calls it. */
+  label?: string;
   background: string;
   target: string;
-  effects: Effect[];
+  /** Between the name and the fader. */
+  upper: ReactNode;
   db: number;
   onVolume: (db: number) => unknown;
   meter: (m: MetersEvent) => number | undefined;
-  knobs: ReactNode;
+  knobs?: ReactNode;
   buttons?: ReactNode;
   className?: string;
+  /** The group it is in, by its colour. */
+  group?: InGroup | null;
   /** What the strip is for, under the pointer (the buses). */
   title?: string;
   /** A right-click on the strip's name (track strips: the track's menu). */
@@ -36,30 +46,33 @@ interface StripProps {
 
 function Strip({
   name,
+  label = `${name} channel`,
   background,
   target,
-  effects,
+  upper,
   db,
   onVolume,
   meter,
   knobs,
   buttons,
   className,
+  group,
   title,
   onNameMenu,
 }: StripProps) {
   const [live, setLive] = useState<number | null>(null);
   return (
     <div
-      className={`strip${className ? ` ${className}` : ''}`}
+      className={`strip${group ? ' grouped' : ''}${className ? ` ${className}` : ''}`}
+      style={group ? ({ '--g': `var(--c-${group.color})` } as CSSProperties) : undefined}
       data-strip={target}
       role="group"
-      aria-label={`${name} channel`}
+      aria-label={label}
     >
       <div className="sname disp" style={{ background }} title={title} onContextMenu={onNameMenu}>
         {name}
       </div>
-      <EffectSlots target={target} effects={effects} />
+      {upper}
       <div className="smid">
         <Fader
           label={`${name} volume`}
@@ -85,17 +98,25 @@ const sendOf = (unit: number) => Math.round((unit * 66 - 60) * 10) / 10;
 /** A send all the way down sends nothing: it says so in a word, not as a level. */
 const sendsNothing = (unit: number) => sendOf(unit) <= SILENT_DB;
 
-export function TrackStrip({ track, session }: { track: Track; session: TrackSession }) {
-  const toggle = (cmd: string, on: boolean) => () => void run(cmd, { trackId: track.id, on });
+export function TrackStrip({
+  track,
+  session,
+  group,
+}: {
+  track: Track;
+  session: TrackSession;
+  group: InGroup | null;
+}) {
   const taking = useStore(server, (s) => s.recording?.tracks.includes(track.id) ?? false);
   return (
     <Strip
       className={taking ? 'taking' : undefined}
+      group={group}
       onNameMenu={(e) => openTrackMenu(e, track.id, true)}
       name={track.name}
       background={`var(--c-${track.color})`}
       target={track.id}
-      effects={track.effects}
+      upper={<EffectSlots target={track.id} effects={track.effects} />}
       db={track.volume}
       onVolume={(db) => run('track.setVolume', { trackId: track.id, db })}
       meter={(m) => maxPair(m.tracks[track.id])}
@@ -126,39 +147,57 @@ export function TrackStrip({ track, session }: { track: Track; session: TrackSes
       }
       buttons={
         <>
-          <button
-            type="button"
-            className={`sq${session.mute ? ' on-mute' : ''}`}
-            style={{ marginLeft: 'auto' }}
-            aria-pressed={session.mute}
-            aria-label={`Mute ${track.name}`}
-            title={SIGNS.mute}
-            onClick={toggle('track.mute', !session.mute)}
-          >
-            M
-          </button>
-          <button
-            type="button"
-            className={`sq${session.solo ? ' on-solo' : ''}`}
-            aria-pressed={session.solo}
-            aria-label={`Solo ${track.name}`}
-            title={SIGNS.solo}
-            onClick={toggle('track.solo', !session.solo)}
-          >
-            S
-          </button>
+          <TrackSwitches track={track} session={session} group={group} />
           <button
             type="button"
             className={`sq${session.armed ? ' on-rec' : ''}`}
             aria-pressed={session.armed}
             aria-label={`Arm ${track.name}`}
             title={SIGNS.arm}
-            onClick={toggle('track.arm', !session.armed)}
+            onClick={() => void run('track.arm', { trackId: track.id, on: !session.armed })}
           >
             ●
           </button>
         </>
       }
+    />
+  );
+}
+
+/** A group in the mixer: one fader for its tracks, whose own strips are beside it while it is open. */
+export function GroupStrip({
+  group,
+  tracks,
+  open,
+}: {
+  group: InGroup;
+  tracks: readonly Track[];
+  open: boolean;
+}) {
+  // Open, the strip of the track says it itself.
+  const taking = useStore(
+    server,
+    (s) => !open && (s.recording?.tracks.some((id) => tracks.some((t) => t.id === id)) ?? false),
+  );
+  return (
+    <Strip
+      className={taking ? 'taking' : undefined}
+      onNameMenu={(e) => openGroupMenu(e, group.id, true)}
+      name={group.name}
+      label={`${group.name} group channel`}
+      background={`var(--c-${group.color})`}
+      target={group.id}
+      upper={
+        <div className="ins">
+          <OpenButton group={group} tracks={tracks} open={open}>
+            {membersOf(tracks.length)}
+          </OpenButton>
+        </div>
+      }
+      db={groupLevel(tracks)}
+      onVolume={(db) => run('group.setVolume', { groupId: group.id, db })}
+      meter={loudest(tracks)}
+      buttons={<GroupSwitches group={group} />}
     />
   );
 }
@@ -212,7 +251,7 @@ export function BusStrip({
       title={isMaster ? SIGNS.master : SIGNS.reverb}
       background={isMaster ? 'var(--accent)' : 'var(--panel)'}
       target={bus}
-      effects={effects}
+      upper={<EffectSlots target={bus} effects={effects} />}
       db={volume}
       onVolume={(db) => run('bus.setVolume', { bus, db })}
       meter={(m) => maxPair(isMaster ? m.master : m.reverb)}

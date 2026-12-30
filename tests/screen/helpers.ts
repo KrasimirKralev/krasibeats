@@ -1,5 +1,6 @@
 // Shared setup for the screen specs: a fresh mock core per test and the page opened on it.
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
+import type { AudioClip } from '../../core/src/model/types.ts';
 import { startMockCore, type MockCore, type MockOptions } from './mock-core.ts';
 
 /** The design's view: bars 17-36 across the lanes (1240 px at 1600 wide), cursor at bar 25. */
@@ -48,6 +49,34 @@ export async function meanwhile(core: MockCore, name: string, args: object): Pro
     body: JSON.stringify({ name, args }),
   });
   expect(res.ok).toBe(true);
+}
+
+/** The song as the core sends it once take 4 has landed on VOCALS (a new clip from `at`). */
+export function landTake(core: MockCore, at: number, length: number): void {
+  const song = structuredClone(core.song);
+  const clip: AudioClip = {
+    id: 'clip-take4',
+    kind: 'audio',
+    name: 'VOCALS take 4',
+    start: at,
+    length,
+    gain: 0,
+    fadeIn: 0,
+    fadeOut: 0,
+    takes: [{ id: 'k4', file: 'audio/vocals-take-4-20261220-185500.wav', offset: 2.25 }],
+    activeTake: 0,
+  };
+  song.tracks.find((t) => t.id === 't99')!.clips.push(clip);
+  core.song = song;
+  core.rev += 1;
+  core.emit('song', {
+    rev: core.rev,
+    song,
+    songDir: '/home/test/Music/KrasiBeats/Guitar-Test',
+    canUndo: true,
+    canRedo: false,
+    undoLabel: 'Record take 4',
+  });
 }
 
 /**

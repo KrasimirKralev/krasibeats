@@ -669,7 +669,7 @@ there is nothing to undo or redo. `label` names the step.
 | `export.mp3` | `{ start?, end?, loudness?: 'mix'\|'streaming' }` | `{ file, lufs, peakDb }` | – |
 | `export.wav` | `{ start?, end?, loudness? }` | `{ file, lufs, peakDb }` | – |
 | `export.stems` | `{ start?, end? }` | `{ folder, files: { trackId, name, file }[] }` | – |
-| `audio.import` | `{ paths: string[], trackId?, at? }` | `{ clips: { clipId, trackId, name, seconds }[], skipped: { path, why }[], note? }` | yes, "Import audio" |
+| `audio.import` | `{ paths: string[], trackId? \| groupId?, at? }` | `{ clips: { clipId, trackId, name, seconds }[], skipped: { path, why }[], note? }` | yes, "Import audio" |
 
 `export.mp3`, `export.wav` and `export.stems` take the song as it is at the call: edits made
 meanwhile are heard afterwards. None of them runs while a take records, another export does or the
@@ -699,8 +699,9 @@ tracks are included, solo is ignored. `start` and `end` as for `export.mp3`. It 
   mp3, flac, ogg, opus, m4a, aiff, the sound of a video.
 - Each file becomes a WAV at the song's rate in the song's `audio/`, mono or stereo as it was.
 - One readable file lands on the audio track `trackId` when its span there is free; else each file
-  gets a new audio track named after it, below `trackId` and in its group, or at the bottom. No clip
-  that is there is ever cut or covered.
+  gets a new audio track named after it, below `trackId` and in its group, or at the bottom. With
+  `groupId` every file gets a new track, at the end of that group. No clip that is there is ever cut
+  or covered.
 - `skipped` lists what was not brought in, each with why, such as a relative path or a file longer
   than 2 hours (less at a high sample rate).
   `note` says why a file is not on `trackId` ("GUITAR already plays there, so the file is on a new

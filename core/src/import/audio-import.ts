@@ -6,7 +6,8 @@ import type { CommandContext } from '../commands/registry.ts';
 import type { Core } from '../core.ts';
 import { UserError } from '../errors.ts';
 import { newId } from '../model/ids.ts';
-import { clipEnd, findTrack } from '../model/lookup.ts';
+import { tracksOf } from '../model/groups.ts';
+import { clipEnd, findGroup, findTrack } from '../model/lookup.ts';
 import { takePath } from '../model/paths.ts';
 import { EPS, secondsToBeats } from '../model/time.ts';
 import { addTrack, freeName } from '../model/track-ops.ts';
@@ -17,6 +18,7 @@ import type { AudioFile } from './audio-files.ts';
 export interface AudioImportArgs {
   paths: string[];
   trackId?: string;
+  groupId?: string;
   at?: Beats;
 }
 
@@ -50,12 +52,20 @@ function whyNotOn(target: Track, clip: AudioClip): string | null {
   return taken ? `${target.name} already plays there` : null;
 }
 
+/** Under which track the new ones go; undefined: at the bottom. */
+function above(song: Song, { trackId, groupId }: AudioImportArgs): Track | undefined {
+  if (groupId !== undefined) return tracksOf(song, findGroup(song, groupId).id).at(-1);
+  return trackId === undefined ? undefined : findTrack(song, trackId);
+}
+
 /**
  * One sound goes on the track it was meant for when its place there is free. Else each gets a new
- * track of its own, below that track or at the bottom: a clip that is there is never cut.
+ * track of its own, below that track, at the end of the group it was meant for, or at the bottom: a
+ * clip that is there is never cut.
  */
 function land(song: Song, sounds: AudioFile[], args: AudioImportArgs) {
-  const target = args.trackId === undefined ? undefined : findTrack(song, args.trackId);
+  const over = above(song, args);
+  const target = args.trackId === undefined ? undefined : over;
   const clips = sounds.map((s) => clipOf(s, args.at ?? 0, song.tempo));
   const placed = (track: Track, i: number) => {
     track.clips.push(clips[i]!);
@@ -69,8 +79,8 @@ function land(song: Song, sounds: AudioFile[], args: AudioImportArgs) {
     if (!why) return { clips: [placed(target, 0)] };
     note = `${why}, so the file is on a new track`;
   }
-  const first = target ? song.tracks.indexOf(target) + 1 : song.tracks.length;
-  const place = target?.groupId === undefined ? {} : { groupId: target.groupId };
+  const first = over ? song.tracks.indexOf(over) + 1 : song.tracks.length;
+  const place = over?.groupId === undefined ? {} : { groupId: over.groupId };
   return {
     clips: sounds.map((sound, i) => {
       const name = freeName(song, sound.name);
@@ -92,8 +102,11 @@ export async function importAudio(
 ): Promise<AudioImportResult> {
   const { core, song, songDir } = ctx;
   core.refuseWhileRecording();
+  if (args.trackId !== undefined && args.groupId !== undefined) {
+    throw new UserError('Give a trackId or a groupId, not both');
+  }
   // A wrong track is told at once, not after a long file was read.
-  if (args.trackId !== undefined) findTrack(song, args.trackId);
+  above(song, args);
   const ffmpeg = await core.requireFfmpeg('Importing audio');
   const sounds: AudioFile[] = [];
   const skipped: AudioImportResult['skipped'] = [];

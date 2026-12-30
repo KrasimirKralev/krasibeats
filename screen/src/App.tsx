@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { linkIn } from '../../core/src/import/video-in.ts';
 import type { Song } from '../../core/src/model/types.ts';
 import { perform } from './actions.ts';
@@ -23,6 +23,8 @@ import { SongPanels } from './components/SongPanels.tsx';
 import { SyncPanel } from './components/SyncPanel.tsx';
 import { Banners, Toasts } from './components/Banners.tsx';
 import { ContextMenu } from './components/ContextMenu.tsx';
+import { GroupMenu } from './components/GroupMenu.tsx';
+import { GroupPanel } from './components/GroupPanel.tsx';
 import { TrackMenu } from './components/TrackMenu.tsx';
 import { BassRoll } from './components/BassRoll.tsx';
 import { DrumGrid } from './components/DrumGrid.tsx';
@@ -35,7 +37,7 @@ import { clampView, fitRange, songEnd } from './interaction/coords.ts';
 import { actionFor, isField, isTakeKey, keysToFocus, repeats } from './interaction/keyboard.ts';
 import { inAnotherSong } from './interaction/record-job.ts';
 import { NOT_A_LINK } from './interaction/record-panel.ts';
-import { pruneSelection } from './interaction/selection.ts';
+import { chosenAfter } from './interaction/selection.ts';
 
 /** The style class sits on <body> so pop-ups and the page edge share the palette. */
 function useBodyStyle(): void {
@@ -218,6 +220,7 @@ function useSongPlace(song: Song | null): void {
   const songId = song?.id;
   // A copied song folder keeps the song's id: the folder says that another song is open.
   const songDir = useStore(server, (s) => s.songDir);
+  const shown = useRef<Song | null>(null);
   useEffect(() => {
     if (!song) return;
     live.tempo = song.tempo;
@@ -225,8 +228,11 @@ function useSongPlace(song: Song | null): void {
     live.countInBars = song.session.countInBars;
     live.loop = song.session.loop;
     const u = ui.get();
-    const kept = pruneSelection(song, u.selectedClips);
-    if (kept.length !== u.selectedClips.length) setUi({ selectedClips: kept, picked: u.picked });
+    const kept = chosenAfter(shown.current, song, u);
+    shown.current = song;
+    if (kept.selectedClips.length !== u.selectedClips.length)
+      setUi({ selectedClips: kept.selectedClips, picked: u.picked });
+    if (kept.selection !== u.selection) setUi({ selection: kept.selection });
     if (u.selTrackId && !song.tracks.some((t) => t.id === u.selTrackId))
       setUi({ selTrackId: null });
   }, [song]);
@@ -251,6 +257,8 @@ function useSongPlace(song: Song | null): void {
       addFx: null,
       ctxMenu: null,
       trackMenu: null,
+      groupMenu: null,
+      groupPanel: null,
       renameTrack: null,
       renameClip: null,
       revealTrack: null,
@@ -336,6 +344,8 @@ export function App() {
       <AddEffectMenu />
       <ContextMenu />
       <TrackMenu />
+      <GroupMenu />
+      <GroupPanel />
       <SyncPanel />
       <SongPanels song={song} />
       <AskPanel />

@@ -1,5 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { server, ui, useStore } from '../api/store.ts';
+import { insideWindow } from './inside-window.ts';
+import { tabWithin } from './tab-within.ts';
 
 /**
  * The window's own question, at the place the step was asked for and kept inside the window: a
@@ -26,11 +28,7 @@ export function AskPanel() {
       setPos(null);
       return;
     }
-    const { width, height } = el.getBoundingClientRect();
-    setPos({
-      left: Math.max(8, Math.min(ask.x, window.innerWidth - width - 16)),
-      top: Math.max(8, Math.min(ask.y, window.innerHeight - height - 16)),
-    });
+    setPos(insideWindow(el, ask));
     el.querySelector<HTMLButtonElement>('button.no')?.focus();
     const trackId = ask.trackId;
     return () => {
@@ -41,15 +39,6 @@ export function AskPanel() {
 
   if (!ask || gone) return null;
 
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== 'Tab') return;
-    const buttons = [...(ref.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
-    const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    const next = buttons[(i + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length];
-    e.preventDefault();
-    next?.focus();
-  };
-
   return (
     <div
       ref={ref}
@@ -58,7 +47,7 @@ export function AskPanel() {
       aria-labelledby="askp-title"
       aria-describedby="askp-text"
       style={pos ?? { left: ask.x, top: ask.y }}
-      onKeyDown={onKeyDown}
+      onKeyDown={(e) => tabWithin(e, ref.current)}
       onContextMenu={(e) => e.preventDefault()}
     >
       <div className="chead" id="askp-title">

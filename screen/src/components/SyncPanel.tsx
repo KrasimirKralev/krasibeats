@@ -14,6 +14,7 @@ import {
   syncNote,
   syncWords,
 } from '../interaction/sync-panel.ts';
+import { insideWindow } from './inside-window.ts';
 
 const close = () => setUi({ syncPanel: null });
 
@@ -130,9 +131,7 @@ function SyncBody({ at, song, track }: { at: { x: number; y: number }; song: Son
     const el = ref.current;
     if (!el) return;
     const place = () => {
-      const { width, height } = el.getBoundingClientRect();
-      const left = Math.max(8, Math.min(at.x, window.innerWidth - width - 16));
-      const top = Math.max(8, Math.min(at.y, window.innerHeight - height - 16));
+      const { left, top } = insideWindow(el, at);
       setPos((p) => (p && p.left === left && p.top === top ? p : { left, top }));
     };
     place();

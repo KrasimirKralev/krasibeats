@@ -532,8 +532,8 @@ Press `?` or `F1` to see the keys in the window.
 | `?` `F1`                          | These keys                                       |
 | `ESC`                             | Close, or select nothing                         |
 | **On a track, a fader, a knob**   |                                                  |
-| `F2`                              | Rename the track or marker                       |
-| `ALT+↑` `ALT+↓`                   | Move the track up, down                          |
+| `F2`                              | Rename the track, group or marker                |
+| `ALT+↑` `ALT+↓`                   | Move the track or group up, down                 |
 | `ENTER` `DEL`                     | Go to the marker, remove it                      |
 | `↑` `↓`                           | Turn it up, down · SHIFT: finer                  |
 | **In the drum grid**              |                                                  |

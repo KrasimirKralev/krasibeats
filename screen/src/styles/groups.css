@@ -1,0 +1,63 @@
+/* Groups of tracks: the row of a group, the tracks in it, its lane, its strip, and its panel. */
+
+/* A bar in the colour of the group, so it stands out from the tracks under it. */
+.hcell.group { height: 44px; padding: 5px 8px 7px; }
+.gh { position: relative; height: 100%; display: flex; align-items: center; gap: 6px;
+  padding: 0 28px 0 2px; background: var(--g); color: var(--on); cursor: grab; }
+.gh.selected { box-shadow: 4px 4px 0 var(--play); }
+.gh .hname { font-size: 17px; }
+.gh .hname-edit { width: 120px; font-size: 16px; color: var(--text); }
+.gopen { flex: none; }
+.gh .gopen { width: 24px; height: 24px; font: 900 15px/24px var(--font-ui); text-align: center; }
+.gh :is(.gopen, .hname, .hdb, .sq):focus-visible { outline-color: var(--on); outline-offset: 1px; }
+.gcount { flex: none; min-width: 18px; padding: 0 4px; border: 2px solid var(--ink);
+  background: var(--panel); color: var(--text); font: 900 10px/14px var(--font-ui);
+  text-align: center; }
+.gright { display: flex; align-items: center; gap: 4px; flex: none; margin-left: auto; }
+.gh .sq { height: 22px; border-width: 2px; }
+/* As wide as the longest level: M and S stay where they are while it is dragged. */
+.gh .hdb { min-width: 50px; text-align: right; }
+.gh .vmeter { top: 2px; bottom: 2px; right: 5px; }
+
+/* The tracks in it: a rail in its colour along their free left edge. */
+.hcell.grouped { position: relative; }
+.hcell.grouped::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 6px;
+  background: var(--g); border-right: 2px solid var(--ink); }
+/* On for the track without being pressed: the group's is. */
+.sq.by-group { border-style: dashed; }
+
+/* Its lane: where its tracks have something. */
+.glane { position: relative; height: 44px;
+  background: color-mix(in srgb, var(--g) 16%, transparent); }
+.gbar { position: absolute; z-index: 2; pointer-events: none; }
+.gbar.sel { z-index: 3; outline: 2px solid var(--ink); }
+.glane .takeblock { top: 3px; height: 37px; }
+.glane .jobbadge { bottom: 8px; }
+.reorderline.into { left: 14px; }
+
+/* In the mixer: the strips of an open group's tracks have its colour on top. */
+.strip.grouped .sname { padding-top: 6px;
+  box-shadow: inset 0 5px 0 var(--g), inset 0 7px 0 var(--ink); }
+.ins .gsign { margin-right: 6px; font-size: 12px; }
+
+/* GROUP TRACKS: more tracks than fit scroll between the head and the buttons, which always show. */
+.groupp { width: 340px; max-height: calc(100vh - 24px); display: flex; flex-direction: column; }
+.groupp :is(.chead, .facts, .gp-new) { flex: none; }
+.gp-list { min-height: 0; overflow-y: auto; padding: 6px 8px 0; scrollbar-width: thin;
+  scrollbar-color: var(--ink) transparent; }
+.gp-row { display: grid; grid-template-columns: 16px 14px minmax(0, 1fr) auto; align-items: center;
+  gap: 8px; padding: 6px; cursor: pointer; }
+.gp-row:hover { background: var(--bg); }
+.gp-row:has(input:focus-visible) { outline: 3px dashed var(--ink); outline-offset: -3px; }
+.gp-row input { appearance: none; width: 16px; height: 16px; border: 3px solid var(--ink);
+  background: var(--bg); outline: none; cursor: inherit; }
+.gp-row input:checked { background: var(--ink); box-shadow: inset 0 0 0 2px var(--bg); }
+.gp-row i { width: 14px; height: 14px; border: 3px solid var(--ink); }
+.gp-name { font: 800 13px var(--font-ui); white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
+.gp-in { max-width: 120px; font: 700 11px var(--font-ui); white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
+.gp-new { display: flex; align-items: center; gap: 8px; padding: 10px 14px 0;
+  font: 800 11px var(--font-ui); letter-spacing: .06em; }
+.gp-new input { flex: 1; min-width: 0; padding: 4px 6px; border: 3px solid var(--ink);
+  background: var(--bg); font: 700 13px var(--font-ui); letter-spacing: 0; }

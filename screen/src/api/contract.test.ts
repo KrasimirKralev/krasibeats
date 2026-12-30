@@ -14,7 +14,6 @@ import {
   savedAtMs,
   spanTaken,
   takenBy,
-  trackMoveIndex,
   undoFlags,
   undoLabels,
   undoPlace,
@@ -85,18 +84,6 @@ describe('contract readings', () => {
     expect(recordArgs(80, { on: false, start: 120, end: 128 })).toEqual({ from: 80 });
     // A loop with no length is no loop.
     expect(recordArgs(80, { on: true, start: 120, end: 120 })).toEqual({ from: 80 });
-  });
-
-  it('turns an insertion slot into the final index for track.move', () => {
-    // Five tracks, the second (index 1) dragged below the fourth: slot 4 -> index 3.
-    expect(trackMoveIndex(1, 4)).toBe(3);
-    expect(trackMoveIndex(1, 5)).toBe(4);
-    // Dragged up above the first: slot 0 -> index 0.
-    expect(trackMoveIndex(3, 0)).toBe(0);
-    expect(trackMoveIndex(3, 1)).toBe(1);
-    // Dropped on its own place.
-    expect(trackMoveIndex(2, 2)).toBe(2);
-    expect(trackMoveIndex(2, 3)).toBe(2);
   });
 
   it('reads the newest undo step from the end of history.undo', () => {

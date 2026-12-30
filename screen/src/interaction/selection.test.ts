@@ -5,6 +5,7 @@ import {
   dragGroup,
   findClip,
   isRange,
+  chosenAfter,
   pruneSelection,
   rangeSelection,
   spanOf,
@@ -27,10 +28,11 @@ const song = {
 } as unknown as Song;
 
 describe('selection', () => {
-  it('spans every track between the two rows, in either direction', () => {
-    const sel = rangeSelection(9.1, 3.2, 2, 0, ['a', 'b', 'c'], 0.25, true);
+  it('is a stretch of time on the grid, drawn in either direction', () => {
+    const sel = rangeSelection(9.1, 3.2, ['a', 'b', 'c'], 0.25, true);
     expect(sel).toEqual({ start: 3.25, end: 9, trackIds: ['a', 'b', 'c'] });
-    expect(rangeSelection(1, 2, 1, 1, ['a', 'b', 'c'], 0.25, false).trackIds).toEqual(['b']);
+    expect(rangeSelection(1.1, 2, ['b'], 0.25, false).start).toBe(1.1);
+    expect(rangeSelection(-3, 2, ['b'], 0.25, true).start).toBe(0);
   });
 
   it('treats a zero-length selection as none', () => {
@@ -52,6 +54,48 @@ describe('selection', () => {
     expect(spanOf(clipRefs(song, ['a1', 'a2', 'b1']))).toEqual({ start: 0, end: 10 });
     expect(spanOf([])).toBeNull();
     expect(pruneSelection(song, ['a1', 'gone', 'b1'])).toEqual(['a1', 'b1']);
+  });
+});
+
+describe('what stays chosen when the song changes', () => {
+  /** Tracks a, b and c with a clip each; those in `inG` are in the group G. */
+  const song = (open: boolean, inG = ['a', 'b']): Song =>
+    ({
+      tracks: ['a', 'b', 'c'].map((id) => ({
+        id,
+        ...(inG.includes(id) ? { groupId: 'G' } : {}),
+        clips: [{ id: `${id}1`, start: 0, length: 4 }],
+      })),
+      groups: [{ id: 'G', name: 'G', color: 'pink' }],
+      session: { tracks: {}, groups: { G: { open, mute: false, solo: false } } },
+    }) as unknown as Song;
+  const over = (...trackIds: string[]) => ({ start: 0, end: 4, trackIds });
+  const clips = (was: Song | null, now: Song, selectedClips: string[]) =>
+    chosenAfter(was, now, { selection: null, selectedClips }).selectedClips;
+  const stretch = (was: Song, now: Song, ...trackIds: string[]) =>
+    chosenAfter(was, now, { selection: over(...trackIds), selectedClips: [] }).selection;
+
+  it('is no clip that is gone', () => {
+    expect(clips(null, song(true), ['a1', 'gone', 'c1'])).toEqual(['a1', 'c1']);
+  });
+
+  it('is no clip of a track that goes out of sight in a closed group', () => {
+    expect(clips(song(true), song(false), ['a1', 'b1', 'c1'])).toEqual(['c1']);
+    // b goes into it; a was there and chosen on the row of the group.
+    expect(clips(song(false, ['a']), song(false), ['a1', 'b1', 'c1'])).toEqual(['a1', 'c1']);
+  });
+
+  it('is what was chosen on the row of a closed group', () => {
+    expect(clips(song(false), song(false), ['a1', 'b1'])).toEqual(['a1', 'b1']);
+    expect(clips(song(false), song(true), ['a1', 'b1'])).toEqual(['a1', 'b1']);
+  });
+
+  it('is a stretch of time as long as whole rows show it', () => {
+    expect(stretch(song(true), song(false), 'a', 'b', 'c')).toEqual(over('a', 'b', 'c'));
+    expect(stretch(song(true), song(false), 'c')).toEqual(over('c'));
+    expect(stretch(song(true), song(false), 'b', 'c')).toBeNull();
+    // It was on all of the group; now the group is more than that.
+    expect(stretch(song(false, ['a']), song(false), 'a')).toBeNull();
   });
 });
 

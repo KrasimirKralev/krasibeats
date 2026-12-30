@@ -174,9 +174,13 @@ export interface UiState {
   records: Records;
   /** The lanes' right-click menu and where it was asked for (window coordinates). */
   ctxMenu: { x: number; y: number } | null;
-  /** A track's right-click menu (header or mixer name); never open together with `ctxMenu`. */
+  /** A track's right-click menu (header or mixer name); one of these menus is open at a time. */
   trackMenu: { x: number; y: number; trackId: string } | null;
-  /** The track whose name the header should open for typing (RENAME in the track menu). */
+  /** The same of a group. */
+  groupMenu: { x: number; y: number; groupId: string } | null;
+  /** GROUP TRACKS…, asked for on a track; TRACKS…: which ones are in that group. */
+  groupPanel: { x: number; y: number; trackId: string; groupId?: string } | null;
+  /** The track or group whose name the header should open for typing (RENAME in its menu). */
   renameTrack: string | null;
   /** The clip whose name should open for typing (RENAME in its menu). */
   renameClip: string | null;
@@ -186,7 +190,7 @@ export interface UiState {
   jobs: TrackJob[];
   /** CHECK SYNC… on a track: the sync panel, where its menu was asked for. */
   syncPanel: { trackId: string; x: number; y: number } | null;
-  /** A track chosen outside the song (the mixer, + AUDIO): the song area brings it into view. */
+  /** A track or group chosen outside the song (the mixer, + AUDIO): the song brings it into view. */
   revealTrack: string | null;
   drag: Preview | null;
   /** The chosen clips moved by keys (Alt+←, Alt+→), until the keys rest and it is sent. */
@@ -266,6 +270,8 @@ export const ui = createStore<UiState>({
   records: NO_RECORDS,
   ctxMenu: null,
   trackMenu: null,
+  groupMenu: null,
+  groupPanel: null,
   renameTrack: null,
   renameClip: null,
   ask: null,
