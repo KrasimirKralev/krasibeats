@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { Song } from '../../core/src/model/types.ts';
 import { expect, test } from './fixture.ts';
 import type { Stack } from './stack.ts';
-import { firstSound, peakDb, readWav, rmsDb, toDb, type Wav } from './wav.ts';
+import { differenceDb, firstSound, peakDb, readWav, rmsDb, type Wav } from './wav.ts';
 
 const SR = 48000;
 type Stems = { folder: string; files: { trackId: string; name: string; file: string }[] };
@@ -12,15 +12,6 @@ type Stems = { folder: string; files: { trackId: string; name: string; file: str
 const trackOf = (song: Song, name: string) => song.tracks.find((t) => t.name === name)!.id;
 const exportWav = async (stack: Stack) =>
   readWav((await stack.cmd<{ file: string }>('export.wav')).file);
-
-/** The largest difference between two sounds, in dB below full scale. */
-function difference(a: Float32Array[], b: Float32Array[]): number {
-  let peak = 0;
-  for (const [c, x] of a.entries()) {
-    for (let i = 0; i < x.length; i++) peak = Math.max(peak, Math.abs(x[i]! - b[c]![i]!));
-  }
-  return toDb(peak);
-}
 
 const sumOf = (wavs: Wav[]) =>
   [0, 1].map((c) => {
@@ -90,7 +81,7 @@ test('stems add up to the mix without the master and the reverb, in time', async
 
   // The engine has the song back: the same export gives the same sound as before, bit for bit.
   const after = await exportWav(stack);
-  expect(difference(before.data, after.data)).toBeLessThan(-120);
+  expect(differenceDb(before.data, after.data)).toBeLessThan(-120);
 
   // The mix the stems must add up to: all three tracks, no reverb, no master.
   for (const trackId of [guitar, vocals, drums]) {
@@ -111,7 +102,7 @@ test('stems add up to the mix without the master and the reverb, in time', async
     expect(peakDb(wav.data[0]!), files[i]!.name).toBeGreaterThan(-40);
   }
   // Measured: -132.5 dB, two steps of a 24-bit file: what rounding four files leaves.
-  expect(difference(sumOf(stems), mix.data)).toBeLessThan(-120);
+  expect(differenceDb(sumOf(stems), mix.data)).toBeLessThan(-120);
   // Beat 4 at 120 bpm is 2 s in, and so is the burst in its stem (measured: one sample later).
   expect(Math.abs(firstSound(stems[1]!.data[1]!, -50) - 2 * SR)).toBeLessThan(48);
 });

@@ -1,5 +1,6 @@
 // Groups of tracks (contract: docs/api.md): they stand together, open or closed, with one fader and
-// one M and S for all of them.
+// one M and S for all of them. And several tracks made into one.
+import { consolidateTracks } from '../export/one-track.ts';
 import {
   changeGroup,
   createGroup,
@@ -95,4 +96,18 @@ export const GROUP_COMMANDS: CommandDef[] = [
   flag('group.mute', 'mute', 'Mute or unmute all tracks of a group; their own switches stay'),
   flag('group.solo', 'solo', 'Solo or unsolo all tracks of a group; their own switches stay'),
   flag('group.open', 'open', 'Show the tracks of a group in the window, or only the group'),
+  defineCommand({
+    name: 'track.consolidate',
+    description:
+      'Make one track of several, for example of a group (bounce, merge down). The song sounds as ' +
+      'before. With one and the same fader, pan, reverb send and effects, and no clips on top of ' +
+      "each other, the clips move onto one track (how: 'clips'). Else what they play is recorded " +
+      "onto a new stereo track without effects (how: 'recording'): their takes, notes and effects " +
+      'are there again only after an undo. reverbInside: the reverb is in the recording. Recording ' +
+      'stops the playback and takes some seconds.',
+    args: obj({ trackIds: { ...trackIds, minItems: 2 }, name: opt(name) }),
+    undo: 'none',
+    unqueued: true,
+    run: (ctx, a) => consolidateTracks(ctx, a),
+  }),
 ];

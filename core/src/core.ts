@@ -113,8 +113,11 @@ export class Core extends EventEmitter<CoreEvents> {
   startNotice: string | null = null;
   private songJson = '';
   private autosave: Autosave | null = null;
-  /** The engine renders an export on its own transport: playing or recording now would mix in. */
-  exporting = false;
+  /**
+   * What to wait for while the engine renders on its own transport, as a sentence: playing or
+   * recording now would mix in. Null when it does not.
+   */
+  rendering: string | null = null;
   /** PLAY was pressed and the engine has not answered yet: first it gets the whole song. */
   private startingPlay = false;
   /** The engine holds songs of an export (`lendEngine`): the open one waits. */
@@ -665,7 +668,7 @@ export class Core extends EventEmitter<CoreEvents> {
   /** For everything that begins something on the engine: refuses while something else has it. */
   requireFreeEngine(duringTake = 'Stop recording first'): void {
     if (this.recorder.isRecording) throw new UserError(duringTake);
-    if (this.exporting) throw new UserError('Wait for the export to finish');
+    if (this.rendering !== null) throw new UserError(this.rendering);
     this.requireEngine();
   }
 
@@ -785,15 +788,28 @@ export class Core extends EventEmitter<CoreEvents> {
 
   // ---- export, analysis, agent -------------------------------------------------------------
 
-  /** Runs an export, one at a time, of the song as it is at the click. */
-  async runExport<T>(work: (job: ExportJob) => Promise<T>): Promise<T> {
-    this.requireFreeEngine('Stop recording before exporting');
+  get exporting(): boolean {
+    return this.rendering !== null;
+  }
+
+  /**
+   * Runs an export, one at a time, of the song as it is at the click. `duringTake` refuses it then,
+   * and `meanwhile` all else that needs the engine.
+   */
+  async runExport<T>(
+    work: (job: ExportJob) => Promise<T>,
+    {
+      duringTake = 'Stop recording before exporting',
+      meanwhile = 'Wait for the export to finish',
+    } = {},
+  ): Promise<T> {
+    this.requireFreeEngine(duringTake);
     const { engine, song, songDir } = this;
-    this.exporting = true;
+    this.rendering = meanwhile;
     try {
       return await work({ engine, song, songDir, now: this.now() });
     } finally {
-      this.exporting = false;
+      this.rendering = null;
     }
   }
 
