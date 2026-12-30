@@ -220,6 +220,12 @@ test('two changes, and both answers are there before the engine went: no alarm e
   });
   await openApp(page, core);
   const said = await textsOf(page, '.banners, .status');
+  let returns = 0;
+  const { emit } = core;
+  core.emit = (type, data) => {
+    emit(type, data);
+    if (type === 'engine' && (data as { connected: boolean }).connected) returns += 1;
+  };
   core.holdCommand('audio.setDevices', true);
   await out(page).click();
   await row(page, 'Living Room TV').click();
@@ -228,6 +234,9 @@ test('two changes, and both answers are there before the engine went: no alarm e
   await expect(out(page)).toHaveText('OUT · ACME BOX · …');
   core.holdCommand('audio.setDevices', false);
   await expect(page.locator('.toast.done')).toHaveText('The sound comes from Acme Box now.');
+  // The engine went twice: an alarm of the second time would come after that word.
+  await expect.poll(() => returns).toBe(2);
+  await expect(out(page)).toHaveText('OUT · ACME BOX');
   expect((await said.jsonValue()).filter((text) => /offline/i.test(text))).toEqual([]);
 });
 

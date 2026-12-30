@@ -111,8 +111,11 @@ export class FakeEngine extends EventEmitter<EngineEvents> implements Engine {
   private outputAsked = 0;
   /** How often it was started: a move that was asked for before ends with that start. */
   private starts = 0;
-  /** Where the sound goes, and the last move that is done: the delay is known by then. */
-  private output = { match: '', move: 0 };
+  /**
+   * Where the sound goes, by which move, and the last move that is done: the delay is known by
+   * then.
+   */
+  private output = { match: '', by: 0, move: 0 };
   private rec: Recording | null = null;
 
   constructor(opts: FakeEngineOptions = {}) {
@@ -132,7 +135,7 @@ export class FakeEngine extends EventEmitter<EngineEvents> implements Engine {
     if (this.isConnected) return;
     this.isConnected = true;
     this.starts += 1;
-    this.output = { match: this.outputMatch, move: 0 };
+    this.output = { match: this.outputMatch, by: 0, move: 0 };
     this.outputAsked = 0;
     this.hello = this.helloReply();
     this.lastMetersAt = performance.now();
@@ -293,7 +296,7 @@ export class FakeEngine extends EventEmitter<EngineEvents> implements Engine {
     const done = () => {
       // Another one was asked for meanwhile: that one is told.
       if (this.outputAsked !== move || this.starts !== starts || !this.isConnected) return;
-      this.output.match = match;
+      Object.assign(this.output, { match, by: move });
       this.settleOutput();
       this.emitOutput();
     };
@@ -303,14 +306,15 @@ export class FakeEngine extends EventEmitter<EngineEvents> implements Engine {
   }
 
   private settleOutput(): void {
-    if (!this.outputsWaking.has(this.output.match)) this.output.move = this.outputAsked;
+    if (!this.outputsWaking.has(this.output.match)) this.output.move = this.output.by;
   }
 
   private outputState(): OutputState {
     const { match, move } = this.output;
     const ok = !this.outputsAway.has(match);
     const port = ok ? `${match || this.defaultOutput}playback_1` : '';
-    return { ready: !this.outputsWaking.has(match), ok, port, move, roundTrip: 0 };
+    const ready = !this.outputsWaking.has(match) && move === this.outputAsked;
+    return { ready, ok, port, move, roundTrip: 0 };
   }
 
   private emitOutput(): void {
