@@ -160,10 +160,14 @@ test('an engine that starts again for each of two clicks is no alarm in between'
   });
   await openApp(page, core);
   const said = await textsOf(page, '.banners, .status');
+  // The first one is still on its way at the second click, however slow this computer is.
+  core.holdCommand('audio.setDevices', true);
   await out(page).click();
   await row(page, 'Living Room TV').click();
   await out(page).click();
   await row(page, 'Acme Box').click();
+  await expect(out(page)).toHaveText('OUT · ACME BOX · …');
+  core.holdCommand('audio.setDevices', false);
   await expect(page.locator('.toast.done')).toHaveText('The sound comes from Acme Box now.');
   const seen = await said.jsonValue();
   expect(seen.filter((text) => text.includes('STARTING AGAIN'))).not.toEqual([]);

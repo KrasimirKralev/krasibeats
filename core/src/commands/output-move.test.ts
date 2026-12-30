@@ -49,12 +49,16 @@ function dumpOf(tv: boolean): unknown[] {
     physical: false,
     props: { 'application.name': 'mixer' },
   });
+  // Two sinks of one name, as two mixes of one program are.
+  for (const name of twins ? ['mix_a', 'mix_b'] : [])
+    dump.node({ ...stereo, name, description: 'Mix', physical: false });
   return dump.defaults({ source, sink: DUO }).build();
 }
 
 let h: Harness;
 let restarts = 0;
 let tvThere = true;
+let twins = false;
 let heard: CoreEvents['engine'][0][] = [];
 
 /** The engine on this PC's sound server, as it says hello after a start. */
@@ -116,6 +120,7 @@ const engineSays = (output: Partial<OutputState>) =>
   });
 
 afterEach(async () => {
+  twins = false;
   await h.close();
 });
 
@@ -145,6 +150,25 @@ describe('another output', () => {
     h.engine.defaultOutput = SCREEN_PORTS;
     expect(await setOutput(null)).toEqual(movedTo('Screens'));
     await waitFor(() => heard.at(-1)?.output === 'Screens');
+  });
+
+  it('has the same name in the answer and in the last word of the engine', async () => {
+    twins = true;
+    await start();
+    // The window waits for that word: with another name it would wait in vain.
+    const { outputs } = await h.run<DevicesReply>('audio.devices');
+    expect(outputs.map((d) => d.short)).toEqual([
+      'Duo USB',
+      'Living room TV',
+      'Screens',
+      'Mix',
+      'Mix (2)',
+    ]);
+    for (const output of [...outputs.map((d) => d.id), null]) {
+      const reply = await setOutput(output);
+      expect(reply).toMatchObject({ moved: true, output: expect.any(String) as string });
+      expect(heard.at(-1)?.output).toBe(reply.output);
+    }
   });
 
   it('is heard of when the engine has moved before its answer is here', async () => {
