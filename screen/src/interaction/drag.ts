@@ -1,9 +1,8 @@
-// Math for mouse gestures on the song: hit zones on a clip, move and trim previews, track reorder.
+// Math for mouse gestures on the song: hit zones on a clip, move and trim previews.
 import type { Beats, Clip, Song, Track } from '../../../core/src/model/types.ts';
 import { findClip } from './selection.ts';
 import { floorToStep, snapBeat } from './snap.ts';
 
-export const LANE_H = 85;
 export const CLIP_INSET = 8;
 export const EDGE_ZONE = 12;
 export const DRAG_THRESHOLD = 4;
@@ -225,14 +224,4 @@ export function hopTracks(
     to[clipId] = target.id;
   }
   return to;
-}
-
-export function trackIndexAt(y: number, laneH: number, count: number): number {
-  if (count <= 0) return -1;
-  return Math.min(count - 1, Math.max(0, Math.floor(y / laneH)));
-}
-
-/** Insertion slot 0..count for a pointer at y over the track list (the line goes between rows). */
-export function reorderSlot(y: number, laneH: number, count: number): number {
-  return Math.min(count, Math.max(0, Math.round(y / laneH)));
 }

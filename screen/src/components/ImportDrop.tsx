@@ -4,9 +4,9 @@ import { arrivals, importDropped } from '../actions-arrange.ts';
 import { shell } from '../api/shell.ts';
 import { server, ui, useStore } from '../api/store.ts';
 import { beatToX, xToBeat, type View } from '../interaction/coords.ts';
-import { LANE_H } from '../interaction/drag.ts';
 import { formatBarBeat } from '../interaction/format.ts';
 import { dropPlace, landsText } from '../interaction/import-drop.ts';
+import { rowAt, rowOf, slotTop, songRows } from '../interaction/rows.ts';
 import { gridStep, snapBeat } from '../interaction/snap.ts';
 
 interface Hover {
@@ -27,8 +27,10 @@ function under(e: DragEvent): Omit<Hover, 'files'> | null {
   if (e.clientY < seen.top || e.clientY > seen.bottom) return null;
   const u = ui.get();
   const beat = xToBeat(u.view, e.clientX - r.left);
+  const rows = songRows(song);
+  const y = e.clientY - r.top;
   return {
-    row: Math.min(song.tracks.length, Math.floor((e.clientY - r.top) / LANE_H)),
+    row: y < rows.height ? rowAt(rows, y) : rows.list.length,
     at: Math.max(0, snapBeat(beat, gridStep(u.grid, song.timeSig), u.snap)),
   };
 }
@@ -86,14 +88,14 @@ function useHover(): Hover | null {
 
 /** A line at the beat and a tag that says in words what happens there. */
 function Landing({
-  row,
+  top,
   at,
   text,
   look,
   view,
   width,
 }: {
-  row: number;
+  top: number;
   at: Beats;
   text: string;
   /** Held over the song, or being read. */
@@ -105,7 +107,7 @@ function Landing({
   // The tag stands on the side with more room, and never leaves the lanes with its beat.
   const side = x > width / 2 ? { right: Math.max(8, width - x + 8) } : { left: Math.max(8, x + 8) };
   return (
-    <div className={`dropin ${look}`} style={{ top: row * LANE_H }}>
+    <div className={`dropin ${look}`} style={{ top }}>
       <div className="dropin-line" style={{ left: x }} />
       <span className="dropin-tag" style={side}>
         {text}
@@ -122,17 +124,14 @@ export function ImportDrop({ song, view, width }: { song: Song; view: View; widt
   const songDir = useStore(server, (s) => s.songDir);
   const coming = useStore(arrivals, (a) => a);
   const hover = useHover();
-  const rowOf = (trackId: string | null) => {
-    const row = song.tracks.findIndex((t) => t.id === trackId);
-    return row < 0 ? song.tracks.length : row;
-  };
+  const rows = songRows(song);
   const place = hover && dropPlace(song.tracks, hover.row, hover.at, hover.files);
   return (
     <>
       {hover && place && (
         <div aria-hidden="true">
           <Landing
-            row={hover.row}
+            top={slotTop(rows, hover.row)}
             at={place.at}
             look={`over${place.newTracks ? (place.trackId ? ' under' : ' last') : ''}`}
             text={landsText(
@@ -152,7 +151,7 @@ export function ImportDrop({ song, view, width }: { song: Song; view: View; widt
           .map((a) => (
             <Landing
               key={a.id}
-              row={rowOf(a.trackId)}
+              top={rowOf(rows, a.trackId)?.top ?? rows.height}
               at={a.at}
               look="coming"
               text={a.text}
