@@ -2,16 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { consolidateAsk, jobBadge, musicItems, partToast, trackMenuItems } from './track-menu.ts';
 
 describe('the track menu', () => {
-  const at = (index: number, count = 3, kind: 'audio' | 'drums' = 'audio') =>
-    trackMenuItems({ index, count, kind });
+  const at = (index: number, count = 3, kind: 'audio' | 'drums' = 'audio', group?: string) =>
+    trackMenuItems({ up: index > 0, down: index < count - 1, kind, group: group ?? null });
   const row = (items: ReturnType<typeof at>, action: string) =>
     items.find((i) => i.action === action)!;
 
-  it('always shows the same six actions in the same places', () => {
+  it('always shows the same actions in the same places', () => {
     const labels = [
       'RENAME',
       'MOVE UP',
       'MOVE DOWN',
+      'GROUP TRACKS…',
       'DUPLICATE TRACK',
       'DOUBLE TRACK',
       'DELETE TRACK',
@@ -21,6 +22,7 @@ describe('the track menu', () => {
       'rename',
       'moveUp',
       'moveDown',
+      'group',
       'duplicate',
       'double',
       'remove',
@@ -30,7 +32,20 @@ describe('the track menu', () => {
     expect(at(1, 3, 'drums').map((i) => i.label)).toEqual(labels);
   });
 
-  it('turns MOVE UP off on the first track and MOVE DOWN off on the last', () => {
+  it('of a track in a group shows which tracks are in it, and the way out', () => {
+    const of = (group: string) => at(1, 3, 'audio', group).slice(3, 5);
+    expect(of('GUITARS').map((i) => i.label)).toEqual([
+      'TRACKS OF GUITARS…',
+      'TAKE OUT OF GUITARS',
+    ]);
+    expect(of('GUITARS').map((i) => i.action)).toEqual(['group', 'takeOut']);
+    // A long name does not make the menu wider than the window.
+    expect(of('ALL THE GUITARS OF THE HEAVY PART')[1]!.label).toBe(
+      'TAKE OUT OF ALL THE GUITARS OF T…',
+    );
+  });
+
+  it('turns MOVE UP and MOVE DOWN off where there is no place that way', () => {
     const first = at(0);
     expect(row(first, 'moveUp').enabled).toBe(false);
     expect(row(first, 'moveDown').enabled).toBe(true);
@@ -39,10 +54,11 @@ describe('the track menu', () => {
     expect(row(last, 'moveDown').enabled).toBe(false);
   });
 
-  it('a song with one track can still rename, copy and delete it', () => {
+  it('a song with one track can still rename, group, copy and delete it', () => {
     const only = at(0, 1);
     expect(only.filter((i) => i.enabled).map((i) => i.action)).toEqual([
       'rename',
+      'group',
       'duplicate',
       'double',
       'remove',

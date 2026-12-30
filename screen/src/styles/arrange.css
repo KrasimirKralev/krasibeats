@@ -50,14 +50,13 @@
 .marker-edit:focus-visible { outline: none; box-shadow: inset 0 -3px 0 var(--accent); }
 
 /* Sound files held over the song, then being read: the lane, a line at the beat, a tag in words. */
-.dropin { position: absolute; left: 0; right: 0; height: var(--lane-h); z-index: 5;
-  pointer-events: none; }
+.dropin { position: absolute; left: 0; right: 0; z-index: 5; pointer-events: none; }
 .dropin.over { background: var(--selfill); }
 .dropin.under { border-bottom: 5px solid var(--play); }
 .dropin.last { outline: 3px dashed var(--ink); outline-offset: -5px; }
 .dropin-line { position: absolute; top: 0; bottom: 0; width: 7px; margin-left: -4px;
   background: var(--accent); border: solid var(--ink); border-width: 0 2px; }
-.dropin-tag { position: absolute; top: 27px; max-width: 70%; padding: 4px 10px;
+.dropin-tag { position: absolute; top: 50%; transform: translateY(-50%); max-width: 70%; padding: 4px 10px;
   border: 3px solid var(--ink); box-shadow: 3px 3px 0 var(--sh); background: var(--accent);
   color: var(--on); font: 800 13px/17px var(--font-ui); white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis; }

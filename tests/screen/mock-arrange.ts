@@ -194,8 +194,14 @@ export function arrangeHandlers(kit: MockKit): MockHandlers {
       if (good.length === 0)
         throw new Error(`Could not import ${basename(paths[0] ?? '')}: ${why}`);
       const { tracks } = core.song;
+      if (a.trackId !== undefined && a.groupId !== undefined)
+        throw new Error('Give a trackId or a groupId, not both');
       const row = tracks.findIndex((t) => t.id === a.trackId);
       if (a.trackId !== undefined && row < 0) throw new Error(`No track ${a.trackId}`);
+      // The new tracks are under that one, or at the end of the group.
+      const above = a.groupId ? tracks.findLastIndex((t) => t.groupId === a.groupId) : row;
+      if (a.groupId !== undefined && above < 0) throw new Error(`No group ${a.groupId}`);
+      const groupId = tracks[above]?.groupId;
       const start: number = a.at ?? 0;
       const length = 4 / spb();
       const sounds = good.map((path) => ({
@@ -216,11 +222,12 @@ export function arrangeHandlers(kit: MockKit): MockHandlers {
       const clips: { clipId: string; trackId: string; name: string; seconds: number }[] = [];
       edit('Import audio', (s) => {
         sounds.forEach((sound, i) => {
-          const index = target ? row + 1 + i : s.tracks.length;
+          const index = above < 0 ? s.tracks.length : above + 1 + i;
+          const place = { index, ...(groupId !== undefined && { groupId }) };
           const trackId =
             target && !note
               ? target.id
-              : addTrack(s, { kind: 'audio', name: freeName(s, sound.name), index });
+              : addTrack(s, { kind: 'audio', name: freeName(s, sound.name), ...place });
           const track = s.tracks.find((t) => t.id === trackId)!;
           track.clips.push({
             id: sound.clipId,

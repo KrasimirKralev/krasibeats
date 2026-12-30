@@ -3,13 +3,13 @@
 // count-in's first report is the pre-roll start, the landing song event comes before `recorded`
 // and before the transport says the take stopped).
 import type { Locator, Page } from '@playwright/test';
-import type { AudioClip, Song } from '../../core/src/model/types.ts';
 import {
   beatX,
   charShows,
   expect,
   gapBetween,
   holdTime,
+  landTake,
   laneY,
   meanwhile,
   openApp,
@@ -37,34 +37,6 @@ function stop(core: MockCore, beat: number) {
     countIn: false,
     looping: false,
     beat,
-  });
-}
-
-/** The song as the core sends it once take 4 has landed on VOCALS (a new clip from `at`). */
-function landTake(core: MockCore, at: number, length: number) {
-  const song = structuredClone(core.song) as Song;
-  const clip: AudioClip = {
-    id: 'clip-take4',
-    kind: 'audio',
-    name: 'VOCALS take 4',
-    start: at,
-    length,
-    gain: 0,
-    fadeIn: 0,
-    fadeOut: 0,
-    takes: [{ id: 'k4', file: 'audio/vocals-take-4-20261220-185500.wav', offset: 2.25 }],
-    activeTake: 0,
-  };
-  song.tracks.find((t) => t.id === VOCALS)!.clips.push(clip);
-  core.song = song;
-  core.rev += 1;
-  core.emit('song', {
-    rev: core.rev,
-    song,
-    songDir: '/home/test/Music/KrasiBeats/Guitar-Test',
-    canUndo: true,
-    canRedo: false,
-    undoLabel: 'Record take 4',
   });
 }
 

@@ -1,9 +1,10 @@
 import { Fragment, useEffect } from 'react';
-import { TRACK_COLORS } from '../../../core/src/model/types.ts';
 import { doubleTrack, duplicateTrack } from '../actions-arrange.ts';
+import { stepRow, takeOut } from '../actions-groups.ts';
 import { openRecord } from '../actions-record.ts';
 import { consolidate, makePart, removeTrack } from '../actions.ts';
 import { run, server, setUi, ui, useStore } from '../api/store.ts';
+import { stepOf } from '../interaction/rows.ts';
 import {
   musicItems,
   trackMenuItems,
@@ -11,29 +12,35 @@ import {
   type TrackAction,
 } from '../interaction/track-menu.ts';
 import { MenuShell } from './MenuShell.tsx';
+import { Swatches } from './Swatches.tsx';
 
 const close = () => setUi({ trackMenu: null });
 
 /**
  * The right-click menu of a track, on its header in the song and on its name in the mixer: what
  * the header only offers by double-click, by a key or at the foot of the input list (rename,
- * move, delete), and what no other place in the window has: a second track with its sound, and
- * its colour. Under DELETE TRACK, on an audio track, what can be made from its recording.
+ * move, delete), and what no other place in the window has: the group it is in, a second track with
+ * its sound, and its colour. Under DELETE TRACK, on an audio track, what can be made from its recording.
  */
 export function TrackMenu() {
   const at = useStore(ui, (s) => s.trackMenu);
-  const tracks = useStore(server, (s) => s.song?.tracks);
+  const song = useStore(server, (s) => s.song);
   const jobs = useStore(ui, (s) => s.jobs);
-  const index = at && tracks ? tracks.findIndex((t) => t.id === at.trackId) : -1;
-  const track = index >= 0 ? tracks?.[index] : undefined;
+  const track = song?.tracks.find((t) => t.id === at?.trackId);
 
   // The track went while its menu was open (an undo, the agent): the menu goes with it.
   useEffect(() => {
     if (at && !track) close();
   }, [at, track]);
 
-  if (!at || !track || !tracks) return null;
-  const items = trackMenuItems({ index, count: tracks.length, kind: track.kind });
+  if (!at || !track || !song) return null;
+  const group = song.groups.find((g) => g.id === track.groupId);
+  const items = trackMenuItems({
+    up: stepOf(song, track.id, -1) !== null,
+    down: stepOf(song, track.id, 1) !== null,
+    kind: track.kind,
+    group: group?.name ?? null,
+  });
   const working = jobs.filter((j) => j.trackId === track.id).map((j) => j.action);
   const music = musicItems({ kind: track.kind, clips: track.clips.length }, working);
   const trackId = track.id;
@@ -45,7 +52,10 @@ export function TrackMenu() {
     else if (action === 'remove') void removeTrack(track);
     else if (action === 'duplicate') void duplicateTrack(trackId);
     else if (action === 'double') void doubleTrack(track);
-    else void run('track.move', { trackId, toIndex: index + (action === 'moveUp' ? -1 : 1) });
+    else if (action === 'group')
+      setUi({ groupPanel: { ...place, trackId, ...(group && { groupId: group.id }) } });
+    else if (action === 'takeOut') takeOut(trackId);
+    else stepRow(trackId, action === 'moveUp' ? -1 : 1);
   };
   const last = items[items.length - 1]!;
   const make = (action: MusicAction) => {
@@ -82,26 +92,13 @@ export function TrackMenu() {
           )}
         </Fragment>
       ))}
-      <div className="swatches" role="group" aria-label="Colour">
-        {TRACK_COLORS.map((color) => (
-          <button
-            key={color}
-            type="button"
-            role="menuitemradio"
-            className="sw"
-            aria-checked={color === track.color}
-            aria-label={`Colour ${color}`}
-            title={color.toUpperCase()}
-            style={{ background: `var(--c-${color})` }}
-            onClick={() => {
-              close();
-              if (color !== track.color) void run('track.setColor', { trackId, color });
-            }}
-          >
-            {color === track.color ? '✓' : ''}
-          </button>
-        ))}
-      </div>
+      <Swatches
+        color={track.color}
+        onPick={(color) => {
+          close();
+          if (color !== track.color) void run('track.setColor', { trackId, color });
+        }}
+      />
       <button
         type="button"
         role="menuitem"

@@ -68,8 +68,8 @@ const BESIDE: readonly KeySection[] = [
   {
     title: 'ON A TRACK, A FADER, A KNOB',
     rows: [
-      { keys: ['F2'], words: 'Rename the track or marker' },
-      { keys: ['ALT+↑', 'ALT+↓'], words: 'Move the track up, down' },
+      { keys: ['F2'], words: 'Rename the track, group or marker' },
+      { keys: ['ALT+↑', 'ALT+↓'], words: 'Move the track or group up, down' },
       { keys: ['ENTER', 'DEL'], words: 'Go to the marker, remove it' },
       { keys: ['↑', '↓'], words: 'Turn it up, down · SHIFT: finer' },
     ],

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Track } from '../../../core/src/model/types.ts';
+import type { Song, Track } from '../../../core/src/model/types.ts';
 import { dropPlace, importTexts, landsText, lostText, onTheWay, pathsOf } from './import-drop.ts';
 
 const track = (id: string, kind: 'audio' | 'drums', clips: [number, number][] = []): Track =>
@@ -10,35 +10,47 @@ const track = (id: string, kind: 'audio' | 'drums', clips: [number, number][] = 
     clips: clips.map(([start, length], i) => ({ id: `${id}-${i}`, start, length })),
   }) as unknown as Track;
 const tracks = [track('guitar', 'audio', [[96, 16]]), track('drums', 'drums')];
+const song = { tracks, groups: [] as object[] } as unknown as Song;
 
 describe('where a dropped sound file lands', () => {
   it('one file on a free place of an audio track goes there', () => {
-    const place = dropPlace(tracks, 0, 72, 1);
+    const place = dropPlace(song, 'guitar', 72, 1);
     expect(place).toEqual({ trackId: 'guitar', at: 72, newTracks: false });
     expect(landsText(place, 1, 'GUITAR', '19.1.1')).toBe('ON GUITAR AT 19.1.1');
   });
 
   it('on a clip it gets a new track under that one; right at the clip’s end it is free', () => {
-    const on = dropPlace(tracks, 0, 100, 1);
+    const on = dropPlace(song, 'guitar', 100, 1);
     expect(on).toEqual({ trackId: 'guitar', at: 100, newTracks: true });
     expect(landsText(on, 1, 'GUITAR', '26.1.1')).toBe('NEW TRACK UNDER GUITAR AT 26.1.1');
-    expect(dropPlace(tracks, 0, 96, 1).newTracks).toBe(true);
-    expect(dropPlace(tracks, 0, 112, 1).newTracks).toBe(false);
+    expect(dropPlace(song, 'guitar', 96, 1).newTracks).toBe(true);
+    expect(dropPlace(song, 'guitar', 112, 1).newTracks).toBe(false);
   });
 
   it('a drum track holds no recording: a new track under it', () => {
-    expect(dropPlace(tracks, 1, 0, 1)).toEqual({ trackId: 'drums', at: 0, newTracks: true });
+    expect(dropPlace(song, 'drums', 0, 1)).toEqual({ trackId: 'drums', at: 0, newTracks: true });
   });
 
   it('under the last track: a new track at the bottom', () => {
-    const place = dropPlace(tracks, 2, 8, 1);
+    const place = dropPlace(song, null, 8, 1);
     expect(place).toEqual({ trackId: null, at: 8, newTracks: true });
     expect(landsText(place, 1, null, '3.1.1')).toBe('NEW TRACK AT 3.1.1');
     expect(landsText(place, 4, null, '3.1.1')).toBe('4 NEW TRACKS AT 3.1.1');
   });
 
+  it('on the row of a group: a new track at its end, whatever is free in it', () => {
+    const grouped = {
+      tracks: [{ ...track('guitar', 'audio'), groupId: 'g' }, track('drums', 'drums')],
+      groups: [{ id: 'g', name: 'GUITARS' }],
+    } as unknown as Song;
+    const place = dropPlace(grouped, 'g', 8, 1);
+    expect(place).toEqual({ trackId: 'guitar', groupId: 'g', at: 8, newTracks: true });
+    expect(landsText(place, 1, 'GUITARS', '3.1.1')).toBe('NEW TRACK IN GUITARS AT 3.1.1');
+    expect(landsText(place, 2, 'GUITARS', '3.1.1')).toBe('2 NEW TRACKS IN GUITARS AT 3.1.1');
+  });
+
   it('several files are never laid on one track', () => {
-    const place = dropPlace(tracks, 0, 72, 3);
+    const place = dropPlace(song, 'guitar', 72, 3);
     expect(place.newTracks).toBe(true);
     expect(landsText(place, 3, 'GUITAR', '19.1.1')).toBe('3 NEW TRACKS UNDER GUITAR AT 19.1.1');
   });

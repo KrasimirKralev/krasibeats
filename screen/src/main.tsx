@@ -15,6 +15,7 @@ import './styles/app.css';
 import './styles/arrange.css';
 import './styles/song.css';
 import './styles/devices.css';
+import './styles/groups.css';
 
 // The main window and the pop-out agent window start the same way: token first, then the page.
 async function start(): Promise<void> {

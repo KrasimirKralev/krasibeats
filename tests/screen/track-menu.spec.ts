@@ -24,11 +24,12 @@ test('right-click a track: its menu opens at the pointer and the track is chosen
   await page.mouse.click(box.x + 20, box.y + 10, { button: 'right' });
   await expect(menu(page)).toBeVisible();
   await expect(menu(page)).toHaveAccessibleName('Track LEAD');
-  // Its own six, then (an audio track) what can be made from its recording.
+  // Its own seven, then (an audio track) what can be made from its recording.
   await expect(menu(page).getByRole('menuitem')).toHaveText([
     /^RENAME\s*F2$/,
     /^MOVE UP\s*ALT\+↑$/,
     /^MOVE DOWN\s*ALT\+↓$/,
+    /^GROUP TRACKS…$/,
     /^DUPLICATE TRACK$/,
     /^DOUBLE TRACK$/,
     /^DELETE TRACK$/,

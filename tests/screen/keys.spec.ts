@@ -2,6 +2,7 @@
 // compared in keys.test.ts; here it is the panel, and the rows that are in no key table.
 import type { Page } from '@playwright/test';
 import { keyOverview } from '../../screen/src/interaction/keys.ts';
+import { grouped } from './group-helpers.ts';
 import { beatX, drag, expect, laneY, openApp, test } from './helpers.ts';
 
 const panel = (page: Page) => page.getByRole('dialog', { name: 'Keys' });
@@ -87,14 +88,20 @@ test('the keys of one control, and the mouse with a key held, do what their rows
 }) => {
   const [rhythm] = core.song.tracks;
   core.song.markers = [{ id: 'm1', name: 'CHORUS', beat: 80 }];
+  const groupId = grouped(core, ['t5', 't99'], 'BAND');
   await openApp(page, core);
   const words = keyOverview().flatMap((s) => s.rows.map((r) => `${r.keys.join(' ')}: ${r.words}`));
 
-  expect(words).toContain('F2: Rename the track or marker');
+  expect(words).toContain('F2: Rename the track, group or marker');
   const name = page.locator('.hname', { hasText: 'RHYTHM' });
   await name.focus();
   await page.keyboard.press('F2');
   await expect(page.getByRole('textbox', { name: 'Track name' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  const group = page.locator('.hname', { hasText: 'BAND' });
+  await group.focus();
+  await page.keyboard.press('F2');
+  await expect(page.getByRole('textbox', { name: 'Group name' })).toBeFocused();
   await page.keyboard.press('Escape');
   const marker = page.locator('.marker');
   await marker.focus();
@@ -109,10 +116,19 @@ test('the keys of one control, and the mouse with a key held, do what their rows
   await page.keyboard.press('Delete');
   expect((await core.waitFor('marker.remove')).args).toEqual({ markerId: 'm1' });
 
-  expect(words).toContain('ALT+↑ ALT+↓: Move the track up, down');
+  expect(words).toContain('ALT+↑ ALT+↓: Move the track or group up, down');
   await name.focus();
   await page.keyboard.press('Alt+ArrowDown');
-  expect((await core.waitFor('track.move')).args).toEqual({ trackId: rhythm!.id, toIndex: 1 });
+  expect((await core.waitFor('track.move')).args).toMatchObject({
+    trackId: rhythm!.id,
+    toIndex: 1,
+  });
+  await group.focus();
+  await page.keyboard.press('Alt+ArrowUp');
+  expect((await core.waitFor('group.move')).args).toEqual({ groupId, toIndex: 2 });
+  await expect(page.locator('.hname').last()).toHaveText('LEAD');
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect(page.locator('.hname').last()).toHaveText('VOCALS');
 
   expect(words).toContain('↑ ↓: Turn it up, down · SHIFT: finer');
   const fader = page.locator('.fader[aria-label="RHYTHM volume"]');

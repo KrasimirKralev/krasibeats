@@ -1,6 +1,6 @@
 // Edits of groups. Every command ends in `tidySong`, which puts the tracks of a group together.
 import { UserError } from '../errors.ts';
-import { groupFaders, tracksOf } from './groups.ts';
+import { groupFaders, groupName, tracksOf } from './groups.ts';
 import { newId } from './ids.ts';
 import { findGroup, findTrack } from './lookup.ts';
 import { defaultGroupSession } from './song-factory.ts';
@@ -34,23 +34,6 @@ function groupAround(song: Song, index: number): string | undefined {
 export function groupAt(song: Song, index: number | undefined): { groupId?: string } {
   const groupId = index === undefined ? undefined : groupAround(song, index);
   return groupId === undefined ? {} : { groupId };
-}
-
-/** The words that all names begin with, as the first one writes them. */
-function commonWords(names: readonly string[]): string {
-  const [first = [], ...others] = names.map((name) => name.trim().split(/\s+/));
-  const same = first.findIndex((word, i) =>
-    others.some((words) => words[i]?.toUpperCase() !== word.toUpperCase()),
-  );
-  return first.slice(0, same < 0 ? first.length : same).join(' ');
-}
-
-/** GUITAR for GUITAR and GUITAR 2; GROUP, GROUP 2 for names that have nothing in common. */
-function groupName(song: Song, tracks: readonly Track[]): string {
-  const base = commonWords(tracks.map((track) => track.name)) || 'GROUP';
-  const taken = new Set(song.groups.map((group) => group.name.toUpperCase()));
-  if (!taken.has(base.toUpperCase())) return base;
-  for (let n = 2; ; n++) if (!taken.has(`${base} ${n}`.toUpperCase())) return `${base} ${n}`;
 }
 
 const chosen = (song: Song, trackIds: readonly string[]): Track[] => {

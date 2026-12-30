@@ -1,45 +1,51 @@
 // Sound files on their way into the song: where a drop lands and what the window says about it.
-import type { Beats, Track } from '../../../core/src/model/types.ts';
+import type { Beats, Song } from '../../../core/src/model/types.ts';
 import type { ImportedAudio } from '../api/types.ts';
 
 /** The most files one `audio.import` takes. */
 export const MAX_FILES = 32;
 
 export interface DropPlace {
-  /** The track under the pointer; null under the last one. */
+  /** The track under the pointer, of a group its last one; null under them all. */
   trackId: string | null;
+  /** Set over the row of a group: they go into it. */
+  groupId?: string;
   at: Beats;
   /** Each file gets a track of its own, under that one or at the bottom. */
   newTracks: boolean;
 }
 
 /**
- * Where the core will put `files` files dropped on a row at a beat. How long a file is shows only
- * once it is read: one that runs into the next clip gets a new track after all, and the answer
- * says so.
+ * Where the core will put `files` files dropped at a beat on the row of a track or a group. How long
+ * a file is shows only once it is read: one that runs into the next clip gets a new track after all,
+ * and the answer says so.
  */
 export function dropPlace(
-  tracks: readonly Track[],
-  row: number,
+  { tracks, groups }: Pick<Song, 'tracks' | 'groups'>,
+  over: string | null,
   at: Beats,
   files: number,
 ): DropPlace {
-  const track = tracks[row];
+  const group = groups.find((g) => g.id === over);
+  const last = group && tracks.findLast((t) => t.groupId === group.id);
+  if (last) return { trackId: last.id, groupId: group.id, at, newTracks: true };
+  const track = tracks.find((t) => t.id === over);
   if (!track) return { trackId: null, at, newTracks: true };
   const taken = track.clips.some((c) => c.start <= at + 1e-6 && c.start + c.length > at + 1e-6);
   return { trackId: track.id, at, newTracks: files > 1 || track.kind !== 'audio' || taken };
 }
 
-/** The word on the drop shade. */
+/** The word on the drop shade. `name`: of the track or the group it is over. */
 export function landsText(
   place: DropPlace,
   files: number,
-  trackName: string | null,
+  name: string | null,
   position: string,
 ): string {
-  if (!place.newTracks) return `ON ${trackName} AT ${position}`;
+  if (!place.newTracks) return `ON ${name} AT ${position}`;
   const what = files > 1 ? `${files} NEW TRACKS` : 'NEW TRACK';
-  return `${what}${trackName === null ? '' : ` UNDER ${trackName}`} AT ${position}`;
+  const where = place.groupId === undefined ? 'UNDER' : 'IN';
+  return `${what}${name === null ? '' : ` ${where} ${name}`} AT ${position}`;
 }
 
 const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1);

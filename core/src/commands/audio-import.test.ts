@@ -211,6 +211,30 @@ describe('where the clips go', () => {
     expect(names()).toEqual(['GUITAR', 'VOCALS', 'DRUMS', 'pad']);
   });
 
+  it('into a group: each on a new track at its end, whatever is free in it', async () => {
+    const ids = ['GUITAR', 'VOCALS'].map((name) => track(name).id);
+    const { groupId } = await h.run<{ groupId: string }>('group.create', { trackIds: ids });
+    const before = names();
+    const paths = [await tone('one.wav', 1), await tone('two.wav', 1)];
+    expect((await add([paths[0]!], { groupId, at: 400 })).note).toBeUndefined();
+    await add([paths[1]!], { groupId });
+    const at = before.indexOf('VOCALS') + 1;
+    expect(names()).toEqual([...before.slice(0, at), 'one', 'two', ...before.slice(at)]);
+    expect([track('one').groupId, track('two').groupId]).toEqual([groupId, groupId]);
+    expect(track('one').clips[0]!.start).toBe(400);
+  });
+
+  it('says at once that a group is not there, or that a track and a group are too much', async () => {
+    const paths = [await tone('one.wav', 1)];
+    expect(await answerOf(add(paths, { groupId: 'nope' }))).toBe('No group nope');
+    const { groupId } = await h.run<{ groupId: string }>('group.create', {
+      trackIds: [track('GUITAR').id],
+    });
+    expect(await answerOf(add(paths, { groupId, trackId: track('GUITAR').id }))).toBe(
+      'Give a trackId or a groupId, not both',
+    );
+  });
+
   it('two files of one name do not overwrite each other', async () => {
     await mkdir(join(from, 'other'));
     const a = await tone('loop.wav', 1);

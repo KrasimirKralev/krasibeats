@@ -6,16 +6,17 @@ import { server, ui, useStore } from '../api/store.ts';
 import { beatToX, xToBeat, type View } from '../interaction/coords.ts';
 import { formatBarBeat } from '../interaction/format.ts';
 import { dropPlace, landsText } from '../interaction/import-drop.ts';
-import { rowAt, rowOf, slotTop, songRows } from '../interaction/rows.ts';
+import { LANE_H, rowAt, rowOf, songRows } from '../interaction/rows.ts';
 import { gridStep, snapBeat } from '../interaction/snap.ts';
 
 interface Hover {
-  row: number;
+  /** The track or the group it is over; null: under them all. */
+  over: string | null;
   at: Beats;
   files: number;
 }
 
-/** The lane and the beat under the pointer; null beside them: a header, a menu, the mixer. */
+/** What lane and beat are under the pointer; null beside them: a header, a menu, the mixer. */
 function under(e: DragEvent): Omit<Hover, 'files'> | null {
   const { song } = server.get();
   const lanes = document.getElementById('song-lanes');
@@ -29,8 +30,9 @@ function under(e: DragEvent): Omit<Hover, 'files'> | null {
   const beat = xToBeat(u.view, e.clientX - r.left);
   const rows = songRows(song);
   const y = e.clientY - r.top;
+  const row = y < rows.height ? rows.list[rowAt(rows, y)] : undefined;
   return {
-    row: y < rows.height ? rowAt(rows, y) : rows.list.length,
+    over: row?.groupId ?? row?.trackIds[0] ?? null,
     at: Math.max(0, snapBeat(beat, gridStep(u.grid, song.timeSig), u.snap)),
   };
 }
@@ -61,7 +63,7 @@ function useHover(): Hover | null {
       e.preventDefault();
       setHover(null);
       const place = under(e);
-      if (place) importDropped([...e.dataTransfer.files], place.row, place.at);
+      if (place) importDropped([...e.dataTransfer.files], place.over, place.at);
     };
     window.addEventListener('dragenter', over);
     window.addEventListener('dragover', over);
@@ -88,14 +90,14 @@ function useHover(): Hover | null {
 
 /** A line at the beat and a tag that says in words what happens there. */
 function Landing({
-  top,
+  row,
   at,
   text,
   look,
   view,
   width,
 }: {
-  top: number;
+  row: { top: number; height: number };
   at: Beats;
   text: string;
   /** Held over the song, or being read. */
@@ -107,7 +109,7 @@ function Landing({
   // The tag stands on the side with more room, and never leaves the lanes with its beat.
   const side = x > width / 2 ? { right: Math.max(8, width - x + 8) } : { left: Math.max(8, x + 8) };
   return (
-    <div className={`dropin ${look}`} style={{ top }}>
+    <div className={`dropin ${look}`} style={{ top: row.top, height: row.height }}>
       <div className="dropin-line" style={{ left: x }} />
       <span className="dropin-tag" style={side}>
         {text}
@@ -125,19 +127,22 @@ export function ImportDrop({ song, view, width }: { song: Song; view: View; widt
   const coming = useStore(arrivals, (a) => a);
   const hover = useHover();
   const rows = songRows(song);
-  const place = hover && dropPlace(song.tracks, hover.row, hover.at, hover.files);
+  const place = hover && dropPlace(song, hover.over, hover.at, hover.files);
+  const name = [...song.tracks, ...song.groups].find(({ id }) => id === hover?.over)?.name;
+  const rowFor = (trackId: string | null) =>
+    rowOf(rows, trackId) ?? { top: rows.height, height: LANE_H };
   return (
     <>
       {hover && place && (
         <div aria-hidden="true">
           <Landing
-            top={slotTop(rows, hover.row)}
+            row={rowFor(place.trackId)}
             at={place.at}
             look={`over${place.newTracks ? (place.trackId ? ' under' : ' last') : ''}`}
             text={landsText(
               place,
               hover.files,
-              song.tracks[hover.row]?.name ?? null,
+              name ?? null,
               formatBarBeat(place.at, song.timeSig),
             )}
             view={view}
@@ -151,7 +156,7 @@ export function ImportDrop({ song, view, width }: { song: Song; view: View; widt
           .map((a) => (
             <Landing
               key={a.id}
-              top={rowOf(rows, a.trackId)?.top ?? rows.height}
+              row={rowFor(a.trackId)}
               at={a.at}
               look="coming"
               text={a.text}

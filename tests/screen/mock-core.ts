@@ -11,6 +11,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { BassNote, BassNotesFile } from '../../core/src/audio/parts-types.ts';
 import { copyClips, moveClips, takesLostByJoin } from '../../core/src/model/clip-ops.ts';
 import { defaultParams, sanitizeParams } from '../../core/src/model/effects.ts';
+import { tidyGroups } from '../../core/src/model/groups.ts';
 import { rangeCopy } from '../../core/src/model/range-ops.ts';
 import { fitted, notesInClip } from '../../core/src/music/bass-clip.ts';
 import { isWrittenBassFile } from '../../core/src/music/bass-name.ts';
@@ -27,8 +28,9 @@ import type {
 import { amplitudeAt, makeSong } from './fixture.ts';
 import { arrangeHandlers } from './mock-arrange.ts';
 import { deviceHandlers, engineState } from './mock-devices.ts';
-import { recordHandlers } from './mock-record.ts';
+import { groupHandlers } from './mock-groups.ts';
 import type { MockKit } from './mock-kit.ts';
+import { recordHandlers } from './mock-record.ts';
 import { measured, songHandlers } from './mock-song.ts';
 
 const DIST = fileURLToPath(new URL('../../screen/dist/', import.meta.url));
@@ -269,6 +271,8 @@ export async function startMockCore(opts: MockOptions = {}): Promise<MockCore> {
     redo = [];
     const next = clone(core.song);
     fn(next);
+    // As every edit of the core ends: the tracks of a group stand together, an empty one is gone.
+    tidyGroups(next);
     core.song = next;
     changed();
   };
@@ -677,13 +681,6 @@ export async function startMockCore(opts: MockOptions = {}): Promise<MockCore> {
         s.tracks = s.tracks.filter((t) => t.id !== a.trackId);
       });
     },
-    'track.move': (a) =>
-      edit('move track', (s) => {
-        const from = s.tracks.findIndex((t) => t.id === a.trackId);
-        if (from < 0 || a.toIndex < 0 || a.toIndex >= s.tracks.length) throw new Error('bad move');
-        const [t] = s.tracks.splice(from, 1);
-        if (t) s.tracks.splice(a.toIndex, 0, t);
-      }),
     'track.rename': (a) => edit('rename track', (s) => void (track(s, a.trackId).name = a.name)),
     'track.setColor': (a) => edit('colour', (s) => void (track(s, a.trackId).color = a.color)),
     'track.setVolume': (a) => edit('volume', (s) => void (track(s, a.trackId).volume = a.db)),
@@ -1197,6 +1194,7 @@ export async function startMockCore(opts: MockOptions = {}): Promise<MockCore> {
     arrangeHandlers(kit),
     songHandlers(kit),
     deviceHandlers(kit),
+    groupHandlers(kit),
     recordHandlers(kit),
   );
 

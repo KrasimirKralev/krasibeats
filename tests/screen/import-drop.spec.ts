@@ -2,6 +2,7 @@
 // comes from the program's own window (`kbShell`, app/preload.cjs), which the tests stand in for.
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
+import { files, withShell } from './file-helpers.ts';
 import { B1_PLACE, beatX, expect, laneY, openApp, test } from './helpers.ts';
 import type { MockCore } from './mock-core.ts';
 
@@ -13,42 +14,6 @@ const text = (page: Page) => page.locator('.toasts');
 /** Rows of the test's song: 0 RHYTHM, 1 DOUBLE, 2 LEAD (free before beat 96), 3 DRUMS, 4 VOCALS. */
 const LEAD = 2;
 const DRUMS = 3;
-
-/** The program's own window: it knows the path of a file, and its file picker answers `picks`. */
-async function withShell(page: Page, picks: string[] = []): Promise<void> {
-  await page.addInitScript((paths) => {
-    (window as unknown as { kbShell: object }).kbShell = {
-      // A picture dragged out of a web page has no place on the disk.
-      pathForFile: (file: File) => (file.name.startsWith('page-') ? '' : `/files/${file.name}`),
-      pickAudio: async () => paths,
-    };
-  }, picks);
-}
-
-/** Files held over a point of the window, or let go there. True when the window took them. */
-async function files(
-  page: Page,
-  type: 'dragover' | 'drop' | 'dragleave',
-  names: string[],
-  [x, y]: [number, number],
-): Promise<boolean> {
-  return page.evaluate(
-    ({ type, names, x, y }) => {
-      const dt = new DataTransfer();
-      for (const n of names) dt.items.add(new File(['sound'], n));
-      const e = new DragEvent(type, {
-        dataTransfer: dt,
-        clientX: x,
-        clientY: y,
-        bubbles: true,
-        cancelable: true,
-      });
-      (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(e);
-      return e.defaultPrevented;
-    },
-    { type, names, x, y },
-  );
-}
 
 const at = async (page: Page, beat: number, row: number): Promise<[number, number]> => [
   await beatX(page, beat),

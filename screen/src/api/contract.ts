@@ -4,14 +4,6 @@ import type { Beats, Clip, DrumId, Song, Track } from '../../../core/src/model/t
 import { barNumber, barSpan, beatsPerBar } from '../interaction/format.ts';
 import type { HistoryResult, RecordedEvent } from './types.ts';
 
-/**
- * `track.move.toIndex` is the track's index after the move (array-move semantics). The screen
- * thinks in insertion slots 0..n between rows, so a slot below the track counts one less.
- */
-export function trackMoveIndex(fromIndex: number, slot: number): number {
-  return slot > fromIndex ? slot - 1 : slot;
-}
-
 /** `history.undo` is oldest-first, so the newest undo step is the last entry. */
 export function latestUndoGroup(history: HistoryResult | null): string | undefined {
   if (!history || history.undo.length === 0) return undefined;

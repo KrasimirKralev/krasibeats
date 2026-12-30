@@ -58,6 +58,7 @@ import {
 import { consolidateAsk, menuPlace, partToast } from './interaction/track-menu.ts';
 import { beatsPerBar, counted } from './interaction/format.ts';
 import { inSongPanel, inSync, type Action } from './interaction/keyboard.ts';
+import { rowOf, songRows } from './interaction/rows.ts';
 import { clipRefs, findClip, isRange, pruneSelection, spanOf } from './interaction/selection.ts';
 import { coarser, finer, gridStep, snapBeat } from './interaction/snap.ts';
 
@@ -354,7 +355,19 @@ export async function paste(): Promise<void> {
   const res = await (rows.length === 1
     ? run<{ created: string[] }>('clip.paste', { ...only, at })
     : run<{ created: string[] }>('range.paste', { clips: rows, at }));
-  if (res) choose({ selectedClips: res.result.created, selection: null });
+  if (!res) return;
+  // From another track to one in a closed group: that opens, or nobody saw which it is on. What was
+  // copied on the group and is back on the same tracks shows on its row.
+  const seen = songRows(s);
+  const strange = rows.find(
+    ({ trackId }) =>
+      rowOf(seen, trackId)?.open === false && !clipboard.some((c) => c.trackId === trackId),
+  );
+  choose({
+    selectedClips: res.result.created,
+    selection: null,
+    ...(strange && { revealTrack: strange.trackId }),
+  });
 }
 
 /** Ctrl+A: every clip of the song. The window's own text is never what gets selected. */
@@ -434,13 +447,15 @@ export function moveCursor(dir: -1 | 1): void {
   });
 }
 
+/** ↑ and ↓: from track to track, and a closed group is one of them (its first track is chosen). */
 export function moveTrackSelection(dir: -1 | 1): void {
   const s = song();
   if (!s || s.tracks.length === 0) return;
+  const rows = songRows(s).list.filter((row) => !row.open);
   setUi((u) => {
-    const i = s.tracks.findIndex((t) => t.id === u.selTrackId);
-    const next = s.tracks[Math.min(s.tracks.length - 1, Math.max(0, i < 0 ? 0 : i + dir))];
-    return { selTrackId: next?.id ?? null };
+    const i = rows.findIndex((row) => row.trackIds.some((id) => id === u.selTrackId));
+    const next = rows[Math.min(rows.length - 1, Math.max(0, i < 0 ? 0 : i + dir))];
+    return { selTrackId: next?.trackIds[0] ?? null };
   });
 }
 
@@ -459,6 +474,7 @@ export function openTrackMenu(
   setUi({
     selTrackId: trackId,
     ctxMenu: null,
+    groupMenu: null,
     trackMenu: { ...at, trackId },
     ...(reveal ? { revealTrack: trackId } : {}),
   });
@@ -598,6 +614,8 @@ export function escape(): void {
     (u.agentOpen && at?.closest('.agent'));
   if (u.ctxMenu) setUi({ ctxMenu: null });
   else if (u.trackMenu) setUi({ trackMenu: null });
+  else if (u.groupMenu) setUi({ groupMenu: null });
+  else if (u.groupPanel) setUi({ groupPanel: null });
   else if (u.ask) answerAsk(false);
   else if (u.songPanel && (inSongPanel(at) || (!inOther && !inSync(at))))
     setUi({ songPanel: null });
@@ -621,10 +639,14 @@ export function toggleMixer(): void {
   setMixerOpen(!ui.get().mixerOpen);
 }
 
-/** SOLO ON · CLEAR: one `track.solo {on: false}` per soloed track, in song order. */
+/** SOLO ON · CLEAR: one command for every group and every track that is soloed. */
 export async function clearSolo(): Promise<void> {
   const s = song();
   if (!s) return;
+  for (const { id } of s.groups) {
+    if (!s.session.groups[id]?.solo) continue;
+    if (!(await run('group.solo', { groupId: id, on: false }))) return;
+  }
   for (const t of s.tracks) {
     if (!s.session.tracks[t.id]?.solo) continue;
     if (!(await run('track.solo', { trackId: t.id, on: false }))) return;
