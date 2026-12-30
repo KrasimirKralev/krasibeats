@@ -245,7 +245,8 @@ effects in it, so change those before. When all the tracks have the same setting
 another, their clips can go onto one track as they are, and everything can still be changed. The
 question says which of the two it will be.
 
-- A muted track stays out of it and as it is.
+- A muted track stays out of it and as it is. Then the group stays too, and the new track in it has the
+  name of the first one that went into it.
 - `Ctrl+Z` brings the tracks back. After you opened another song or restarted the computer,
   [**EARLIER VERSIONS…**](#undo-earlier-versions-and-your-files) still has the song with all of them,
   until 20 newer versions are there.

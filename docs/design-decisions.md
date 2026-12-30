@@ -204,8 +204,8 @@ that pins it. A test is named by its file name.
 - **It ends where it is silent**, under -90 dB for as long as the longest echo. How long an effect
   rings is only guessed; the engine renders again, twice as long, until the end is silent, three times
   at the most. `renderWhole` in `core/src/export/one-track.ts` · `one-track.test.ts`
-- **The song is kept as a version before the recording takes the place of its tracks.** Undo is gone
-  once another song is opened, and somebody will want the bass a little louder the day after.
+- **The song is kept as a version before its tracks become one.** Undo is gone once another song is
+  opened, and somebody will want the bass a little louder the day after.
   `keepVersion` in `core/src/store/versions.ts` · `one-track.test.ts`
 - **A muted track stays out of MAKE ONE TRACK in the window, and the command refuses it.** It is not
   heard now, so in the recording it would be gone, or heard from then on. The window can say in its
@@ -605,7 +605,9 @@ that pins it. A test is named by its file name.
   which one plays.
 - A sync reading against the grid or drum notes cannot be used to fix.
 - Two drum tracks whose clips go onto one track: a hit there ends the ring of the hit before it on the
-  same drum, as on every drum track. Before, that ring went on under the other track.
+  same drum, and a closed hi-hat that of an open one, as on every drum track. Before, that ring went on
+  under the other track. They stay clips all the same: a recording would keep that ring, but not one
+  hit of it could be changed.
 - A limiter on one of several tracks that become one can leave a difference of about -77 dB at the
   moment when the reverb goes to sleep. It does that by itself after a tenth of a second under -78 dB,
   and the few milliseconds by which a limiter looks ahead move that moment.
