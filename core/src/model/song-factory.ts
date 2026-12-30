@@ -99,19 +99,20 @@ export function reconcileSession(song: Song, hints: Partial<Switches> = {}): voi
 
 /**
  * The session of `song`, which now has the content of another state than `now`: that of `now`, with
- * entries from `then` for what comes back. A track that is out of its group again keeps what the
- * group's M and S said, as when it leaves by a command (`leaveGroup`), and one that is back in it
- * gives up what it had got that way. So nothing begins or stops to sound, and the M of a group is
- * all there is to press.
+ * entries from `hints` for what comes back. A track that is out of its group again keeps what the
+ * group's M and S said, as when it leaves by a command (`leaveGroup`). One that is back in it gives
+ * up what it had got that way, while the group says the same, so that the M of the group is all
+ * there is to press. Nothing begins or stops to sound. `then` is the session of that state itself.
  */
 export function carrySession(
   song: Song,
   now: Pick<Song, 'tracks' | 'session'>,
   then: Switches,
+  hints: Switches = then,
 ): void {
   song.session = { ...now.session };
-  reconcileSession(song, then);
-  const { tracks } = song.session;
+  reconcileSession(song, hints);
+  const { tracks, groups } = song.session;
   const groupOf = new Map(now.tracks.map((t) => [t.id, t.groupId]));
   for (const { id, groupId } of song.tracks) {
     const left = groupOf.get(id);
@@ -119,7 +120,7 @@ export function carrySession(
     const own = { ...tracks[id]! };
     for (const flag of ['mute', 'solo'] as const) {
       const got = groupId !== undefined && then.groups[groupId]?.[flag] && !then.tracks[id]?.[flag];
-      if (got) own[flag] = false;
+      if (got && groups[groupId]?.[flag]) own[flag] = false;
       if (left !== undefined && now.session.groups[left]?.[flag]) own[flag] = true;
     }
     tracks[id] = own;
@@ -141,7 +142,7 @@ export function takeContent(song: Song, other: Song): void {
   }
   for (const [id, was] of Object.entries(session.groups))
     hints.groups[id] = { ...was, solo: false };
-  carrySession(song, now, hints);
+  carrySession(song, now, session, hints);
 }
 
 /**

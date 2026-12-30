@@ -359,6 +359,17 @@ describe('M and S of a group', () => {
     expect(own('solo')).toEqual([]);
   });
 
+  it('undo lets no track sound whose group is not silent any more', async () => {
+    const groupId = await make(['GUITAR', 'GUITAR 2'], 'A');
+    await h.run('group.mute', { groupId, on: true });
+    await h.run('track.move', { trackId: id('GUITAR 2'), toIndex: 5 });
+    await h.run('group.mute', { groupId, on: false });
+    expect(told('mute')).toEqual(['GUITAR 2']);
+    await h.run('undo');
+    expect(list()).toMatch(/^A\[GTR GTR 2\]/);
+    expect(told('mute')).toEqual(['GUITAR 2']);
+  });
+
   it('nothing begins to sound because undo takes a group apart', async () => {
     const groupId = await make(['GUITAR', 'GUITAR 2'], 'A');
     await h.run('group.mute', { groupId, on: true });
@@ -380,6 +391,25 @@ describe('M and S of a group', () => {
     await h.run('song.restoreVersion', back);
     expect(switches('A').mute).toBe(true);
     expect(own('mute')).toEqual([]);
+  });
+
+  it('an earlier version takes back the S that a track got from its group', async () => {
+    const groupId = await make(['GUITAR', 'GUITAR 2'], 'A');
+    await h.run('track.solo', { trackId: id('GUITAR'), on: true });
+    await h.run('group.solo', { groupId, on: true });
+    await h.core.saveNow();
+    const [version] = await readdir(join(h.core.songDir, 'versions'));
+    const back = { id: version!.slice('song-'.length, -'.json'.length) };
+    await h.run('group.set', { groupId, trackIds: ids('GUITAR') });
+    expect(own('solo')).toEqual(['GUITAR', 'GUITAR 2']);
+    await h.run('song.restoreVersion', back);
+    expect(told('solo')).toEqual(['GUITAR', 'GUITAR 2']);
+    expect(own('solo'), 'GUITAR had one before').toEqual(['GUITAR']);
+    // A group that comes back from the version is not on solo: its tracks keep what they have.
+    await h.run('group.remove', { groupId });
+    await h.run('song.restoreVersion', back);
+    expect(switches('A').solo).toBe(false);
+    expect(told('solo')).toEqual(['GUITAR', 'GUITAR 2']);
   });
 
   it('does not silence the files of export.stems', async () => {
