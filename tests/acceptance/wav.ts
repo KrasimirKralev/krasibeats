@@ -164,10 +164,13 @@ export function crossingRate(x: Float32Array, sampleRate: number, from: number, 
 
 /** The largest difference between two sounds of the same length, in dB below full scale. */
 export function differenceDb(a: readonly Float32Array[], b: readonly Float32Array[]): number {
+  const [here, there] = [a, b].map((sound) => sound.map((x) => x.length).join(' + '));
+  if (!here || here !== there) throw new Error(`cannot compare ${here} frames with ${there}`);
   let peak = 0;
   for (const [c, x] of a.entries()) {
     for (let i = 0; i < x.length; i++) peak = Math.max(peak, Math.abs(x[i]! - b[c]![i]!));
   }
+  if (Number.isNaN(peak)) throw new Error('cannot compare what is no number');
   return toDb(peak);
 }
 

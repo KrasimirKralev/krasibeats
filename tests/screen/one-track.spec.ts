@@ -121,10 +121,15 @@ test('answered before the song has it, the tracks go on saying so: it cannot beg
   await openApp(page, core);
   core.holdSongEvents(true);
   await ask(page, id);
+  const answered = page.waitForResponse(
+    (reply) => reply.request().postDataJSON()?.name === 'track.consolidate',
+  );
   await yes(page).click();
-  await core.waitFor('track.consolidate');
-  // The answer is there by then.
-  await page.waitForTimeout(200);
+  await (await answered).finished();
+  // Two pictures later the window has done with the answer what it does with it.
+  await page.evaluate(async () => {
+    for (let n = 0; n < 2; n++) await new Promise(requestAnimationFrame);
+  });
   await expect(page.locator('.jobbadge')).toHaveCount(3);
   await nameOf(page, id).click({ button: 'right' });
   await expect(item(page)).toBeDisabled();
