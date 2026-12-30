@@ -26,7 +26,6 @@ import { rightClickPatch } from '../interaction/context-menu.ts';
 import { beatToX, follow, xToBeat, type View } from '../interaction/coords.ts';
 import {
   DRAG_THRESHOLD,
-  LANE_H,
   clipZone,
   freeSpan,
   hopTracks,
@@ -34,12 +33,11 @@ import {
   moveDelta,
   passedThreshold,
   placeClip,
-  reorderSlot,
-  trackIndexAt,
   trimEdge,
   type ClipZone,
 } from '../interaction/drag.ts';
 import { beatsPerBar } from '../interaction/format.ts';
+import { rowAt, rowOf, slotAt, slotTop, songRows } from '../interaction/rows.ts';
 import {
   dragGroup,
   findClip,
@@ -247,6 +245,7 @@ export function Timeline({ song }: { song: Song }) {
   const [repeat, setRepeat] = useState<RepeatPreview | null>(null);
 
   const step = () => gridStep(ui.get().grid, song.timeSig);
+  const rows = songRows(song);
   const trackIds = song.tracks.map((t) => t.id);
 
   // Lane size drives culling, the grid canvas and zoom-to-fit.
@@ -270,10 +269,10 @@ export function Timeline({ song }: { song: Song }) {
   // come after the reply that chose it: the request waits for the track.
   useLayoutEffect(() => {
     const el = tracksRef.current;
-    const row = song.tracks.findIndex((t) => t.id === revealTrack);
-    if (!revealTrack || !el || row < 0) return;
-    const top = row * LANE_H;
-    const bottom = top + LANE_H;
+    const row = rowOf(rows, revealTrack);
+    if (!el || !row) return;
+    const { top } = row;
+    const bottom = top + row.height;
     if (top < el.scrollTop || bottom - top > el.clientHeight) el.scrollTop = top;
     else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight;
     setUi({ revealTrack: null });
@@ -530,8 +529,8 @@ export function Timeline({ song }: { song: Song }) {
       return;
     }
     const { x, y } = pointerPos(e);
-    const row = trackIndexAt(y, LANE_H, song.tracks.length);
-    if (row < 0 || y > song.tracks.length * LANE_H) {
+    const row = rowAt(rows, y);
+    if (row < 0 || y > rows.height) {
       setUi({
         cursor: Math.max(0, snapBeat(xToBeat(view, x), step(), ui.get().snap)),
         selection: null,
@@ -631,7 +630,7 @@ export function Timeline({ song }: { song: Song }) {
         Math.abs(far) < DRAG_THRESHOLD
           ? 0
           : moveDelta(grabbed.start, far / view.pxPerBeat, minStart, step(), u.snap);
-      g.rows = trackIndexAt(y, LANE_H, song.tracks.length) - g.fromRow;
+      g.rows = (rows.list[rowAt(rows, y)]?.index ?? g.fromRow) - g.fromRow;
       const group = clipIds.map((clipId) => ({ clipId, row: shown(clipId)?.row ?? -1 }));
       const tracks = hopTracks(song.tracks, group, g.rows);
       const [toTrackId = null, ...others] = new Set(Object.values(tracks ?? {}));
@@ -643,7 +642,7 @@ export function Timeline({ song }: { song: Song }) {
       const to = trimEdge(g.clip, g.edge, edgeBeat + (x - g.x0) / view.pxPerBeat, step(), u.snap);
       setUi({ drag: { kind: 'trim', clipId: g.clip.id, edge: g.edge, to } });
     } else if (g.kind === 'select') {
-      const row = trackIndexAt(y, LANE_H, song.tracks.length);
+      const row = rowAt(rows, y);
       const sel = rangeSelection(g.beat0, xToBeat(view, x), g.row0, row, trackIds, step(), u.snap);
       setUi({
         selection: sel,
@@ -656,7 +655,7 @@ export function Timeline({ song }: { song: Song }) {
 
   const click = (g: Extract<Gesture, { kind: 'pending' }>) => {
     const u = ui.get();
-    const track = song.tracks[g.row];
+    const selTrackId = rows.list[g.row]?.trackIds[0] ?? null;
     const beat = Math.max(0, snapBeat(g.beat0, step(), u.snap));
     const adds = g.shift || g.ctrl;
     if (g.clipId) {
@@ -664,12 +663,12 @@ export function Timeline({ song }: { song: Song }) {
       setUi({
         selectedClips,
         picked: adds ? selectedClips : null,
-        selTrackId: track?.id ?? null,
+        selTrackId,
         selection: null,
         ...(g.zone === 'body' ? { cursor: beat } : {}),
       });
     } else if (!adds || u.selectedClips.length === 0) {
-      setUi({ cursor: beat, selTrackId: track?.id ?? null, selection: null, selectedClips: [] });
+      setUi({ cursor: beat, selTrackId, selection: null, selectedClips: [] });
     }
   };
 
@@ -738,13 +737,12 @@ export function Timeline({ song }: { song: Song }) {
     // In the middle of a drag the right button does nothing.
     if (gesture.current) return;
     const { x, y } = pointerPos(e);
-    const row = trackIndexAt(y, LANE_H, song.tracks.length);
-    const inRows = row >= 0 && y <= song.tracks.length * LANE_H;
+    const row = y <= rows.height ? rows.list[rowAt(rows, y)] : undefined;
     const clipEl = (e.target as Element).closest<HTMLElement>('[data-clip-id]');
     const u = ui.get();
     const rawBeat = Math.max(0, xToBeat(view, x));
     const hit = {
-      trackId: (inRows ? song.tracks[row]?.id : null) ?? null,
+      trackId: row?.trackIds[0] ?? null,
       beat: Math.max(0, snapBeat(rawBeat, step(), u.snap)),
       rawBeat,
       clipId: clipEl?.dataset.clipId ?? null,
@@ -769,8 +767,8 @@ export function Timeline({ song }: { song: Song }) {
       return;
     }
     const { x, y } = pointerPos(e);
-    const track = song.tracks[trackIndexAt(y, LANE_H, song.tracks.length)];
-    if (!track || track.kind !== 'drums' || y > song.tracks.length * LANE_H) return;
+    const track = song.tracks[rows.list[rowAt(rows, y)]?.index ?? -1];
+    if (!track || track.kind !== 'drums' || y > rows.height) return;
     // An empty spot on a drum track: a new clip of four bars, or as long as there is room.
     const bar = beatsPerBar(song.timeSig);
     const beat = Math.max(0, xToBeat(view, x));
@@ -807,9 +805,9 @@ export function Timeline({ song }: { song: Song }) {
       on: false,
     });
   };
-  const slotAt = (e: PointerEvent) => {
+  const slotUnder = (e: PointerEvent) => {
     const top = headRef.current?.getBoundingClientRect().top ?? 0;
-    return reorderSlot(e.clientY - top, LANE_H, song.tracks.length);
+    return slotAt(rows, e.clientY - top);
   };
   const onHeadPointerMove = (e: PointerEvent<HTMLDivElement>) => {
     if (!reorder || reorder.id !== e.pointerId) return;
@@ -822,7 +820,7 @@ export function Timeline({ song }: { song: Song }) {
     // Captured only once it is a drag: a click or a double-click keeps its own target (the
     // name's rename), and the drag goes on when the pointer leaves the header column.
     if (!reorder.on) e.currentTarget.setPointerCapture(e.pointerId);
-    const slot = slotAt(e);
+    const slot = slotUnder(e);
     if (!reorder.on || slot !== reorder.slot) setReorder({ ...reorder, slot, on: true });
   };
   const onHeadPointerUp = (e: PointerEvent<HTMLDivElement>) => {
@@ -832,7 +830,7 @@ export function Timeline({ song }: { song: Song }) {
     // The rows of now: tracks may have come or gone since the press.
     const { trackId } = reorder;
     const from = song.tracks.findIndex((t) => t.id === trackId);
-    const toIndex = trackMoveIndex(from, slotAt(e));
+    const toIndex = trackMoveIndex(from, slotUnder(e));
     if (from >= 0 && toIndex !== from) void run('track.move', { trackId, toIndex });
   };
 
@@ -845,11 +843,11 @@ export function Timeline({ song }: { song: Song }) {
         : ('rec' as const)
       : null;
   const blockTracks = takeView ? takeView.tracks.filter((id) => !takeView.landed.includes(id)) : [];
-  const contentH = Math.max(lanesH, song.tracks.length * LANE_H);
-  const selRow = song.tracks.findIndex((t) => t.id === selTrackId);
-  const selRows = selection
-    ? selection.trackIds.map((id) => trackIds.indexOf(id)).filter((i) => i >= 0)
-    : [];
+  const contentH = Math.max(lanesH, rows.height);
+  const cursorRow = rowOf(rows, selTrackId);
+  const selRows = rows.list.filter((r) =>
+    r.trackIds.some((id) => selection?.trackIds.includes(id)),
+  );
   const selX0 = selection ? beatToX(view, selection.start) : 0;
   const selX1 = selection ? beatToX(view, selection.end) : 0;
   const hasLoop = loop.on && loop.end > loop.start;
@@ -940,7 +938,9 @@ export function Timeline({ song }: { song: Song }) {
                 onHeaderPointerDown={onHeaderPointerDown}
               />
             ))}
-            {reorder?.on && <div className="reorderline" style={{ top: reorder.slot * LANE_H }} />}
+            {reorder?.on && (
+              <div className="reorderline" style={{ top: slotTop(rows, reorder.slot) }} />
+            )}
           </div>
           <div
             className="lanes"
@@ -1036,16 +1036,16 @@ export function Timeline({ song }: { song: Song }) {
               selX1 > selX0 &&
               selRows.map((row) => (
                 <div
-                  key={row}
+                  key={row.index}
                   className="selrect"
-                  style={{ left: selX0, width: selX1 - selX0, top: row * LANE_H, height: LANE_H }}
+                  style={{ left: selX0, width: selX1 - selX0, top: row.top, height: row.height }}
                 />
               ))}
             <ImportDrop song={song} view={view} width={laneWidth} />
-            {selRow >= 0 && (
+            {cursorRow && (
               <div
                 className="cursorline"
-                style={{ left: beatToX(view, cursor) - 1, top: selRow * LANE_H + 1 }}
+                style={{ left: beatToX(view, cursor) - 1, top: cursorRow.top + 1 }}
               />
             )}
           </div>

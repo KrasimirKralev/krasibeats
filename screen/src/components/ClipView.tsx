@@ -2,7 +2,7 @@ import { useEffect, useState, type PointerEvent } from 'react';
 import type { Beats, Clip, Track } from '../../../core/src/model/types.ts';
 import { run, setUi, ui, useStore } from '../api/store.ts';
 import { beatToX, type View } from '../interaction/coords.ts';
-import { LANE_H } from '../interaction/drag.ts';
+import { LANE_H } from '../interaction/rows.ts';
 import { ClipFades, FADES_MIN_W, useFades } from './ClipFades.tsx';
 import { ClipName } from './ClipName.tsx';
 import { Waveform } from './Waveform.tsx';

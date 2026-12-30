@@ -12,8 +12,6 @@ import {
   passedThreshold,
   pastThreshold,
   placeClip,
-  reorderSlot,
-  trackIndexAt,
   trimEdge,
   trimmedSpan,
   MIN_CLIP_BEATS,
@@ -223,25 +221,6 @@ describe('drops of the same clip', () => {
       ],
     } as unknown as Song;
     expect(dropsLeft([drop(8), other], song, 8)).toEqual([drop(8)]);
-  });
-});
-
-describe('rows', () => {
-  it('finds the track under y and clamps', () => {
-    expect(trackIndexAt(0, 85, 5)).toBe(0);
-    expect(trackIndexAt(84, 85, 5)).toBe(0);
-    expect(trackIndexAt(85, 85, 5)).toBe(1);
-    expect(trackIndexAt(9999, 85, 5)).toBe(4);
-    expect(trackIndexAt(-20, 85, 5)).toBe(0);
-    expect(trackIndexAt(10, 85, 0)).toBe(-1);
-  });
-
-  it('finds the insertion slot between rows for reordering', () => {
-    expect(reorderSlot(10, 85, 5)).toBe(0);
-    expect(reorderSlot(50, 85, 5)).toBe(1);
-    expect(reorderSlot(300, 85, 5)).toBe(4);
-    expect(reorderSlot(1000, 85, 5)).toBe(5);
-    expect(reorderSlot(-40, 85, 5)).toBe(0);
   });
 });
 
