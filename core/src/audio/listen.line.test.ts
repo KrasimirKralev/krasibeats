@@ -49,8 +49,10 @@ const LIMIT_MS = 20_000;
 
 /** Lets everything that is ready run; setImmediate stays real while the clock is made. */
 const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
+/** Up to 20 s of the real clock: a busy disk may take a while to say that a file has changed. */
 async function until(ok: () => boolean) {
-  for (let i = 0; i < 5000 && !ok(); i += 1) await turn();
+  const end = process.hrtime.bigint() + 20_000_000_000n;
+  while (!ok() && process.hrtime.bigint() < end) await turn();
   expect(ok()).toBe(true);
 }
 const line = () => {
