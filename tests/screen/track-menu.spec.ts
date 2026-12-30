@@ -338,6 +338,14 @@ test('the keyboard opens it too: the menu key on a track name', async ({ page, c
   expect(at.x).toBeLessThanOrEqual(head.x + head.width);
   expect(at.y).toBeGreaterThanOrEqual(head.y);
   expect(at.y).toBeLessThanOrEqual(head.y + head.height);
+  // Closed by a key, the focus is back on the name: from there the keyboard goes on.
+  for (const key of ['Escape', 'Tab']) {
+    await page.keyboard.press(key);
+    await expect(menu(page)).toHaveCount(0);
+    await expect(page.locator('[data-track-name="t24"]')).toBeFocused();
+    await page.keyboard.press('Shift+F10');
+    await expect(menu(page)).toBeVisible();
+  }
 });
 
 test.describe('in the smallest window', () => {

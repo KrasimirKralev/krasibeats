@@ -40,6 +40,8 @@ export function MenuShell({ at, up = false, label, opener, start, onClose, child
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const close = useRef(onClose);
   close.current = onClose;
+  /** Where the focus was when it opened: Esc gives it back, and the keys go on from there. */
+  const before = useRef<Element | null>(null);
 
   const begin = () => {
     const from = start?.current;
@@ -60,6 +62,7 @@ export function MenuShell({ at, up = false, label, opener, start, onClose, child
       left: Math.max(8, Math.min(at.x, window.innerWidth - width - 12)),
       top: Math.max(8, up ? at.y - height : Math.min(at.y, window.innerHeight - height - 12)),
     });
+    if (!el.contains(document.activeElement)) before.current = document.activeElement;
     begin();
   }, [at, up]);
 
@@ -117,8 +120,11 @@ export function MenuShell({ at, up = false, label, opener, start, onClose, child
     else if (e.key === 'ArrowUp') go(i < 0 ? -1 : i - 1);
     else if (e.key === 'Home') go(0);
     else if (e.key === 'End') go(-1);
-    else if (e.key === 'Escape' || e.key === 'Tab') onClose();
-    else if (e.key === 'Enter' || HELD.has(e.key)) return;
+    else if (e.key === 'Escape' || e.key === 'Tab') {
+      onClose();
+      // One that hangs from a button gives it to that button itself.
+      if (!opener) (before.current as HTMLElement | null)?.focus({ preventScroll: true });
+    } else if (e.key === 'Enter' || HELD.has(e.key)) return;
     else {
       // Not a menu key: it is a shortcut (Ctrl+V, Space…), which the menu must not swallow.
       onClose();
