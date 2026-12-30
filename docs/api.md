@@ -209,7 +209,7 @@ is new to it goes to its end. `color` is as in `track.setColor`.
 `group.remove`: the tracks stay where they are and sound as before. An M or S that was on for the
 group is then on for each of them, so nothing begins or stops to sound. The same goes for a single
 track that leaves its group, by a command or by undo. An undo that puts it back takes that M or S
-away again.
+away again, as long as the one of the group is on.
 
 `group.move`: `toIndex` counts the tracks that are not in the group. In the middle of another group
 it goes below that one.

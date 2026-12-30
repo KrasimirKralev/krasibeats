@@ -100,8 +100,7 @@ export function openClipMenu(): boolean {
   const ref = refOf(u.selectedClips.at(-1) ?? '');
   if (!ref) return false;
   const { clip, track } = ref;
-  const view = viewShowing(u.view, clip.start, clip.start + clip.length, u.laneWidth);
-  moveView(view);
+  moveView(viewShowing(u.view, clip.start, clip.start + clip.length, u.laneWidth));
   setUi({ revealTrack: track.id, trackMenu: null, groupMenu: null });
   // The track list scrolls in the next paint: only then is the clip where the menu goes. A closed
   // group opens first, and that takes until the core has said so.
@@ -115,7 +114,7 @@ export function openClipMenu(): boolean {
     if (!el || !lanes) return;
     const box = el.getBoundingClientRect();
     const room = lanes.getBoundingClientRect();
-    const x0 = room.left + beatToX(view, clip.start);
+    const x0 = room.left + beatToX(now.view, refOf(clip.id)?.clip.start ?? clip.start);
     const at = menuPlace(0, 0, {
       left: Math.max(x0, room.left),
       right: Math.min(box.right, room.right),

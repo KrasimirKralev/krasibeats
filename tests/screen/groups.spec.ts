@@ -548,7 +548,7 @@ test('the menu key opens the menu of a clip in a closed group once that is open'
   await drag(page, [x, y], [await beatX(page, 80), y]);
   await page.keyboard.press('Control+c');
   await core.waitFor('range.copy');
-  await page.mouse.click(await beatX(page, 140), y);
+  await page.mouse.click(await beatX(page, 100), y);
   await page.keyboard.press('Control+v');
   await expect(page.locator(`[data-lane="${id}"] .gbar.sel`)).toHaveCount(2);
 
@@ -559,9 +559,15 @@ test('the menu key opens the menu of a clip in a closed group once that is open'
   await core.waitFor('group.open');
   await page.waitForTimeout(100);
   await expect(menu).toHaveCount(0);
+  // Meanwhile the hand moves the song on: the menu comes where the clip is then.
+  await page.mouse.move(await beatX(page, 100), y);
+  await page.mouse.wheel(300, 0);
   core.holdCommand('group.open', false);
   await expect(menu).toBeVisible();
   await expect(headers(page)).toHaveCount(5);
+  const at = (await menu.boundingBox())!;
+  const on = (await page.locator('.lanes .clip.sel').last().boundingBox())!;
+  expect(Math.abs(at.x - on.x)).toBeLessThan(40);
 });
 
 test('a take on a track in a closed group shows on the row of the group', async ({
