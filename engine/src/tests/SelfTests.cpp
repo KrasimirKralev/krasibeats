@@ -1631,6 +1631,14 @@ public:
             expectEquals (chooseOutputs (made, us, {}, "Audio").ports.size(), 2, "the desktop leaves out who made a sink");
         }
 
+        beginTest ("names that differ only in capitals are two devices, as in JACK");
+        {
+            const std::vector<PlaybackPort> sinks { { "Mix:playback_FL", false }, { "Mix:playback_FR", false },
+                                                    { "mix:playback_FL", false }, { "mix:playback_FR", false } };
+            expect (chooseOutputs (sinks, us, "Mix:", {}).ports == juce::StringArray { "Mix:playback_FL", "Mix:playback_FR" });
+            expect (chooseOutputs (sinks, us, "mix:", {}).ports == juce::StringArray { "mix:playback_FL", "mix:playback_FR" });
+        }
+
         beginTest ("a device comes before a virtual sink of the same name");
         {
             const std::vector<PlaybackPort> twins { { "Box:playback_FL", false }, { "Box:playback_FR", false }, { "Box:playback_AUX0", true } };
@@ -1747,6 +1755,22 @@ public:
 
         expectEquals (te.request ("hello")["output"]["port"].toString(), juce::String ("Living room TV:playback_1"));
 
+        beginTest ("a move is done when the delay of its output is known");
+        const auto tablet = [&te] (bool settled)
+        {
+            te.request ("virtual.output", args ({ { "match", "Tablet:" }, { "on", true }, { "settled", settled } }));
+        };
+        tablet (false);
+        const auto last = (int) te.request ("output.set", args ({ { "match", "Tablet:" } }))["move"];
+        now = te.request ("hello")["output"];
+        expectEquals (now["port"].toString(), juce::String ("Tablet:playback_1"));
+        expect (! (bool) now["ready"] && (int) now["move"] == last - 1, json::stringify (now));
+        tablet (true);
+        now = te.request ("hello")["output"];
+        expect ((bool) now["ready"] && (int) now["move"] == last, json::stringify (now));
+        te.request ("output.set", toTv());
+        TestEngine::pump();
+
         beginTest ("an output that goes away, and one that is back, is an event");
         te.events.clear();
         te.request ("virtual.output", args ({ { "match", "Living room TV:" }, { "on", false } }));
@@ -1798,6 +1822,44 @@ public:
         expect ((bool) live.request ("record.start", take())["ok"]);
         TestEngine::wait (0.2);
         expectEquals (live.request ("record.stop")["takes"].size(), 1);
+
+        beginTest ("no take goes on with an output that came back while it was made ready");
+        live.request ("virtual.output", args ({ { "match", "Living room TV:" }, { "on", false } }));
+        TestEngine::pump();
+        const auto third = testRoot().getChildFile ("audio/output-move-third.wav");
+        again.set (0, args ({ { "trackId", "g" }, { "input", "in1" }, { "file", third.getFullPathName() } }));
+        live.driver().afterNextLook ([&live] { live.driver().setOutputPlugged ("Living room TV:", true, false); });
+        const auto stale = live.request ("record.start", take());
+        expect (! (bool) stale["ok"]);
+        expect (stale["error"].toString().startsWith ("the output was only just connected"), json::stringify (stale));
+        TestEngine::wait (0.1);
+        now = live.request ("status");
+        expect (! (bool) now["recording"] && ! (bool) now["playing"], json::stringify (now));
+        expect (! third.existsAsFile(), "what it had written is gone");
+        tv (true);
+        expect ((bool) live.request ("record.start", take())["ok"]);
+        TestEngine::wait (0.2);
+        expectEquals (live.request ("record.stop")["takes"].size(), 1);
+
+        beginTest ("a take that is stopped before its first block does not play on");
+        for (int i = 0; i < 5; ++i)
+        {
+            third.deleteFile();
+            expect ((bool) live.request ("record.start", take())["ok"]);
+            live.request ("record.stop");
+            TestEngine::wait (0.1);
+            now = live.request ("status");
+            expect (! (bool) now["recording"] && ! (bool) now["playing"], json::stringify (now));
+            live.request ("transport.stop");
+        }
+
+        beginTest ("a take goes on without a sound when its output goes away while it is made ready");
+        third.deleteFile();
+        live.driver().afterNextLook ([&live] { live.driver().setOutputPlugged ("Living room TV:", false); });
+        expect ((bool) live.request ("record.start", take())["ok"]);
+        TestEngine::wait (0.2);
+        expectEquals (live.request ("record.stop")["takes"].size(), 1);
+        tv (true);
 
         beginTest ("a client that lags behind misses numbers only, no change");
         live.certain.clear();

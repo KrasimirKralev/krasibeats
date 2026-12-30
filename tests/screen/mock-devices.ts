@@ -18,6 +18,8 @@ type Sound = Omit<DevicesReply, 'inUse'> & {
   outputOk?: boolean;
   /** So long after the answer comes the engine's own word: the two travel different ways. */
   wordMs?: number;
+  /** So long after it comes the word that the engine went, which is on the same way. */
+  goneMs?: number;
 };
 
 const sounds = new WeakMap<MockCore, Sound>();
@@ -85,7 +87,8 @@ export function deviceHandlers(kit: MockKit): MockHandlers {
   };
   return {
     'audio.devices': () => {
-      const { device: _device, deviceOk, outputOk, wordMs: _wordMs, ...reply } = soundOf(core);
+      const { device: _device, deviceOk, outputOk, ...sound } = soundOf(core);
+      const { wordMs: _wordMs, goneMs: _goneMs, ...reply } = sound;
       const input = deviceOk ? taken(core, 'input')?.name : undefined;
       const output = outputOk ? taken(core, 'output')?.name : undefined;
       return { ...reply, inUse: { ...(input ? { input } : {}), ...(output ? { output } : {}) } };
@@ -105,8 +108,11 @@ export function deviceHandlers(kit: MockKit): MockHandlers {
       setSound(core, a);
       if (!soundOf(core).canRestart)
         return { restarted: false, note: 'Saved. Start the sound engine again to use it' };
-      tellEngine(core, { connected: false, deviceOk: false });
+      const { goneMs } = soundOf(core);
+      const tellGone = () => tellEngine(core, { connected: false, deviceOk: false });
+      if (goneMs === undefined) tellGone();
       await new Promise((r) => setTimeout(r, 300));
+      if (goneMs !== undefined) setTimeout(tellGone, goneMs);
       const device = taken(core, 'input')?.name;
       setSound(core, { deviceOk: device !== undefined, ...(device ? { device } : {}) });
       tellDone();

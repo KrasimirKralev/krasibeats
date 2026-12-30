@@ -111,7 +111,7 @@ export class FakeEngine extends EventEmitter<EngineEvents> implements Engine {
   private outputAsked = 0;
   /** How often it was started: a move that was asked for before ends with that start. */
   private starts = 0;
-  /** The last move that is done. */
+  /** Where the sound goes, and the last move that is done: the delay is known by then. */
   private output = { match: '', move: 0 };
   private rec: Recording | null = null;
 
@@ -271,7 +271,9 @@ export class FakeEngine extends EventEmitter<EngineEvents> implements Engine {
         else this.outputsAway.add(req.match);
         if (req.settled === false) this.outputsWaking.add(req.match);
         else this.outputsWaking.delete(req.match);
-        if (req.match === this.output.match) this.emitOutput();
+        if (req.match !== this.output.match) return {};
+        this.settleOutput();
+        this.emitOutput();
         return {};
       case 'virtual.midi':
         this.rec?.midi.push(...req.events);
@@ -291,12 +293,17 @@ export class FakeEngine extends EventEmitter<EngineEvents> implements Engine {
     const done = () => {
       // Another one was asked for meanwhile: that one is told.
       if (this.outputAsked !== move || this.starts !== starts || !this.isConnected) return;
-      this.output = { match, move };
+      this.output.match = match;
+      this.settleOutput();
       this.emitOutput();
     };
     if (this.moved) void this.moved.then(() => setImmediate(done));
     else done();
     return { move };
+  }
+
+  private settleOutput(): void {
+    if (!this.outputsWaking.has(this.output.match)) this.output.move = this.outputAsked;
   }
 
   private outputState(): OutputState {

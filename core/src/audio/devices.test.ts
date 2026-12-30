@@ -398,6 +398,31 @@ describe('the sound devices of this PC', () => {
     }
   });
 
+  it('tells two devices apart whose names differ only in capitals', () => {
+    const dump = new DumpBuilder();
+    const add = (name: string, description: string, physical: boolean) =>
+      dump.node({
+        mediaClass: 'Audio/Sink',
+        name,
+        description,
+        channels: ['FL', 'FR'],
+        physical,
+      });
+    add('box_a', 'Box', true);
+    add('box_b', 'BOX', true);
+    add('mix_a', 'Mix', false);
+    add('mix_b', 'mix', false);
+    const list = dump.build();
+    const { outputs } = readAudioGraph(list);
+    for (const { id, match, twin } of outputs) {
+      expect([id, twin]).toEqual([id, undefined]);
+      const own = [`${id} playback_FL`, `${id} playback_FR`];
+      expect(enginePicks(list, 'output', match)).toEqual(own);
+    }
+    // The status bar writes them in capitals.
+    expect(outputs.map((d) => d.short)).toEqual(['Box', 'BOX (2)', 'Mix', 'mix (2)']);
+  });
+
   it('does not offer the silent sink of a PC without sound cards', () => {
     const dump = new DumpBuilder();
     dump.node({

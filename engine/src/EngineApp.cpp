@@ -681,7 +681,9 @@ juce::var EngineApp::recordStart (const juce::var& request)
     require (driver->isDeviceOk(), "the audio interface is not connected");
     // In this order: the driver may connect another output at any time, and then it is not known.
     const auto adjustment = recordAdjustment();
-    require (driver->getOutput().known, "the output was only just connected, try again in a moment");
+    const auto output = driver->getOutput();
+    const juce::String justConnected = "the output was only just connected, try again in a moment";
+    require (output.known, justConnected);
     auto& tc = edit->getTransport();
     tc.stop (false, false);
     tc.ensureContextAllocated();
@@ -761,16 +763,22 @@ juce::var EngineApp::recordStart (const juce::var& request)
     tc.removeListener (this);
     prerollPunch.reset();
 
+    // Making it ready took a moment, in which an output may have come back. Its delay is not the
+    // one that the take is put right by. One that went away changes nothing: nobody hears it.
+    const auto now = driver->getOutput();
+    const bool otherOutput = ! now.known || (now.ok() && now.port != output.port);
+
     // Tracktion refuses some takes (a loop under 2 s) with only a warning: undo the set-up so
     // the core never shows a take that is not running.
-    if (! tc.isRecording())
+    if (otherOutput || ! tc.isRecording())
     {
         const bool shortLoop = tc.looping.get() && tc.getLoopRange().getLength() < te::TimeDuration::fromSeconds (2.0);
-        tc.stop (false, false);
+        endTake (true);
         recordRequested = false;
         recording.clear();
         behaviour->clearRecordingFiles();
         applyInputRouting();
+        require (! otherOutput, justConnected);
         throw RequestError (shortLoop ? "The loop is shorter than 2 seconds. Make it longer or turn the loop off to record."
                                       : "Recording could not start.");
     }
@@ -807,6 +815,22 @@ void EngineApp::recordingAboutToStart (te::InputDeviceInstance& inst, te::EditIt
     prerollPunch = preroll;
 }
 
+// Tracktion leaves the start of a take to the next block of sound, and a stop that comes before it
+// does not take that back: the song would play on. It goes with the playback context.
+void EngineApp::endTake (bool throwAway)
+{
+    auto& tc = edit->getTransport();
+    auto* ctx = edit->getCurrentPlaybackContext();
+    const bool notBegun = ctx != nullptr && ctx->isPlayPending();
+    tc.stop (throwAway && tc.isRecording(), false);
+
+    if (notBegun)
+    {
+        tc.freePlaybackContext();
+        tc.ensureContextAllocated();
+    }
+}
+
 juce::var EngineApp::recordStop (const juce::String& reason)
 {
     auto result = json::object();
@@ -817,7 +841,7 @@ juce::var EngineApp::recordStop (const juce::String& reason)
         auto& tc = edit->getTransport();
         const bool wasLooping = tc.looping.get();
         const auto loopRange = tc.getLoopRange();
-        tc.stop (false, false);
+        endTake (false);
         edit->dispatchPendingUpdatesSynchronously();
 
         for (auto& rt : recording)

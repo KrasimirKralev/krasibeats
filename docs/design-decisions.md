@@ -375,7 +375,8 @@ that pins it. A test is named by its file name.
 - **A device is offered only when the engine can take it.** The engine finds ports by a piece of
   their name, so each device's text is tried against every port of the computer first, and two
   devices with the same name are marked, since it may use one channel of each. A text that ends with
-  a colon is a whole name: "Audio:" is never "Acme Audio:". An output made of others, like two
+  a colon is a whole name, letter for letter: "Audio:" is never "Acme Audio:", and "Mix:" and "mix:"
+  are two devices, or the engine would take one channel of each. An output made of others, like two
   screens that play the same, has no hardware port: the engine takes it by its whole name and only
   when no hardware port has that name. `core/src/audio/devices.ts`,
   `engine/src/OutputRouting.h` · `devices.test.ts`, `SelfTests.cpp`
@@ -385,8 +386,9 @@ that pins it. A test is named by its file name.
   refused until then, and a move is refused during a take. What the server tells at once can be a
   guess, since a speaker that has to wake up tells its own delay late: it counts after 1.5 s, a later
   word after half a second without change. An output that is back by itself is measured in the same
-  way, and because it can come while a take is being prepared, the engine refuses as well. The core
-  listens before it asks, because the report can overtake the answer.
+  way, and because it can come while a take is being prepared, the engine looks once more when the
+  take runs, and throws it away. The core listens before it asks, because the report can overtake
+  the answer.
   `engine/src/JackDriver.cpp`, `engine/src/OutputRouting.h`, `core/src/audio/device-service.ts` ·
   `SelfTests.cpp`, `output-move.test.ts`
 - **The engine says where its sound goes; the core does not work it out from the choice.** Another
@@ -394,8 +396,9 @@ that pins it. A test is named by its file name.
   panel. `engine/src/EngineApp.cpp` · `output-menu.spec.ts`
 - **A change of device is over in the window when the engine has said so too.** The answer to the
   command and the engine's own word come over two connections, and either may be the first: "Sound
-  engine offline" or the old name flashed up in between. `screen/src/actions-devices.ts` ·
-  `output-menu.spec.ts`
+  engine offline" or the old name flashed up in between. The window counts how often it saw the
+  engine come back, because before a new start it looks as connected as after it.
+  `screen/src/actions-devices.ts` · `output-menu.spec.ts`
 - **A core that lags far behind the engine misses positions and meters, never a change.** Those say
   it all again a moment later. A lost "its delay is known now" would refuse every take until the
   output changes once more. `engine/src/EngineApp.cpp`, `engine/src/SocketServer.cpp` ·

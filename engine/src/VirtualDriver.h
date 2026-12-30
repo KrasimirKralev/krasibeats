@@ -38,6 +38,8 @@ public:
     // The output of that name is away until it is plugged in again, like a speaker out of reach.
     // Not settled: it is there and its delay is not known yet, like a speaker that wakes up.
     void setOutputPlugged (const juce::String& match, bool plugged, bool settled = true);
+    // Runs once, right after the next look at the output: what may happen before the one after it.
+    void afterNextLook (std::function<void()>);
     void setCallbackBlock (int frames); // like a JACK server running a smaller period than we prepared
     void setInput (int channel, bool sine, double hz, float amp);
     void addMidi (double secondsFromNow, int note, int velocity);
@@ -90,8 +92,9 @@ private:
 
     mutable std::mutex outputLock;
     juce::String outputMatch;
-    int outputMoves = 0;
+    int outputAsked = 0, outputMoved = 0; // the last setOutputMatch(), and the last that is done
     juce::StringArray outputsAway, outputsWaking;
+    mutable std::function<void()> afterLook;
 
     std::mutex midiLock;
     std::vector<PendingMidi> pendingMidi;

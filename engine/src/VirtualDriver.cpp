@@ -90,10 +90,27 @@ void VirtualDriver::setReportedLatency (int samples)
 // Every name is an output of this card, unless a test said that it is away.
 OutputInfo VirtualDriver::getOutput() const
 {
+    OutputInfo now;
+    std::function<void()> then;
+    {
+        std::lock_guard<std::mutex> lock (outputLock);
+        const auto device = outputMatch.isEmpty() ? juce::String ("Virtual output:") : outputMatch;
+        now.port = outputsAway.contains (outputMatch) ? juce::String() : device + "playback_1";
+        now.move = outputMoved;
+        now.known = ! outputsWaking.contains (outputMatch);
+        std::swap (then, afterLook);
+    }
+
+    if (then)
+        then();
+
+    return now;
+}
+
+void VirtualDriver::afterNextLook (std::function<void()> then)
+{
     std::lock_guard<std::mutex> lock (outputLock);
-    const auto device = outputMatch.isEmpty() ? juce::String ("Virtual output:") : outputMatch;
-    const auto port = outputsAway.contains (outputMatch) ? juce::String() : device + "playback_1";
-    return { port, outputMoves, ! outputsWaking.contains (outputMatch) };
+    afterLook = std::move (then);
 }
 
 int VirtualDriver::setOutputMatch (const juce::String& match)
@@ -102,7 +119,10 @@ int VirtualDriver::setOutputMatch (const juce::String& match)
     {
         std::lock_guard<std::mutex> lock (outputLock);
         outputMatch = match;
-        move = ++outputMoves;
+        move = ++outputAsked;
+
+        if (! outputsWaking.contains (match))
+            outputMoved = move;
     }
 
     if (onOutputChanged)
@@ -124,6 +144,9 @@ void VirtualDriver::setOutputPlugged (const juce::String& match, bool plugged, b
 
         if (! settled)
             outputsWaking.add (match);
+
+        if (! outputsWaking.contains (outputMatch))
+            outputMoved = outputAsked;
     }
 
     if (! (getOutput() == before) && onOutputChanged)

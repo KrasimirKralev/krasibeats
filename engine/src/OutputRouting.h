@@ -13,10 +13,11 @@ struct PlaybackPort
 };
 
 // What --input-match and --output-match mean. A text that ends like a client's name ("Audio:") is
-// that whole name, so "Acme Audio:" is another device. Any other text is looked for anywhere.
+// that whole name, letter for letter, so "Acme Audio:" and "AUDIO:" are other devices. Any other
+// text is looked for anywhere, in capitals or not.
 inline bool matchesPort (const juce::String& port, const juce::String& match)
 {
-    return match.endsWithChar (':') ? port.startsWithIgnoreCase (match) : port.containsIgnoreCase (match);
+    return match.endsWithChar (':') ? port.startsWith (match) : port.containsIgnoreCase (match);
 }
 
 // The desktop tells the default sink's own name only. A sink that an application made has that

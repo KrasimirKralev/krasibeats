@@ -141,6 +141,20 @@ describe('FakeEngine', () => {
     expect(heard.slice(1).map((e) => e.event === 'output' && e.ok)).toEqual([false, true]);
   });
 
+  it('is done with a move once the delay of the new output is known', async () => {
+    await started();
+    const heard: EngineEvent[] = [];
+    engine.on('event', (event) => {
+      if (event.event === 'output') heard.push(event);
+    });
+    await engine.request({ type: 'virtual.output', match: 'Box:', on: true, settled: false });
+    expect(await engine.request({ type: 'output.set', match: 'Box:' })).toEqual({ move: 1 });
+    await waitFor(() => heard.length === 1);
+    expect(heard[0]).toMatchObject({ ready: false, port: 'Box:playback_1', move: 0 });
+    await engine.request({ type: 'virtual.output', match: 'Box:', on: true });
+    expect(heard[1]).toMatchObject({ ready: true, port: 'Box:playback_1', move: 1 });
+  });
+
   it('says nothing of a move that was asked for before it started again', async () => {
     await started();
     const heard: EngineEvent[] = [];

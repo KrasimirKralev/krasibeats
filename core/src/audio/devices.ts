@@ -2,7 +2,7 @@
 // text that makes the engine take it.
 //
 // The engine knows a device only by its JACK port names, `<node.description>:<port.name>`: it takes
-// the hardware ports whose name contains a text, sorts them without case and uses the first two
+// the hardware ports that a text means, sorts them without case and uses the first two
 // (engine/src/JackDriver.cpp, OutputRouting.h). So a device is offered only when it has hardware
 // ports, and its text is tried against every port of this PC before it is used. An output may also
 // be a sink made of others, like two screens that play the same: the engine takes it by its whole
@@ -262,11 +262,13 @@ const jackPorts = (nodes: Node[]): string[] =>
 
 /**
  * Whether `match` means this JACK port, as the engine reads it (`matchesPort` in OutputRouting.h).
- * A text that ends like a client's name is that whole name: "Audio:" is not "Acme Audio:".
+ * A text that ends like a client's name is that whole name, letter for letter: "Audio:" is neither
+ * "Acme Audio:" nor "AUDIO:".
  */
 export function matchesPort(port: string, match: string): boolean {
-  const [name, wanted] = [port.toUpperCase(), match.toUpperCase()];
-  return wanted.endsWith(':') ? name.startsWith(wanted) : name.includes(wanted);
+  return match.endsWith(':')
+    ? port.startsWith(match)
+    : port.toUpperCase().includes(match.toUpperCase());
 }
 
 /** Whether the engine, given `match`, takes ports of this device only. */
@@ -300,19 +302,22 @@ function nameOf(group: Group, groups: Group[]): { name: string; short: string } 
   return screen ? { name: `${name} (${nick})`, short: shortDeviceName(nick) } : plain(name);
 }
 
-/** The second and every later device of the same name gets a number, one that no name has yet. */
+/**
+ * The second and every later device of the same name gets a number, one that no name has yet. The
+ * status bar writes them in capitals: "Mix" and "MIX" are the same there.
+ */
 function numbered(devices: FoundDevice[], key: 'name' | 'short'): void {
-  const taken = new Set(devices.map((d) => d[key]));
+  const taken = new Set(devices.map((d) => d[key].toUpperCase()));
   const seen = new Set<string>();
   for (const device of devices) {
     const name = device[key];
-    if (seen.has(name)) {
+    if (seen.has(name.toUpperCase())) {
       let count = 2;
-      while (taken.has(`${name} (${count})`)) count += 1;
+      while (taken.has(`${name} (${count})`.toUpperCase())) count += 1;
       device[key] = `${name} (${count})`;
-      taken.add(device[key]);
+      taken.add(device[key].toUpperCase());
     }
-    seen.add(name);
+    seen.add(name.toUpperCase());
   }
 }
 
