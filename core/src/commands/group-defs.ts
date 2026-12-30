@@ -103,8 +103,9 @@ export const GROUP_COMMANDS: CommandDef[] = [
       'before. With one and the same fader, pan, reverb send and effects, and no clips on top of ' +
       "each other, the clips move onto one track (how: 'clips'). Else what they play is recorded " +
       "onto a new stereo track without effects (how: 'recording'): their takes, notes and effects " +
-      'are there again only after an undo. reverbInside: the reverb is in the recording. Recording ' +
-      'stops the playback and takes some seconds.',
+      'come back only with an undo, or with the version of the song that is kept first. ' +
+      'reverbInside: the reverb is in the recording. Recording stops the playback and takes some ' +
+      'seconds.',
     args: obj({ trackIds: { ...trackIds, minItems: 2 }, name: opt(name) }),
     undo: 'none',
     unqueued: true,
