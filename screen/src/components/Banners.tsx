@@ -86,8 +86,15 @@ export function Toasts() {
       {toasts.map((t) => (
         <div key={t.id} className={`toast box${t.done ? ' done' : ''}`}>
           <PathText text={t.text} />
+          {/* Pressed with the mouse it leaves the keys where they are: in a panel that is to be
+              answered first, or in a name that is being typed. */}
           {t.action && (
-            <button type="button" className="mini" onClick={t.action.run}>
+            <button
+              type="button"
+              className="mini"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={t.action.run}
+            >
               {t.action.label}
             </button>
           )}
