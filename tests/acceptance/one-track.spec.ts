@@ -4,7 +4,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AudioClip, Track } from '../../core/src/model/types.ts';
-import { expect, test } from './fixture.ts';
+import { expect, openWindow, test } from './fixture.ts';
 import type { Stack } from './stack.ts';
 import { differenceDb, floatWav, peakDb, readWav, type Wav } from './wav.ts';
 
@@ -54,7 +54,7 @@ async function prepare(stack: Stack) {
 async function place(
   stack: Stack,
   trackId: string,
-  file: 'mono' | 'stereo',
+  file: 'mono' | 'stereo' | 'long',
   [at, length]: [number, number],
   {
     offset = 0,
@@ -243,4 +243,47 @@ test('what cannot sound the same is refused with the reason, and the song stays'
   await stack.cmd('track.mute', { trackId: guitar2, on: false });
   await stack.cmd('track.solo', { trackId: guitar2, on: true });
   await refused(/solo/i);
+});
+
+test('in the window: two tracks go into a group, and the group becomes one track', async ({
+  stack,
+}) => {
+  const { guitar, guitar2 } = await prepare(stack);
+  const { songDir } = await stack.song();
+  // Long enough to see the window while the engine is at work.
+  const long = floatWav(noise(90, 48000, 0.2, 5), 48000);
+  await writeFile(join(songDir, 'audio', 'long.wav'), long);
+  await place(stack, guitar, 'long', [1.37, 140]);
+  await place(stack, guitar2, 'stereo', [2.613, 6.9]);
+  await stack.cmd('track.setPan', { trackId: guitar2, pan: 0.8 });
+  const { page } = await openWindow(stack);
+  const name = (id: string) => page.locator(`[data-track-name="${id}"]`);
+  const toast = (text: string) => page.locator('.toast', { hasText: text });
+  const names = async () => (await tracksOf(stack)).map((track) => track.name);
+
+  await name(guitar).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'GROUP TRACKS…' }).click();
+  // Both names begin with the same word, so both are checked.
+  await page.getByRole('button', { name: 'Group 2 tracks' }).click();
+  const group = page.getByRole('group', { name: 'Group GUITAR', exact: true });
+  await expect(group).toBeVisible();
+  const before = await mix(stack);
+
+  await name((await stack.song()).song.groups[0]!.id).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^MAKE ONE TRACK/ }).click();
+  const question = page.getByRole('alertdialog', { name: 'MAKE ONE TRACK OF GUITAR?' });
+  await expect(question).toContainText('2 tracks become one recording that sounds the same.');
+  await question.getByRole('button', { name: 'MAKE ONE TRACK' }).click();
+  await expect(page.locator('.jobbadge', { hasText: 'JOINING…' })).toHaveCount(2);
+  await page.keyboard.press('Space');
+  await expect(toast('Wait until the one track is made')).toBeVisible();
+  await expect(toast('2 tracks of GUITAR are one now')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.jobbadge')).toHaveCount(0);
+  await expect(group).toHaveCount(0);
+  expect(await names()).toEqual(['GUITAR', 'VOCALS', 'DRUMS']);
+  expect(differenceDb(before.data, (await mix(stack)).data)).toBeLessThan(SAME_DB);
+
+  await page.keyboard.press('Control+z');
+  await expect(group).toBeVisible();
+  expect(await names()).toEqual(['GUITAR', 'GUITAR 2', 'VOCALS', 'DRUMS']);
 });
