@@ -179,6 +179,9 @@ that pins it. A test is named by its file name.
   off and stays there. `groupFaders` in `core/src/model/groups.ts` · `groups.test.ts`
 - **An M or S of a group goes to a track that leaves it**, so nothing begins or stops to sound because
   of a tidier list. `leaveGroup` in `core/src/model/group-ops.ts` · `groups.test.ts`
+- **An undo that puts the track back takes that M away from it again**, also when somebody turned it
+  off and on in between: two tracks that show the same M have to do the same. `carrySession` in
+  `core/src/model/song-factory.ts` · `groups.test.ts`
 - **The tracks of a group stand together, and an empty group is gone**, whatever a command, an undo or
   a song file written by hand did: each of them ends in the same tidying. `tidyGroups` in
   `core/src/model/groups.ts` · `property.test.ts`, `song-load.test.ts`

@@ -349,6 +349,18 @@ describe('M and S of a group', () => {
     expect(told('mute')).toEqual(['KEYS']);
   });
 
+  it('undo goes by the M that is on, not by who pressed it', async () => {
+    const groupId = await make(['GUITAR', 'GUITAR 2'], 'A');
+    await h.run('group.mute', { groupId, on: true });
+    await h.run('group.remove', { groupId });
+    for (const on of [false, true]) await h.run('track.mute', { trackId: id('GUITAR'), on });
+    await h.run('undo');
+    expect(told('mute')).toEqual(['GUITAR', 'GUITAR 2']);
+    // Both had the same red M a moment ago, so they do the same now.
+    await h.run('group.mute', { groupId, on: false });
+    expect(told('mute')).toEqual([]);
+  });
+
   it('a track that undo takes back into its group has no S of its own', async () => {
     const groupId = await make(['GUITAR', 'GUITAR 2'], 'A');
     await h.run('group.solo', { groupId, on: true });
