@@ -229,7 +229,10 @@ void JackDriver::watcherLoop()
             connected = Clock::now();
 
             if (port.isNotEmpty())
+            {
                 settling.emplace();
+                ++now.link;
+            }
         }
 
         if (settling && settling->add (std::chrono::duration<double, std::milli> (Clock::now() - connected).count(), roundTrip))
@@ -291,7 +294,7 @@ void JackDriver::reportOutput (const OutputInfo& now)
 OutputInfo JackDriver::getOutput() const
 {
     std::lock_guard<std::mutex> lock (stateLock);
-    return { output.port, output.move, output.known && ! linking };
+    return { output.port, output.move, output.known && ! linking, output.link };
 }
 
 int JackDriver::setOutputMatch (const juce::String& match)
