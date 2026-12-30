@@ -781,6 +781,54 @@ public:
         auto rendered = r.render ("align-limited", 0.0, 8.0);
         expectEquals (rendered.getNumSamples(), (int) (4.0 * sr));
         expectEquals (onset (rendered, 1.0e-3f), (int) sr + 1, "sin 0 = 0: the first non-zero sample is 48001");
+
+        // What the limiter holds back is taken off the start of the file, and what plays there with it.
+        auto fromTheStart = [&] (const juce::String& name, bool drums, bool onMaster, bool onTrack)
+        {
+            TestEngine t;
+            SongBuilder s;
+
+            if (drums)
+                s.drumClip (s.track ("d", "midi"), "dc1", 0.0, 4.0, { { 0.0, "kick", 100 } });
+            else
+                s.audioClip (s.track ("g"), "c1", 0.0, 4.0, tone);
+
+            auto& other = s.track ("other");
+
+            if (onTrack)
+                s.effect (*other["effects"].getArray(), "limiter");
+
+            if (onMaster)
+                s.effect (s.masterEffects, "limiter", { { "ceiling", 0.0 } });
+
+            t.setSong (s.build());
+            return t.render (name, 0.0, 2.0);
+        };
+
+        for (const bool drums : { false, true })
+        {
+            const juce::String what (drums ? "a hit" : "a clip");
+            auto free = fromTheStart ("start-plain", drums, false, false);
+
+            for (const bool master : { true, false })
+            {
+                beginTest (what + " at the start of a render is whole with a limiter on "
+                           + (master ? "the master" : "another track"));
+                auto held = fromTheStart ("start-held", drums, master, ! master);
+                int wrong = 0, last = -1;
+
+                for (int i = 0; i < (int) (0.5 * sr); ++i)
+                    if (std::abs (free.getSample (0, i) - held.getSample (0, i)) > 1.0e-4f)
+                    {
+                        ++wrong;
+                        last = i;
+                    }
+
+                std::cerr << what << (master ? ", master" : ", track") << ": " << wrong
+                          << " samples differ, the last is " << last << std::endl;
+                expectEquals (wrong, 0);
+            }
+        }
     }
 };
 

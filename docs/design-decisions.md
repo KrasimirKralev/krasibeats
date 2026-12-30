@@ -424,12 +424,13 @@ that pins it. A test is named by its file name.
 - **A lost device or audio server must not lose a take.** The take is finalised, and when the server
   shuts down the engine exits with code 1 so its service restarts it. `engine/src/JackDriver.cpp`,
   `EngineApp.cpp`
-- **The engine library is fetched at pinned commits with five patches** and checked by tree hash.
+- **The engine library is fetched at pinned commits with six patches** and checked by tree hash.
   Without them a mono clip beside a stereo one plays 6 dB too loud, a clip that played past its end
   clicks when an edit or a new start brings the play line back into it, a take that starts just as
   the sound card asks for its next block lands a block early or late, the first sound through the
-  reverb of a song that was just opened is louder than it is ever after, and the reverb of a sound
-  shorter than 25 ms comes out with the next sound instead of its own.
+  reverb of a song that was just opened is louder than it is ever after, the reverb of a sound
+  shorter than 25 ms comes out with the next sound instead of its own, and the first 9 ms of an
+  exported file are 1.5 ms late when the song has a limiter, as every new one has.
   `engine/fetch-sources.sh` · `engine/patches/` · `mono-stereo.spec.ts`, `StaleSampleTests`,
   `AlignmentMatrixTests`, `ReverbBusTests`
 
