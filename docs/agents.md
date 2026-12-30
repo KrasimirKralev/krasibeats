@@ -384,7 +384,36 @@ Add marker
 `krasibeats call undo` takes the last one back and `krasibeats call redo` brings it again. The loop
 is not in the list: it is a switch, not an edit.
 
-#### 6. Export the mix and the stems
+#### 6. Put the two guitars in a group, or make one track of them
+
+```bash
+GROUP=$(krasibeats call group.create "{\"trackIds\": [\"$G\", \"$G2\"]}" | jq -r .groupId)
+krasibeats call group.setVolume "{\"groupId\": \"$GROUP\", \"db\": -2}"
+```
+
+The group is called `GUITAR`, the word that both names begin with. The second command brings its
+louder fader to -2 dB, the other one keeps its distance, and it prints `{"db": -2}`. `group.mute` and
+`group.solo` act on both tracks too.
+
+To make one track of the two:
+
+```bash
+krasibeats call track.consolidate "{\"trackIds\": [\"$G\", \"$G2\"]}"
+```
+
+```json
+{
+  "trackId": "trk-411cd59f5d",
+  "how": "recording",
+  "reverbInside": true
+}
+```
+
+The song sounds as before. `how` says that the engine recorded the two into one file, because their
+faders and effects are not the same. The reverb is in it, because they sent different amounts to it.
+`krasibeats call undo` brings both tracks back, and the recordings never went away.
+
+#### 7. Export the mix and the stems
 
 ```bash
 krasibeats call export.mp3

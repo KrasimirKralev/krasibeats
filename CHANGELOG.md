@@ -2,6 +2,31 @@
 
 What people can notice, newest first. Versions follow [semantic versioning](https://semver.org).
 
+## 1.5.0 (2026-12-30)
+
+**Groups of tracks**
+
+- Right-click a track and press **GROUP TRACKS…**. The guitars, the voices or any other tracks get one
+  row of their own, with one level, one **M** and one **S** for all of them, also in the mixer.
+- **▾** folds the group: its row then shows the clips of all its tracks as thin bars.
+- Drag a group and its tracks go along. Drag a track into a group, or out of it.
+- The song file says which tracks belong together. KrasiBeats 1.4 and older still open such a song and
+  show its tracks one by one; there the **M** and **S** of a group do nothing.
+
+**Several tracks become one**
+
+- **MAKE ONE TRACK…** in the menu of a group makes one track of all its tracks, and the song sounds as
+  before. It says first what cannot be changed after that, one **Ctrl+Z** brings the tracks back, and
+  the song with all of them stays under **EARLIER VERSIONS…**.
+- Agents and scripts can do the same: `group.*` and `track.consolidate`.
+
+**Fixed**
+
+- With a limiter in the song, and every new song has one on its master, the first 9 ms of an exported
+  MP3 or WAV were 1.5 ms late, with a small jump after them. They are in their place now.
+- A right-click menu that you close with a key gives the focus back to where it was. So does the
+  field for the name of a track.
+
 ## 1.4.0 (2026-12-30)
 
 **Choose where you listen, with one click**
