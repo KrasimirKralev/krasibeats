@@ -1,0 +1,32 @@
+From 6b3fec67d7a2feade80569bce98af35b567f0d98 Mon Sep 17 00:00:00 2001
+From: Krasimir Kralev <263465593+KrasimirKralev@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 06:04:04 +0200
+Subject: [PATCH] Renderer: Fixed the first block of a render with latency
+ being written from the wrong frame
+
+The latency of the graph is dropped from the start of the file by writing only the end of the first
+block. The view of that end carries its start as an offset, which writeAudioBlock() didn't pass on, so
+the beginning of the block was written instead: the file began with what should have been dropped, the
+sound started that much too late, and at the second block it jumped to its place.
+---
+ .../playback/graph/tracktion_NodeRenderContext.cpp            | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_NodeRenderContext.cpp b/modules/tracktion_engine/playback/graph/tracktion_NodeRenderContext.cpp
+index e0ca5a9..eb038d9 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_NodeRenderContext.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_NodeRenderContext.cpp
+@@ -427,7 +427,9 @@ NodeRenderContext::WriteResult NodeRenderContext::writeAudioBlock (choc::buffer:
+     // Prepare buffer to use
+     auto blockSizeSamples = (int) block.getNumFrames();
+ 
+-    juce::AudioBuffer<float> buffer (block.data.channels, numOutputChans, blockSizeSamples);
++    // The view may start after the first frame of its channels, as the first one does once the
++    // latency is dropped from it
++    juce::AudioBuffer<float> buffer (block.data.channels, numOutputChans, (int) block.data.offset, blockSizeSamples);
+ 
+     // Apply dithering and mag/rms analysis
+     if (r.ditheringEnabled && r.bitDepth < 32)
+-- 
+2.53.0
+
