@@ -137,7 +137,7 @@ function sameSong(): () => boolean {
  * Resolves once the window's song has the change of a command, however late its event is, or once
  * it never will: another song was opened, or the core began anew and counts from 0 again.
  */
-function songAt(rev: number): Promise<void> {
+export function songAt(rev: number): Promise<void> {
   const { rev: from, songDir } = server.get();
   return new Promise((done) => {
     const there = () => {

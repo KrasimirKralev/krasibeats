@@ -211,9 +211,10 @@ export function chooseLater(): (made: Partial<UiState>) => void {
     if (!s || dir !== songDir) return;
     const same =
       now.selection === was.selection &&
-      now.selTrackId === was.selTrackId &&
       now.cursor === was.cursor &&
-      // Clips that the command itself took out of the song have left the choice too.
+      // What the command itself took out of the song, a track or clips, has left the choice too.
+      (now.selTrackId === was.selTrackId ||
+        (now.selTrackId === null && !s.tracks.some((t) => t.id === was.selTrackId))) &&
       (now.selectedClips === was.selectedClips ||
         now.selectedClips.join() === pruneSelection(s, was.selectedClips).join());
     // An open clip menu is about the clips that are chosen now.
@@ -537,7 +538,7 @@ export async function makePart(
       yes: 'REPLACE',
       no: 'CANCEL',
       ...at,
-      trackId: track.id,
+      about: track.id,
     });
     if (answer === 'other') await makePart(kind, track, at, { ...how, newTrack: true });
     else if (answer) await makePart(kind, track, at, { ...how, replace: true });
@@ -582,7 +583,7 @@ export async function consolidate(trackId: string, at: { x: number; y: number })
   if (!before || ui.get().jobs.some((j) => j.trackId === trackId && j.action === 'consolidate'))
     return;
   const q = consolidateAsk(before.name, before.clips, song()?.tempo ?? 120);
-  if (q && !(await askUser({ ...q, ...at, trackId }))) return;
+  if (q && !(await askUser({ ...q, ...at, about: trackId }))) return;
   const track = find();
   if (!track || track.clips.length < 2) return;
   const job = startJob(trackId, 'consolidate');

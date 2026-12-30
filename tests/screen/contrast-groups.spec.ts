@@ -19,7 +19,18 @@ for (const style of ['cream', 'night'] as const) {
     await expect(page.locator('.hd .by-group')).toHaveCount(6);
     low.push(...(await lowIn(page, 'a group with M and S on')));
     await nameOf(page, id).click({ button: 'right' });
+    await expect(page.getByText('GUITARS is muted: switch its M off first')).toBeVisible();
     low.push(...(await lowIn(page, 'the menu of a group')));
+    await page.keyboard.press('Escape');
+    await bar(page).getByRole('button', { name: 'Mute GUITARS' }).click();
+    core.holdCommand('track.consolidate', true);
+    await nameOf(page, id).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'MAKE ONE TRACK…' }).click();
+    low.push(...(await lowIn(page, 'the question before one track is made')));
+    await page.getByRole('button', { name: 'MAKE ONE TRACK' }).click();
+    await expect(page.locator('.jobbadge')).toHaveCount(3);
+    await nameOf(page, id).click({ button: 'right' });
+    low.push(...(await lowIn(page, 'one track being made')));
     await page.keyboard.press('Escape');
     await nameOf(page, 't3').click({ button: 'right' });
     low.push(...(await lowIn(page, 'the menu of a track in a group')));

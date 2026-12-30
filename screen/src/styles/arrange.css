@@ -63,8 +63,8 @@
 /* The empty song's card stands where files come first: it makes room for their place. */
 .arr:has(.dropin) .emptysong { display: none; }
 
-/* What a row does, under it (`.why` is only for why a row is greyed): as wide as the menu, which
-   is as wide as two lines of it take. */
+/* What a row does, under it, or why it is greyed when that takes more than a line (`.why` is one):
+   as wide as the menu, which is as wide as two lines of it take. */
 .menu .what { width: 0; min-width: 100%; padding: 0 14px 8px 28px; margin-top: -4px;
   font: 600 12px/1.35 var(--font-ui); color: var(--text); }
 .menu.ctx:has(.what) { min-width: 276px; }

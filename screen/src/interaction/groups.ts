@@ -69,18 +69,50 @@ export function barsIn(tracks: number): { top: number; height: number }[] {
   }));
 }
 
-export type GroupAction = 'rename' | 'moveUp' | 'moveDown' | 'tracks' | 'ungroup';
+export type GroupAction = 'rename' | 'moveUp' | 'moveDown' | 'tracks' | 'oneTrack' | 'ungroup';
 
-/** The right-click menu of a group. UNGROUP is the last one, as DELETE TRACK is on a track. */
+export interface GroupMenuItem {
+  action: GroupAction;
+  label: string;
+  keys?: string;
+  enabled: boolean;
+  /** Words on a line of their own under the row: what it does, or why it is greyed. */
+  line?: string;
+}
+
+/**
+ * The right-click menu of a group: what is done to the group itself, and `ways`, the ends it can
+ * come to. UNGROUP is the last one, as DELETE TRACK is on a track.
+ */
 export function groupMenuItems(can: {
   up: boolean;
   down: boolean;
-}): { action: GroupAction; label: string; keys: string; enabled: boolean }[] {
-  return [
-    { action: 'rename', label: 'RENAME', keys: 'F2', enabled: true },
-    { action: 'moveUp', label: 'MOVE UP', keys: 'ALT+↑', enabled: can.up },
-    { action: 'moveDown', label: 'MOVE DOWN', keys: 'ALT+↓', enabled: can.down },
-    { action: 'tracks', label: 'TRACKS…', keys: '', enabled: true },
-    { action: 'ungroup', label: 'UNGROUP', keys: '', enabled: true },
-  ];
+  /** Why its tracks cannot become one; `working`: they are just being made one. */
+  oneTrack: { why: string | null; working: boolean };
+}): { items: GroupMenuItem[]; ways: GroupMenuItem[] } {
+  const { why, working } = can.oneTrack;
+  return {
+    items: [
+      { action: 'rename', label: 'RENAME', keys: 'F2', enabled: true },
+      { action: 'moveUp', label: 'MOVE UP', keys: 'ALT+↑', enabled: can.up },
+      { action: 'moveDown', label: 'MOVE DOWN', keys: 'ALT+↓', enabled: can.down },
+      { action: 'tracks', label: 'TRACKS…', enabled: true },
+    ],
+    ways: [
+      working
+        ? { action: 'oneTrack', label: 'MAKING ONE TRACK…', enabled: false }
+        : {
+            action: 'oneTrack',
+            label: 'MAKE ONE TRACK…',
+            enabled: why === null,
+            line: why ?? 'All its tracks in one that sounds as before',
+          },
+      {
+        action: 'ungroup',
+        label: 'UNGROUP',
+        enabled: true,
+        line: 'Its tracks stay where they are and sound as before',
+      },
+    ],
+  };
 }
