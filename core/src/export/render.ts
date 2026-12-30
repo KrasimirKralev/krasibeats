@@ -30,8 +30,16 @@ export function exportSpan(song: Song, start?: Beats, end?: Beats): Span {
   return { from, to };
 }
 
-/** The engine writes the span of the song it holds into `file`: a 24-bit WAV at the song's rate. */
-export async function renderWav({ engine, song }: ExportJob, span: Span, file: string) {
+/**
+ * The engine writes the span of the song it holds into `file`: a WAV at the song's rate, of 24 bits
+ * or, with `float`, one that is not cut off at full scale.
+ */
+export async function renderWav(
+  { engine, song }: ExportJob,
+  span: Span,
+  file: string,
+  { float = false } = {},
+) {
   // It would render the song it has instead: a stem with the sound of the track before.
   if (!(await engine.songSynced())) {
     throw new UserError(
@@ -39,7 +47,13 @@ export async function renderWav({ engine, song }: ExportJob, span: Span, file: s
     );
   }
   try {
-    await engine.request({ type: 'render', ...span, file, sampleRate: song.sampleRate });
+    await engine.request({
+      type: 'render',
+      ...span,
+      file,
+      sampleRate: song.sampleRate,
+      ...(float ? { float } : {}),
+    });
   } catch (error) {
     throw new UserError(`The sound engine could not render: ${(error as Error).message}`);
   }

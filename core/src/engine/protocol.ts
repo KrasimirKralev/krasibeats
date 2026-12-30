@@ -23,7 +23,16 @@ export type EngineRequest =
       tracks: { trackId: string; input: 'in1' | 'in2' | 'in12' | 'midi'; file: string }[];
     }
   | { id: number; type: 'record.stop' }
-  | { id: number; type: 'render'; from: Beats; to: Beats; file: string; sampleRate: number }
+  | {
+      id: number;
+      type: 'render';
+      from: Beats;
+      to: Beats;
+      file: string;
+      sampleRate: number;
+      /** 32-bit float instead of 24 bits: what is over full scale is not cut off. */
+      float?: boolean;
+    }
   | { id: number; type: 'status' }
   // Virtual driver only (tests):
   | {

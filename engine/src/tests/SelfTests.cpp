@@ -228,6 +228,22 @@ public:
             expectEquals (rate44, 44100.0);
             expectEquals (b44.getNumSamples(), (int) (4.0 * 44100.0));
             expectGreaterThan (rms (b44, 1.1, 0.8, 44100.0), 0.3f);
+
+            beginTest ("a float render keeps what is over full scale, a 24-bit one cuts it off");
+            SongBuilder loud;
+
+            for (juce::String id : { "a", "b", "c" })
+                loud.audioClip (loud.track (id), id + "1", 0.0, 4.0, tone);
+
+            te.setSong (loud.build());
+            int cutBits = 0, keptBits = 0;
+            auto cut = te.render ("render-loud", 0.0, 4.0, sr, nullptr, &cutBits);
+            auto kept = te.render ("render-float", 0.0, 4.0, sr, nullptr, &keptBits, true);
+            expectEquals (cutBits, 24);
+            expectEquals (keptBits, 32);
+            // Three tones of 0.5 on top of each other.
+            expectLessThan (peak (cut, 0.0, 2.0), 1.001f);
+            expectWithinAbsoluteError (peak (kept, 0.0, 2.0), 1.5f, 1.0e-3f);
         }
     }
 };

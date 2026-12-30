@@ -348,6 +348,27 @@ describe('FakeEngine', () => {
     ).rejects.toThrow();
   });
 
+  it('a float render is silent where no track that is heard has a clip', async () => {
+    const s = song();
+    Object.assign(s.tracks[0]!.clips[0]!, { start: 2, length: 4 });
+    await started(s);
+    const file = join(dir, 'exports', 'float.wav');
+    /** The seconds of the render in which something plays. */
+    const heard = async () => {
+      const render = { type: 'render', from: 0, to: 8, file, sampleRate: 48000 } as const;
+      await engine.request({ ...render, float: true });
+      const info = await readWavInfo(file);
+      const [left] = await readWavFrames(file, info, 0, info.frames);
+      return [0, 1, 2, 3].filter((second) =>
+        left!.slice(second * 48000, (second + 1) * 48000).some((sample) => sample !== 0),
+      );
+    };
+    expect(await heard()).toEqual([1, 2]);
+    s.session.tracks['tr-g']!.mute = true;
+    engine.setSong(s, dir);
+    expect(await heard()).toEqual([]);
+  });
+
   it('meters an armed input when stopped and a clip under the play line when playing', async () => {
     const s = song();
     s.session.tracks['tr-g']!.armed = true;
